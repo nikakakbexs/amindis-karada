@@ -5,8 +5,8 @@ import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits } from './ai.js';
-import { imageSearchEnabled, findProductImages, downloadImage } from './images.js';
+import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages } from './ai.js';
+import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
 
@@ -64,6 +64,23 @@ async function getItem(userId, id) {
   const row = await one(`${ITEM_SELECT} WHERE i.id = $1 AND i.user_id = $2`, [id, userId]);
   if (!row) throw new HttpError(404, 'not_found');
   return row;
+}
+
+// ძებნა + AI-ით გაფილტვრა: ტანსაცმლის გარდა სხვა არაფერი უნდა გამოჩნდეს
+const CATEGORY_EN = { top: 'top (t-shirt, shirt, sweater)', bottom: 'trousers, jeans or skirt', outer: 'jacket or coat',
+  dress: 'dress', shoes: 'shoes', accessory: 'clothing accessory' };
+async function findGarmentImages(info, category) {
+  const found = await findProductImages({ ...info, limit: 14 });
+  if (!found.candidates.length || !aiEnabled()) return { ...found, candidates: found.candidates.slice(0, 9) };
+  try {
+    const thumbs = await Promise.all(found.candidates.map(c => fetchThumb(c.thumb)));
+    const withImg = found.candidates.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
+    if (!withImg.length) return { ...found, candidates: [] };
+    const keep = await filterGarmentImages({ images: withImg.map(x => x.img), category: CATEGORY_EN[category] || 'clothing',
+      subtype: info.subtype, color: colorEn(info.color) });
+    if (keep) return { ...found, candidates: keep.map(i => withImg[i].c).slice(0, 9) };
+  } catch (err) { console.error('image filter failed:', err.message); }
+  return { ...found, candidates: found.candidates.slice(0, 9) };
 }
 
 // ---------- მარშრუტები ----------
@@ -127,8 +144,8 @@ route('POST', '/api/items/analyze', async req => {
       const barcode = /^\d{8,14}$/.test(String(body.barcode || '')) ? String(body.barcode) : item.barcode;
       if (barcode) item.barcode = barcode;
       try {
-        found = await findProductImages({ brand: item.brand, brand_domain: item.brand_domain, barcode,
-          article_code: item.article_code, subtype: item.subtype, color: item.color_visible ? item.colors?.[0] : null });
+        found = await findGarmentImages({ brand: item.brand, brand_domain: item.brand_domain, barcode,
+          article_code: item.article_code, subtype: item.subtype, color: item.color_visible ? item.colors?.[0] : null }, item.category);
       } catch (err) { console.error('image search failed:', err.message); }
     }
     return { ai: true, item, candidates: found.candidates, queries: found.queries, image_search: imageSearchEnabled() };
@@ -146,9 +163,9 @@ route('POST', '/api/images/search', async req => {
   if (!imageSearchEnabled()) return { candidates: [], image_search: false };
   const str = (v, n = 80) => (v ? String(v).slice(0, n) : null);
   try {
-    const found = await findProductImages({ query: str(b.q, 150), brand: str(b.brand), brand_domain: str(b.brand_domain),
+    const found = await findGarmentImages({ query: str(b.q, 150), brand: str(b.brand), brand_domain: str(b.brand_domain),
       barcode: /^\d{8,14}$/.test(String(b.barcode || '')) ? String(b.barcode) : null,
-      article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) });
+      article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) }, str(b.category, 20));
     return { ...found, image_search: true };
   } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
 });

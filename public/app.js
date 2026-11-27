@@ -392,7 +392,7 @@ function viewAdd(view) {
       const note = !state.config.image_search ? t('photo_search_off') : (!candidates.length ? t('photo_not_found') : t('pick_photo_hint'));
       box.innerHTML = `<p class="small muted">${esc(note)}</p><div class="cands">
         ${candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
-          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy">${c.exact ? `<em class="exact">${t('exact_match')}</em>` : ''}<span>${esc(c.source)}</span></button>`).join('')}
+          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}
         <button type="button" class="cand opt" data-own="cam" aria-pressed="${choice.kind === 'own'}">
           ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
         <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
@@ -423,13 +423,13 @@ function viewAdd(view) {
         finally { if (btn) btn.disabled = false; renderCands(); }
       };
       const go = $('#iqgo', step2);
-      if (go) go.onclick = () => search({ q: $('#iq', step2).value }, go);
+      if (go) go.onclick = () => search({ q: $('#iq', step2).value, category: $('#f_category', step2).value, subtype: item.subtype }, go);
       // ფერის არჩევა: ფორმაშიც ინიშნება და ძებნა თავიდან იწყება ამ ფერით
       step2.querySelectorAll('[data-qc]').forEach(b => b.onclick = () => {
         const c = b.dataset.qc;
         step2.querySelectorAll('[data-qc]').forEach(x => x.setAttribute('aria-pressed', x === b));
         step2.querySelectorAll('.itemform [data-color]').forEach(x => x.setAttribute('aria-pressed', x.dataset.color === c));
-        search({ brand: $('#f_brand', step2).value, brand_domain: item.brand_domain, barcode: item.barcode,
+        search({ category: $('#f_category', step2).value, brand: $('#f_brand', step2).value, brand_domain: item.brand_domain, barcode: item.barcode,
           article_code: item.article_code, subtype: item.subtype, color: c });
       });
     }

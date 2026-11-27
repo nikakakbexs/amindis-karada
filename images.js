@@ -16,6 +16,8 @@ const BRAND_SITES = {
   'pull&bear': ['pullandbear.com'], bershka: ['bershka.com'], uniqlo: ['uniqlo.com'], 'massimo dutti': ['massimodutti.com'],
 };
 export const colorEn = c => COLOR_EN[c] || '';
+// აშკარად არა-ტანსაცმლის შედეგები (პირველი, სწრაფი ფილტრი; მთავარს AI აკეთებს)
+const BLOCK_WORDS = /\b(recipe|food|cake|pizza|burger|salad|soup|cookie|chocolate|restaurant|menu|drink|coffee|kitchen|phone case|keychain|sticker|poster|wallpaper|toy|lego|car|furniture|perfume|makeup|watch|jewel|necklace|ring|earring)s?\b/i;
 
 async function serper(endpoint, body) {
   const res = await fetch(`https://google.serper.dev/${endpoint}`, {
@@ -90,7 +92,7 @@ export async function findProductImages(info) {
   else {
     if (info.barcode) { add('page', info.barcode); add('img', info.barcode); }
     if (code || digits) {
-      add('page', [brand, digits || code, color].filter(Boolean).join(' '));
+      add('page', [brand, digits || code, color, type].filter(Boolean).join(' '));
       add('img', [brand, digits || code, color, type].filter(Boolean).join(' '));
       if (sites[0]) add('img', `site:${sites[0]} ${digits || code}`);
     }
@@ -106,7 +108,8 @@ export async function findProductImages(info) {
     .filter(c => (seen.has(c.image) ? false : seen.add(c.image)))
     .map((c, i) => ({ ...c, _s: score(c), _i: i }))
     .sort((a, b) => b._s - a._s || a._i - b._i)
-    .slice(0, 9)
+    .filter(c => !BLOCK_WORDS.test(`${c.title} ${c.source}`))
+    .slice(0, info.limit || 14)
     .map(({ _s, _i, ...c }) => c);
   return { candidates, queries };
 }
@@ -157,4 +160,16 @@ export async function downloadImage(rawUrl) {
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > 3e6 || buf.length < 1000) throw new Error('bad_size');
   return { mediaType: type, base64: buf.toString('base64') };
+}
+
+// პატარა ფოტო AI-ით შესამოწმებლად (მაქს. 4 წამი)
+export async function fetchThumb(url) {
+  try {
+    const { res } = await safeFetch(url, 'image/*', 4000);
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+    if (!res.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 500 || buf.length > 1.5e6) return null;
+    return { mediaType: type, base64: buf.toString('base64') };
+  } catch { return null; }
 }

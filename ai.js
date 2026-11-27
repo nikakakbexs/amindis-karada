@@ -30,12 +30,13 @@ let claude = null, gemini = null;
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, search = false, schema = null, effort = 'medium' }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium' }) {
+  const imgs = image ? [image, ...images] : images;
   const provider = aiProvider();
   if (provider === 'gemini') {
     gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' });
     const parts = [];
-    if (image) parts.push({ inlineData: { mimeType: image.mediaType, data: image.base64 } });
+    for (const im of imgs) parts.push({ inlineData: { mimeType: im.mediaType, data: im.base64 } });
     parts.push({ text: prompt });
     // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (Vercel-ის ლიმიტი 120 წამია)
     const config = { httpOptions: { timeout: 30000 } };
@@ -64,7 +65,7 @@ async function generate({ system, prompt, image = null, search = false, schema =
   if (provider === 'claude') {
     claude ??= new Anthropic({ timeout: 90000, maxRetries: 1 });
     const content = [];
-    if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } });
+    for (const im of imgs) content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } });
     content.push({ type: 'text', text: prompt });
     let messages = [{ role: 'user', content }];
     for (let i = 0; i < 4; i++) {
@@ -272,4 +273,24 @@ export function ruleOutfits({ items, day, occasion }) {
       empty: !bases.length,
     },
   };
+}
+
+// ძებნის შედეგების გაფილტვრა: რჩება მხოლოდ ის ფოტოები, სადაც იგივე ტიპის ტანსაცმელია.
+// აბრუნებს დასატოვებელი ფოტოების ინდექსებს (images მასივში).
+const KEEP_SCHEMA = { type: 'object', additionalProperties: false, required: ['keep'],
+  properties: { keep: { type: 'array', items: { type: 'integer' } } } };
+
+export async function filterGarmentImages({ images, category, subtype, color }) {
+  const text = await generate({
+    images,
+    schema: KEEP_SCHEMA,
+    effort: 'low',
+    prompt: `These ${images.length} images (numbered 0 to ${images.length - 1} in order) are web search results for a clothing item: `
+      + `${subtype || category}${color ? `, color ${color}` : ''}. Keep an image only if its main subject is a garment of that same type `
+      + `(${subtype || category}), shown as a product photo or worn by a model. Drop everything else: food, people without that garment, `
+      + `accessories, bags, shoes (unless shoes are searched), logos, text, stores, other garment types. `
+      + `Reply as JSON {"keep": [indices]}.`,
+  });
+  const keep = extractJson(text).keep;
+  return Array.isArray(keep) ? keep.filter(i => Number.isInteger(i) && i >= 0 && i < images.length) : null;
 }
