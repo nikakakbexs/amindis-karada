@@ -108,7 +108,10 @@ const ITEM_SCHEMA_TEXT = `{
   "waterproof": boolean,
   "style": one of ${JSON.stringify(STYLES)},
   "description": string,              // 1-2 sentences in ${'{LANG}'}: fit, fabric, how it wears
-  "product_url": string | null        // page you found, label mode only
+  "product_url": string | null,       // page you found, label mode only
+  "article_code": string | null,      // label mode: the article/style/model number printed on the label, exactly as written
+  "search_query": string | null       // label mode: best web image-search query to find this exact product photo,
+                                      // e.g. "Giordano 01026802 t-shirt" (brand + article code + garment type, in English)
 }`;
 
 export async function analyzeItem({ imageBase64, mediaType, mode, note, lang = 'ka' }) {
@@ -144,6 +147,8 @@ export function normalizeItem(x = {}) {
     description: x.description ? String(x.description).slice(0, 1000) : null,
     product_url: typeof x.product_url === 'string' && /^https?:\/\//.test(x.product_url) ? x.product_url : null,
     found_online: !!x.found_online,
+    article_code: x.article_code ? String(x.article_code).slice(0, 60) : null,
+    search_query: x.search_query ? String(x.search_query).slice(0, 150) : null,
   };
 }
 
@@ -171,7 +176,7 @@ const OUTFIT_SCHEMA = {
   },
 };
 
-export async function suggestOutfits({ items, day, occasion, lang = 'ka' }) {
+export async function suggestOutfits({ items, day, hours = [], occasion, lang = 'ka' }) {
   const L = LANG_NAMES[lang] || 'Georgian';
   const wardrobe = items.map(i => ({
     id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype,
@@ -182,12 +187,13 @@ export async function suggestOutfits({ items, day, occasion, lang = 'ka' }) {
     schema: OUTFIT_SCHEMA,
     effort: 'medium',
     system: `You are a personal stylist with excellent, modern taste. You dress people only from the clothes they own. Rules:
-- Dress for the weather first: feels-like temperature, rain chance, wind, and the gap between morning and afternoon (suggest layers that can come off).
+- Dress for the next 24 hours first: feels-like temperature, rain chance, wind, and how much it changes over the day (suggest layers that can come off).
 - Then taste: coherent color palette (neutrals anchor, at most one or two accent colors, no clashing), matching formality across pieces, sensible proportions and textures. Never just pile random items together.
 - A complete outfit is either top + bottom, or a dress, plus shoes if any are owned, plus outerwear when it is cool or wet. Use only ids from the wardrobe, and each category at most once (layering a top under outerwear is fine).
 - Give 1 to 3 distinct outfits, best first. If the wardrobe is missing something the weather needs (e.g. no waterproof jacket in rain), say so in the tip.
 - Write title, reason and tip in ${L}. Keep reason to 1-2 warm, specific sentences that explain the color and weather logic.`,
-    prompt: `Weather for ${day.date}: ${JSON.stringify(day)}\nOccasion: ${occasion || 'everyday'}\nWardrobe: ${JSON.stringify(wardrobe)}`,
+    prompt: `Weather for the next 24 hours (summary): ${JSON.stringify(day)}
+Every 3 hours: ${JSON.stringify(hours.filter((_, i) => i % 3 === 0).map(h => ({ time: h.time.slice(11, 16), temp: h.temp, feels: h.feels_like, rain: h.rain_chance, sky: h.condition })))}\nOccasion: ${occasion || 'everyday'}\nWardrobe: ${JSON.stringify(wardrobe)}`,
   });
   const parsed = extractJson(text);
   const ids = new Set(items.map(i => i.id));

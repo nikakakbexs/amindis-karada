@@ -6,6 +6,7 @@ import {
 } from './db.js';
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits } from './ai.js';
+import { imageSearchEnabled, searchProductImages, downloadImage } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
 
@@ -70,7 +71,7 @@ const routes = [];
 const route = (method, pattern, fn) =>
   routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
 
-route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), languages: ['ka'] }));
+route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), image_search: imageSearchEnabled(), languages: ['ka'] }));
 
 route('POST', '/api/register', async (req, res) => {
   const { email, password, name } = await readJson(req);
@@ -119,11 +120,35 @@ route('POST', '/api/items/analyze', async req => {
   try {
     const item = await analyzeItem({ imageBase64: img.base64, mediaType: img.mediaType,
       mode: mode === 'label' ? 'label' : 'photo', note: note ? String(note).slice(0, 500) : '', lang: u.lang });
-    return { ai: true, item };
+    let candidates = [], query = null;
+    if (mode === 'label') {
+      // ჯერ ზუსტი კოდით, თუ არაფერი მოიძებნა: ბრენდი + ტიპი + ფერი
+      // კოდებში, როგორიცაა "GSGMA/01026802", საძიებო ნომერი ხშირად მხოლოდ ციფრული ნაწილია
+      const digits = (item.article_code || '').match(/\d{6,}/)?.[0];
+      const queries = [item.search_query,
+        digits && [item.brand, digits, item.subtype].filter(Boolean).join(' '),
+        [item.brand, item.article_code].filter(Boolean).join(' '),
+        [item.brand, item.subtype, item.colors?.[0]].filter(Boolean).join(' ')].filter((x, i, a) => x && a.indexOf(x) === i);
+      for (const qq of queries) {
+        query = qq;
+        try { candidates = await searchProductImages(qq); } catch (err) { console.error('image search failed:', err.message); break; }
+        if (candidates.length) break;
+      }
+    }
+    return { ai: true, item, candidates, query, image_search: imageSearchEnabled() };
   } catch (err) {
     console.error('analyze failed:', err.message);
     return { ai: true, item: null, error: 'ai_failed' };
   }
+});
+
+// ფოტოს ხელახალი ძებნა მომხმარებლის ტექსტით
+route('POST', '/api/images/search', async req => {
+  await requireUser(req);
+  const { q: query } = await readJson(req);
+  if (!imageSearchEnabled()) return { candidates: [], image_search: false };
+  try { return { candidates: await searchProductImages(String(query || '').slice(0, 150)), image_search: true }; }
+  catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
 });
 
 route('POST', '/api/items', async req => {
@@ -131,7 +156,11 @@ route('POST', '/api/items', async req => {
   const body = await readJson(req);
   const it = normalizeItem(body.item);
   if (!it.name) throw new HttpError(400, 'no_name');
-  const img = body.image ? parseImage(body.image) : null;
+  let img = null;
+  if (body.image_url) { // ინტერნეტში ნაპოვნი პროდუქტის ფოტო
+    try { img = await downloadImage(String(body.image_url)); }
+    catch (err) { console.error('image download failed:', err.message); throw new HttpError(422, 'image_download_failed'); }
+  } else if (body.image) img = parseImage(body.image);
   const row = await one(`INSERT INTO items
     (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, description, product_url)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`, [
@@ -189,13 +218,13 @@ route('POST', '/api/outfit', async req => {
   let forecast;
   try { forecast = await getForecast(lat, lon); }
   catch { throw new HttpError(502, 'weather_failed'); }
-  const day = forecast.days[Math.min(2, Math.max(0, +body.day || 0))];
+  const day = forecast.next24;
   const occasion = String(body.occasion || 'everyday');
   const items = (await q(`${ITEM_SELECT} WHERE i.user_id = $1`, [u.id])).map(rowToItem);
   if (!items.length) return { day, outfits: [], by: 'rules', hints: { empty: true } };
   let result;
   if (aiEnabled()) {
-    try { result = await suggestOutfits({ items, day, occasion, lang: u.lang }); }
+    try { result = await suggestOutfits({ items, day, hours: forecast.hours, occasion, lang: u.lang }); }
     catch (err) { console.error('outfit AI failed, using rules:', err.message); }
   }
   result ??= ruleOutfits({ items, day, occasion });

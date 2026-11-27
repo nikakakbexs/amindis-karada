@@ -13,7 +13,7 @@ const CITIES = [['თბილისი', 41.7151, 44.8271], ['ბათუმ�
   ['რუსთავი', 41.5495, 44.9932], ['გორი', 41.9842, 44.1158], ['ზუგდიდი', 42.5088, 41.8709], ['თელავი', 41.9198, 45.4731]];
 
 const state = { lang: localStorage.getItem('lang') || 'ka', dict: {}, user: null, config: {},
-  coords: null, forecast: null, dayIndex: 0, occasion: 'everyday', items: [] };
+  coords: null, forecast: null, occasion: 'everyday', items: [] };
 
 // ---------- დამხმარეები ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -156,23 +156,27 @@ async function loadWeather(view) {
   renderPicker(view);
 }
 
+const COND_ICON = { clear: '☀️', partly_cloudy: '⛅', cloudy: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️',
+  heavy_rain: '🌧️', snow: '🌨️', storm: '⛈️' };
+
 function renderWeather(view) {
-  const f = state.forecast, cur = f.current, d = f.days[state.dayIndex];
-  const names = ['today', 'tomorrow', 'day_after'];
+  const f = state.forecast, cur = f.current, n = f.next24;
+  const strip = f.hours.filter((_, i) => i % 3 === 0);
   $('#wx', view).innerHTML = `
     <div class="weather">
       <div class="temp">${Math.round(cur.temp)}°</div>
-      <div><div class="cond">${t('cond_' + cur.condition)}</div>
+      <div><div class="cond">${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}</div>
         <div class="muted small">${t('feels_like', { t: Math.round(cur.feels_like) })} · ${t('wind', { w: Math.round(cur.wind) })}</div></div>
     </div>
-    <div class="days">${f.days.map((x, i) => `<button class="day" data-i="${i}" aria-pressed="${i === state.dayIndex}">
-      <b>${t(names[i])}</b><span>${Math.round(x.t_min)}° / ${Math.round(x.t_max)}°</span>
-      <div class="small muted">${t('cond_' + x.condition)}</div>
-      <div class="small muted">${t('rain_short', { p: x.rain_chance ?? 0 })}</div></button>`).join('')}</div>`;
-  view.querySelectorAll('.day').forEach(b => b.onclick = () => {
-    state.dayIndex = +b.dataset.i; renderWeather(view); $('#result', view).innerHTML = '';
-  });
-  void d;
+    <div class="next24">
+      <b>${t('next_24h')}</b>
+      <span>${Math.round(n.t_min)}° … ${Math.round(n.t_max)}° · ${t('cond_' + n.condition)} · ${t('rain_short', { p: n.rain_chance ?? 0 })}</span>
+    </div>
+    <div class="hours">${strip.map(h => `<div class="hour">
+      <span class="small muted">${h.time.slice(11, 16)}</span>
+      <span class="hic">${COND_ICON[h.condition] || ''}</span>
+      <b>${Math.round(h.temp)}°</b>
+      <span class="small muted">${h.rain_chance >= 20 ? '💧' + h.rain_chance + '%' : '&nbsp;'}</span></div>`).join('')}</div>`;
 }
 
 function renderPicker(view) {
@@ -194,7 +198,7 @@ async function getOutfit(view) {
   out.innerHTML = `<div class="card"><span class="spinner"></span> ${t('thinking')}</div>`;
   try {
     const [r, items] = await Promise.all([
-      api('POST', '/api/outfit', { ...state.coords, day: state.dayIndex, occasion: state.occasion }),
+      api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion }),
       api('GET', '/api/items'),
     ]);
     const byId = new Map(items.items.map(i => [i.id, i]));
@@ -343,24 +347,78 @@ function viewAdd(view) {
       else if (mode === 'label') msg = t(r.item.found_online ? 'found_online' : 'not_found_online');
       const item = r.item || { description: note || null };
       if (r.item && note && !r.item.description) item.description = note;
-      showForm(item, msg, r.item?.found_online);
+      showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: r.query || item.search_query || '' });
     } catch (e) { step2.innerHTML = `<p class="error">${errText(e)}</p>`; }
     finally { btn.disabled = false; }
   };
 
-  function showForm(item, msg, ok) {
+  function showForm(item, msg, ok, found = { candidates: [], query: '' }) {
     const step2 = $('#step2', view); step2.hidden = false;
     const form = itemForm(item);
+    // იარლიყის რეჟიმში იარლიყის ფოტო არ ინახება: ვირჩევთ ინტერნეტში ნაპოვნ ფოტოს ან ნივთის ფოტოს
+    const labelMode = mode === 'label';
+    let candidates = found.candidates, choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' }, ownPhoto = null;
     step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
+      ${labelMode ? `<div class="stack" id="pickphoto">
+        <h3 style="margin:0">${t('pick_photo_title')}</h3>
+        <div id="cands"></div>
+        ${state.config.image_search ? `<div class="row searchrow"><input id="iq" value="${esc(found.query)}" aria-label="${esc(t('search_again'))}">
+          <button class="secondary" id="iqgo">${t('search_again')}</button></div>` : ''}
+        <input type="file" id="own_cam" accept="image/*" capture="environment" hidden>
+        <input type="file" id="own_gal" accept="image/*" hidden>
+      </div>` : ''}
       <p class="muted small">${t('check_fields')}</p>${form.html}
       <p class="error" id="err2"></p><button class="big" id="save">${t('add_to_wardrobe')}</button>`;
     form.bind(step2);
+    const renderCands = () => {
+      const box = $('#cands', step2); if (!box) return;
+      const note = !state.config.image_search ? t('photo_search_off') : (!candidates.length ? t('photo_not_found') : t('pick_photo_hint'));
+      box.innerHTML = `<p class="small muted">${esc(note)}</p><div class="cands">
+        ${candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
+          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}
+        <button type="button" class="cand opt" data-own="cam" aria-pressed="${choice.kind === 'own'}">
+          ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
+        <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
+        <button type="button" class="cand opt" data-none="1" aria-pressed="${choice.kind === 'none'}"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>
+      </div>`;
+      box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { choice = { kind: 'web', i: +b.dataset.i }; renderCands(); });
+      box.querySelectorAll('[data-own]').forEach(b => b.onclick = () => $(b.dataset.own === 'cam' ? '#own_cam' : '#own_gal', step2).click());
+      box.querySelector('[data-none]').onclick = () => { choice = { kind: 'none' }; renderCands(); };
+      box.querySelectorAll('img').forEach(img => img.onerror = () => img.closest('.cand')?.remove());
+    };
+    if (labelMode) {
+      renderCands();
+      const ownChange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { ownPhoto = await resizeImage(f); choice = { kind: 'own' }; renderCands(); }
+        catch { $('#err2', step2).textContent = t('err_bad_image'); }
+      };
+      $('#own_cam', step2).onchange = $('#own_gal', step2).onchange = ownChange;
+      const go = $('#iqgo', step2);
+      if (go) go.onclick = async () => {
+        go.disabled = true;
+        try {
+          candidates = (await api('POST', '/api/images/search', { q: $('#iq', step2).value })).candidates;
+          if (choice.kind === 'web') choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' };
+          renderCands();
+        } catch (e) { $('#err2', step2).textContent = errText(e); }
+        finally { go.disabled = false; }
+      };
+    }
     $('#save', step2).onclick = async () => {
       const data = form.read(step2);
       if (!data.name) { $('#err2', step2).textContent = t('err_no_name'); return; }
       $('#save', step2).disabled = true;
       try {
-        await api('POST', '/api/items', { item: data, image, source: mode });
+        const body = { item: data, source: mode };
+        if (!labelMode) body.image = image;
+        else if (choice.kind === 'own') body.image = ownPhoto;
+        else if (choice.kind === 'web') {
+          const c = candidates[choice.i];
+          body.image_url = c.image;
+          if (!data.product_url && c.link) data.product_url = c.link;
+        }
+        await api('POST', '/api/items', body);
         toast(t('added')); location.hash = '#/wardrobe';
       } catch (e) { $('#err2', step2).textContent = errText(e); $('#save', step2).disabled = false; }
     };
