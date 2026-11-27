@@ -34,7 +34,7 @@ async function api(method, url, body) {
     body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && !url.match(/login|register/)) { state.user = null; location.hash = '#/login'; }
+    if (res.status === 401 && !url.match(/login|register|\/api\/me/)) { state.user = null; location.hash = '#/login'; }
     const err = new Error(data.error || 'generic'); err.code = data.error || 'generic'; throw err;
   }
   return data;
@@ -45,8 +45,18 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 const photo = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
 
 // ფოტოს შემცირება ბრაუზერშივე (სწრაფი ატვირთვა, ნაკლები ხარჯი AI-ზე)
+async function loadBitmap(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { // ზოგი ტელეფონის ფორმატი (მაგ. iPhone HEIC) მხოლოდ <img>-ით იკითხება
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      return img;
+    } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+}
 async function resizeImage(file, max = 1280) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await loadBitmap(file);
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
@@ -210,7 +220,7 @@ async function getOutfit(view) {
 // ---------- გარდერობი ----------
 async function viewWardrobe(view) {
   view.innerHTML = `<div class="stack"><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
-    <span class="muted" id="count"></span><a class="btn" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
+    <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
     <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   let filter = 'all';
@@ -289,8 +299,14 @@ function viewAdd(view) {
       <button class="mode" data-m="photo" aria-pressed="false"><b>📷 ${t('mode_photo')}</b><span class="small muted">${t('mode_photo_desc')}</span></button>
     </div>
     <section class="card stack" id="step1">
-      <label class="drop" for="file" id="drop"><span>📸<br>${t('choose_photo')}</span></label>
-      <input type="file" id="file" accept="image/*" capture="environment" hidden>
+      <div class="drop" id="drop"><span>📸<br>${t('choose_photo')}</span></div>
+      <div class="photobtns">
+        <label class="cam" for="file_cam">📷 ${t('take_photo')}</label>
+        <label class="gal" for="file_gal">🖼️ ${t('from_gallery')}</label>
+      </div>
+      <input type="file" id="file_cam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="file_gal" accept="image/*" hidden>
+      <p class="error" id="photo_err"></p>
       <div><label for="note">${t('note_label')}</label><textarea id="note" placeholder="${esc(t('note_placeholder'))}"></textarea></div>
       <div class="row"><button id="analyze" disabled>${t('analyze')}</button>
         <button class="secondary" id="manual">${t('fill_manually')}</button></div>
@@ -301,12 +317,17 @@ function viewAdd(view) {
     mode = b.dataset.m;
     view.querySelectorAll('.mode').forEach(x => x.setAttribute('aria-pressed', x === b));
   });
-  $('#file', view).onchange = async e => {
+  const onFile = async e => {
     const f = e.target.files[0]; if (!f) return;
+    $('#photo_err', view).textContent = '';
     image = await resizeImage(f);
     $('#drop', view).innerHTML = `<img src="${image}" alt="">`;
     $('#analyze', view).disabled = false;
   };
+  $('#drop', view).onclick = () => $('#file_gal', view).click();
+  $('#file_cam', view).onchange = $('#file_gal', view).onchange = e => onFile(e).catch(() => {
+    $('#photo_err', view).textContent = t('err_bad_image');
+  });
   $('#manual', view).onclick = () => showForm({ description: $('#note', view).value.trim() || null }, null);
   $('#analyze', view).onclick = async () => {
     const step2 = $('#step2', view), btn = $('#analyze', view);
@@ -368,6 +389,10 @@ async function viewEdit(view, id) {
 }
 
 // ---------- გაშვება ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 async function start() {
   state.dict = await (await fetch(`/i18n/${state.lang}.json`)).json();
   document.documentElement.lang = state.lang;
