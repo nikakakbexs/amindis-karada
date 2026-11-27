@@ -218,6 +218,7 @@ export default async function handler(req, res) {
     throw new HttpError(404, 'not_found');
   } catch (err) {
     if (err instanceof HttpError) send(res, err.status, { error: err.code });
+    else if (err.message === 'no_database') send(res, 503, { error: 'no_database' });
     else { console.error(err); send(res, 500, { error: 'server_error' }); }
   }
   return true;

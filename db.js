@@ -15,6 +15,9 @@ async function connect() {
     const { neon } = await import('@neondatabase/serverless');
     const sql = neon(url);
     queryFn = (text, params = []) => sql.query(text, params);
+  } else if (process.env.VERCEL) {
+    // Vercel-ზე დისკი არ ინახება: საჭიროა ონლაინ ბაზა
+    throw new Error('no_database');
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
     const base = process.env.DATA_DIR || path.resolve('data');

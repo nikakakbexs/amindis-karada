@@ -33,7 +33,7 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 ბაზის გარეშე (კომპიუტერზე) ავტომატურად გამოიყენება ჩაშენებული Postgres ფაილში `./data/pg`.
 
 სხვა პარამეტრები: `DATABASE_URL` (Postgres, მაგ. Neon), `PORT` (ნაგულისხმევი 3000), `DATA_DIR` (ლოკალური ბაზა, ნაგულისხმევი `./data`),
-`SECURE_COOKIE=1` (https-ზე), `CLAUDE_MODEL`, `GEMINI_MODEL` (ნაგულისხმევი `gemini-flash-latest`), `WEATHER_MOCK=1` (მხოლოდ ტესტისთვის).
+`SECURE_COOKIE=1` (https-ზე), `CLAUDE_MODEL`, `GEMINI_MODEL` (ნაგულისხმევი `gemini-flash-lite-latest`), `WEATHER_MOCK=1` (მხოლოდ ტესტისთვის).
 
 ## აგებულება
 - `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).

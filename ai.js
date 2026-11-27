@@ -12,9 +12,9 @@ export const COLORS = ['black', 'white', 'gray', 'beige', 'brown', 'navy', 'blue
 const NEUTRALS = new Set(['black', 'white', 'gray', 'beige', 'brown', 'navy']);
 
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-// თუ მთავარი მოდელი გადატვირთულია (503/429), ვცდით მსუბუქ მოდელს
-const GEMINI_FALLBACK = process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+// სწრაფი მოდელი ნაგულისხმევად; თუ ის გადატვირთულია, ვცდით მეორეს
+const GEMINI_FALLBACK = process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-latest';
 const LANG_NAMES = { ka: 'Georgian', en: 'English' };
 
 export function aiProvider() {
@@ -37,20 +37,24 @@ async function generate({ system, prompt, image = null, search = false, schema =
     const parts = [];
     if (image) parts.push({ inlineData: { mimeType: image.mediaType, data: image.base64 } });
     parts.push({ text: prompt });
-    const config = {};
+    // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (Vercel-ის ლიმიტი 120 წამია)
+    const config = { httpOptions: { timeout: 30000 } };
+    const started = Date.now();
     if (system) config.systemInstruction = system;
     // Google ძიება უფასო ლიმიტში ხშირად მიუწვდომელია (429): მაშინ ვცდით ძიების გარეშე
     let useSearch = search && process.env.GEMINI_SEARCH !== '0';
     if (useSearch) config.tools = [{ googleSearch: {} }];
     else if (schema) { config.responseMimeType = 'application/json'; config.responseJsonSchema = schema; }
     let res, lastErr;
-    for (const model of [GEMINI_MODEL, GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_FALLBACK]) {
-      try { res = await gemini.models.generateContent({ model, contents: [{ role: 'user', parts }], config }); break; }
+    const models = [GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_MODEL];
+    for (let i = 0; i < models.length; i++) {
+      try { res = await gemini.models.generateContent({ model: models[i], contents: [{ role: 'user', parts }], config }); break; }
       catch (err) {
         lastErr = err;
-        if (useSearch && err.status === 429) { useSearch = false; delete config.tools; continue; }
-        if (![429, 500, 503].includes(err.status)) throw err;
-        await new Promise(r => setTimeout(r, 1500));
+        // ძიება არ არის ხელმისაწვდომი: იგივე მოდელით ვცდით ძიების გარეშე
+        if (useSearch && err.status === 429) { useSearch = false; delete config.tools; i--; continue; }
+        if (![429, 500, 503, 504].includes(err.status) || Date.now() - started > 60000) throw err;
+        await new Promise(r => setTimeout(r, 1000));
       }
     }
     if (!res) throw lastErr;
@@ -58,7 +62,7 @@ async function generate({ system, prompt, image = null, search = false, schema =
     return res.text;
   }
   if (provider === 'claude') {
-    claude ??= new Anthropic();
+    claude ??= new Anthropic({ timeout: 90000, maxRetries: 1 });
     const content = [];
     if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } });
     content.push({ type: 'text', text: prompt });
