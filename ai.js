@@ -1,0 +1,259 @@
+// ხელოვნური ინტელექტი: ტანსაცმლის ამოცნობა და ჩაცმულობის შერჩევა.
+// ორი შესაძლო AI: Claude (ANTHROPIC_API_KEY) ან Google Gemini (GEMINI_API_KEY, აქვს უფასო ლიმიტი).
+// არჩევა: AI_PROVIDER=claude|gemini; თუ არ არის მითითებული, გამოიყენება ის, რომლის გასაღებიც არსებობს.
+// გასაღების გარეშე საიტი მაინც მუშაობს: ველებს მომხმარებელი ავსებს, ჩაცმულობას კი წესები არჩევს.
+import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
+
+export const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];
+export const STYLES = ['casual', 'smart', 'sport', 'formal'];
+export const COLORS = ['black', 'white', 'gray', 'beige', 'brown', 'navy', 'blue', 'lightblue',
+  'green', 'olive', 'red', 'burgundy', 'pink', 'purple', 'yellow', 'orange', 'multicolor'];
+const NEUTRALS = new Set(['black', 'white', 'gray', 'beige', 'brown', 'navy']);
+
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+// თუ მთავარი მოდელი გადატვირთულია (503/429), ვცდით მსუბუქ მოდელს
+const GEMINI_FALLBACK = process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
+const LANG_NAMES = { ka: 'Georgian', en: 'English' };
+
+export function aiProvider() {
+  const want = (process.env.AI_PROVIDER || '').toLowerCase();
+  const hasClaude = !!process.env.ANTHROPIC_API_KEY, hasGemini = !!process.env.GEMINI_API_KEY;
+  if (want === 'claude') return hasClaude ? 'claude' : null;
+  if (want === 'gemini') return hasGemini ? 'gemini' : null;
+  return hasClaude ? 'claude' : hasGemini ? 'gemini' : null;
+}
+export const aiEnabled = () => !!aiProvider();
+
+let claude = null, gemini = null;
+
+// ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
+// image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
+async function generate({ system, prompt, image = null, search = false, schema = null, effort = 'medium' }) {
+  const provider = aiProvider();
+  if (provider === 'gemini') {
+    gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' });
+    const parts = [];
+    if (image) parts.push({ inlineData: { mimeType: image.mediaType, data: image.base64 } });
+    parts.push({ text: prompt });
+    const config = {};
+    if (system) config.systemInstruction = system;
+    // Google ძიება უფასო ლიმიტში ხშირად მიუწვდომელია (429): მაშინ ვცდით ძიების გარეშე
+    let useSearch = search && process.env.GEMINI_SEARCH !== '0';
+    if (useSearch) config.tools = [{ googleSearch: {} }];
+    else if (schema) { config.responseMimeType = 'application/json'; config.responseJsonSchema = schema; }
+    let res, lastErr;
+    for (const model of [GEMINI_MODEL, GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_FALLBACK]) {
+      try { res = await gemini.models.generateContent({ model, contents: [{ role: 'user', parts }], config }); break; }
+      catch (err) {
+        lastErr = err;
+        if (useSearch && err.status === 429) { useSearch = false; delete config.tools; continue; }
+        if (![429, 500, 503].includes(err.status)) throw err;
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    if (!res) throw lastErr;
+    if (!res.text) throw new Error(`Gemini returned no text (${res.candidates?.[0]?.finishReason || 'unknown'})`);
+    return res.text;
+  }
+  if (provider === 'claude') {
+    claude ??= new Anthropic();
+    const content = [];
+    if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } });
+    content.push({ type: 'text', text: prompt });
+    let messages = [{ role: 'user', content }];
+    for (let i = 0; i < 4; i++) {
+      // fallbacks: თუ მოდელი უარს იტყვის, API თავად ცდის სხვა მოდელს.
+      const res = await claude.beta.messages.create({
+        model: CLAUDE_MODEL,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        max_tokens: 16000,
+        thinking: { type: 'adaptive' },
+        output_config: schema && !search ? { effort, format: { type: 'json_schema', schema } } : { effort },
+        ...(system ? { system } : {}),
+        ...(search ? { tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }] } : {}),
+        messages,
+      });
+      if (res.stop_reason === 'refusal') throw new Error('AI declined the request');
+      if (res.stop_reason !== 'pause_turn') return res.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+      // ხანგრძლივი ვებ-ძიება: ვაგრძელებთ იქიდან, სადაც შეჩერდა
+      messages = [...messages, { role: 'assistant', content: res.content }];
+    }
+    throw new Error('AI did not finish');
+  }
+  throw new Error('no AI configured');
+}
+
+function extractJson(text) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const body = fenced ? fenced[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  return JSON.parse(body);
+}
+
+const ITEM_SCHEMA_TEXT = `{
+  "found_online": boolean,            // label mode: did you find this exact product online?
+  "name": string,                     // short item name, in ${'{LANG}'}, e.g. "თეთრი ბამბის მაისური"
+  "brand": string | null,
+  "category": one of ${JSON.stringify(CATEGORIES)},
+  "subtype": string,                  // e.g. "t-shirt", "jeans", "hoodie", "sneakers"
+  "colors": array of 1-3 from ${JSON.stringify(COLORS)},
+  "material": string | null,          // e.g. "100% cotton"
+  "warmth": integer 1-5,              // 1 = very light summer, 3 = mid-season, 5 = heavy winter
+  "waterproof": boolean,
+  "style": one of ${JSON.stringify(STYLES)},
+  "description": string,              // 1-2 sentences in ${'{LANG}'}: fit, fabric, how it wears
+  "product_url": string | null        // page you found, label mode only
+}`;
+
+export async function analyzeItem({ imageBase64, mediaType, mode, note, lang = 'ka' }) {
+  const L = LANG_NAMES[lang] || 'Georgian';
+  const schema = ITEM_SCHEMA_TEXT.replaceAll('{LANG}', L);
+  const task = mode === 'label'
+    ? `This photo shows the inside care/brand label of a clothing item (e.g. LC Waikiki, Giordano). Read the brand, article/model number, size, and fabric composition from the label. Then, if a web search tool is available, use it to find this exact product online (the brand's site or a shop) and learn what the garment is: type, color, fit. If you cannot search or cannot find it, infer what you reliably can from the label and your own knowledge of the brand and set found_online to false. Never invent a product URL.`
+    : `This photo shows a clothing item. Identify what it is and describe it.`;
+  const userNote = note ? `\nThe owner adds this note (trust it over your guess): "${note}"` : '';
+
+  const text = await generate({
+    image: { base64: imageBase64, mediaType },
+    search: mode === 'label',
+    effort: mode === 'label' ? 'medium' : 'low',
+    prompt: `${task}${userNote}\n\nReply with only a JSON object in a \`\`\`json block, with these fields:\n${schema}`,
+  });
+  return normalizeItem(extractJson(text));
+}
+
+export function normalizeItem(x = {}) {
+  const clampInt = (v, lo, hi, d) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d;
+  const colors = (Array.isArray(x.colors) ? x.colors : []).filter(c => COLORS.includes(c)).slice(0, 3);
+  return {
+    name: String(x.name || '').slice(0, 120),
+    brand: x.brand ? String(x.brand).slice(0, 80) : null,
+    category: CATEGORIES.includes(x.category) ? x.category : 'top',
+    subtype: x.subtype ? String(x.subtype).slice(0, 60) : null,
+    colors: colors.length ? colors : ['multicolor'],
+    material: x.material ? String(x.material).slice(0, 120) : null,
+    warmth: clampInt(x.warmth, 1, 5, 3),
+    waterproof: !!x.waterproof,
+    style: STYLES.includes(x.style) ? x.style : 'casual',
+    description: x.description ? String(x.description).slice(0, 1000) : null,
+    product_url: typeof x.product_url === 'string' && /^https?:\/\//.test(x.product_url) ? x.product_url : null,
+    found_online: !!x.found_online,
+  };
+}
+
+// ---------- ჩაცმულობის შერჩევა ----------
+
+const OUTFIT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['outfits', 'tip'],
+  properties: {
+    outfits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'item_ids', 'reason'],
+        properties: {
+          title: { type: 'string' },
+          item_ids: { type: 'array', items: { type: 'integer' } },
+          reason: { type: 'string' },
+        },
+      },
+    },
+    tip: { type: 'string' },
+  },
+};
+
+export async function suggestOutfits({ items, day, occasion, lang = 'ka' }) {
+  const L = LANG_NAMES[lang] || 'Georgian';
+  const wardrobe = items.map(i => ({
+    id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype,
+    colors: i.colors, material: i.material, warmth: i.warmth, waterproof: i.waterproof,
+    style: i.style, description: i.description,
+  }));
+  const text = await generate({
+    schema: OUTFIT_SCHEMA,
+    effort: 'medium',
+    system: `You are a personal stylist with excellent, modern taste. You dress people only from the clothes they own. Rules:
+- Dress for the weather first: feels-like temperature, rain chance, wind, and the gap between morning and afternoon (suggest layers that can come off).
+- Then taste: coherent color palette (neutrals anchor, at most one or two accent colors, no clashing), matching formality across pieces, sensible proportions and textures. Never just pile random items together.
+- A complete outfit is either top + bottom, or a dress, plus shoes if any are owned, plus outerwear when it is cool or wet. Use only ids from the wardrobe, and each category at most once (layering a top under outerwear is fine).
+- Give 1 to 3 distinct outfits, best first. If the wardrobe is missing something the weather needs (e.g. no waterproof jacket in rain), say so in the tip.
+- Write title, reason and tip in ${L}. Keep reason to 1-2 warm, specific sentences that explain the color and weather logic.`,
+    prompt: `Weather for ${day.date}: ${JSON.stringify(day)}\nOccasion: ${occasion || 'everyday'}\nWardrobe: ${JSON.stringify(wardrobe)}`,
+  });
+  const parsed = extractJson(text);
+  const ids = new Set(items.map(i => i.id));
+  parsed.outfits = (parsed.outfits || [])
+    .map(o => ({ ...o, item_ids: o.item_ids.filter(id => ids.has(id)) }))
+    .filter(o => o.item_ids.length);
+  return { ...parsed, by: 'ai' };
+}
+
+// წესებზე დაფუძნებული შერჩევა (AI-ს გარეშე ან შეცდომისას)
+export function targetWarmth(feels) {
+  if (feels >= 24) return 1;
+  if (feels >= 18) return 2;
+  if (feels >= 12) return 3;
+  if (feels >= 5) return 4;
+  return 5;
+}
+
+function colorClash(a, b) {
+  const pa = a.colors.filter(c => !NEUTRALS.has(c));
+  const pb = b.colors.filter(c => !NEUTRALS.has(c));
+  if (!pa.length || !pb.length) return 0;
+  return pa.some(c => pb.includes(c)) ? 0 : 1; // ორი სხვადასხვა კაშკაშა ფერი
+}
+
+export function ruleOutfits({ items, day, occasion }) {
+  const feels = (day.feels_min + day.feels_max) / 2;
+  const tw = targetWarmth(feels);
+  const wet = day.rain_chance >= 50 || ['rain', 'heavy_rain', 'storm', 'snow', 'drizzle'].includes(day.condition);
+  const by = c => items.filter(i => i.category === c);
+  const styleOk = i => !occasion || occasion === 'everyday' || i.style === occasion || i.style === 'smart';
+  const fit = (i, w) => -Math.abs(i.warmth - w) + (styleOk(i) ? 0.5 : 0);
+
+  const tops = by('top'), bottoms = by('bottom'), dresses = by('dress');
+  const outers = by('outer'), shoes = by('shoes');
+  const bases = [];
+  for (const t of tops) for (const b of bottoms) {
+    bases.push({ pieces: [t, b], score: fit(t, Math.min(tw, 4)) + fit(b, Math.min(tw, 4)) - 1.5 * colorClash(t, b) });
+  }
+  for (const d of dresses) bases.push({ pieces: [d], score: fit(d, Math.min(tw, 3)) + (tw >= 4 ? -1 : 0) });
+  bases.sort((a, b) => b.score - a.score);
+
+  const needOuter = tw >= 3 || wet;
+  const outfits = [];
+  const used = new Set();
+  for (const base of bases) {
+    if (outfits.length >= 3) break;
+    const key = base.pieces.map(p => p.id).join('-');
+    if (used.has(key)) continue;
+    used.add(key);
+    const pieces = [...base.pieces];
+    if (needOuter && outers.length) {
+      const o = [...outers].sort((a, b) =>
+        (fit(b, tw) + (wet && b.waterproof ? 2.5 : 0) - colorClash(b, pieces[0])) -
+        (fit(a, tw) + (wet && a.waterproof ? 2.5 : 0) - colorClash(a, pieces[0])))[0];
+      pieces.push(o);
+    }
+    if (shoes.length) {
+      const s = [...shoes].sort((a, b) => (fit(b, tw) + (wet && b.waterproof ? 1 : 0)) - (fit(a, tw) + (wet && a.waterproof ? 1 : 0)))[0];
+      pieces.push(s);
+    }
+    outfits.push({ item_ids: pieces.map(p => p.id), title: null, reason: null });
+  }
+  return {
+    outfits,
+    by: 'rules',
+    hints: {
+      need_outer: needOuter && !outers.length,
+      need_waterproof: wet && !outers.some(o => o.waterproof),
+      empty: !bases.length,
+    },
+  };
+}

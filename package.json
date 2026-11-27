@@ -1,0 +1,20 @@
+{
+  "name": "amindis-karada",
+  "version": "1.0.0",
+  "description": "ამინდის კარადა",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@google/genai": "^3.6.1"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  }
+}

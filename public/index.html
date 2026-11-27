@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f1ea">
+  <title>ამინდის კარადა</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top" id="top" hidden>
+    <a class="brand" href="#/today"><img src="/icon.svg" alt=""><span data-t="app_name"></span></a>
+    <nav>
+      <a href="#/today" data-t="nav_today"></a>
+      <a href="#/wardrobe" data-t="nav_wardrobe"></a>
+      <a href="#/add" class="primary" data-t="nav_add"></a>
+    </nav>
+    <button class="link" id="logout" data-t="logout"></button>
+  </header>
+  <main id="view"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

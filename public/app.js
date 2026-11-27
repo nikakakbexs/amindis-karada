@@ -1,0 +1,381 @@
+// ამინდის კარადა: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
+// ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
+
+const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];
+const STYLES = ['casual', 'smart', 'sport', 'formal'];
+const COLOR_HEX = { black: '#111', white: '#fff', gray: '#9a9a9a', beige: '#d9c7a7', brown: '#7a5232',
+  navy: '#1d2b4f', blue: '#2f6fd1', lightblue: '#9cc8ec', green: '#3c8a4a', olive: '#7a7a3a', red: '#c8302c',
+  burgundy: '#6e1f2c', pink: '#ec9cbc', purple: '#7a4aa8', yellow: '#efcb3a', orange: '#e8833a',
+  multicolor: 'conic-gradient(#c8302c, #efcb3a, #3c8a4a, #2f6fd1, #c8302c)' };
+const EMOJI = { top: '👕', bottom: '👖', outer: '🧥', dress: '👗', shoes: '👟', accessory: '🧣' };
+// თუ ბრაუზერი ლოკაციას არ გვაძლევს
+const CITIES = [['თბილისი', 41.7151, 44.8271], ['ბათუმი', 41.6168, 41.6367], ['ქუთაისი', 42.2679, 42.6946],
+  ['რუსთავი', 41.5495, 44.9932], ['გორი', 41.9842, 44.1158], ['ზუგდიდი', 42.5088, 41.8709], ['თელავი', 41.9198, 45.4731]];
+
+const state = { lang: localStorage.getItem('lang') || 'ka', dict: {}, user: null, config: {},
+  coords: null, forecast: null, dayIndex: 0, occasion: 'everyday', items: [] };
+
+// ---------- დამხმარეები ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function t(key, vars = {}) {
+  const s = state.dict[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+}
+function applyT(root = document) {
+  root.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+}
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && !url.match(/login|register/)) { state.user = null; location.hash = '#/login'; }
+    const err = new Error(data.error || 'generic'); err.code = data.error || 'generic'; throw err;
+  }
+  return data;
+}
+const errText = e => state.dict[`err_${e.code}`] || t('err_generic');
+const swatches = colors => `<div class="swatches">${colors.map(c =>
+  `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
+const photo = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
+
+// ფოტოს შემცირება ბრაუზერშივე (სწრაფი ატვირთვა, ნაკლები ხარჯი AI-ზე)
+async function resizeImage(file, max = 1280) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+// ---------- მარშრუტიზაცია ----------
+async function router() {
+  const [, name = 'today', arg] = location.hash.split('/');
+  const view = $('#view');
+  const authed = !!state.user;
+  if (!authed && !['login', 'register'].includes(name)) { location.hash = '#/login'; return; }
+  if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
+  $('#top').hidden = !authed;
+  document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
+  view.innerHTML = '';
+  const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit };
+  await (views[name] || viewToday)(view, arg);
+  window.scrollTo(0, 0);
+}
+
+// ---------- შესვლა / რეგისტრაცია ----------
+function authForm(view, mode) {
+  const reg = mode === 'register';
+  view.innerHTML = `<section class="auth">
+    <div class="hero"><img src="/icon.svg" alt=""><h1>${t('app_name')}</h1><p class="muted">${t('tagline')}</p></div>
+    <form class="card" novalidate>
+      <h2>${t(reg ? 'register_title' : 'login_title')}</h2>
+      ${reg ? `<div class="field"><label for="name">${t('your_name')}</label><input id="name" autocomplete="given-name" required></div>` : ''}
+      <div class="field"><label for="email">${t('email')}</label><input id="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="pw">${t('password')}</label><input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required>
+        ${reg ? `<div class="small muted">${t('password_hint')}</div>` : ''}</div>
+      <p class="error" id="err"></p>
+      <button class="big" type="submit">${t(reg ? 'register_btn' : 'login_btn')}</button>
+      <p class="small muted" style="text-align:center">${t(reg ? 'have_account' : 'no_account')}
+        <a href="#/${reg ? 'login' : 'register'}">${t(reg ? 'login_title' : 'register_title')}</a></p>
+    </form></section>`;
+  $('form', view).onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', view); btn.disabled = true;
+    try {
+      const body = { email: $('#email').value, password: $('#pw').value };
+      if (reg) body.name = $('#name').value;
+      state.user = (await api('POST', reg ? '/api/register' : '/api/login', body)).user;
+      location.hash = reg ? '#/add' : '#/today';
+    } catch (err) { $('#err').textContent = errText(err); btn.disabled = false; }
+  };
+}
+const viewLogin = v => authForm(v, 'login');
+const viewRegister = v => authForm(v, 'register');
+
+// ---------- დღეს: ამინდი + ჩაცმულობა ----------
+function getCoords() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('no geo'));
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      reject, { timeout: 10000, maximumAge: 30 * 60 * 1000 });
+  });
+}
+
+async function viewToday(view) {
+  view.innerHTML = `<div class="stack">
+    <h1>${esc(t('hello', { name: state.user.name }))}</h1>
+    <section class="card" id="wx"><span class="spinner"></span> <span class="muted">${t('locating')}</span></section>
+    <section id="pick" hidden class="card stack"></section>
+    <section id="result" class="stack"></section></div>`;
+
+  if (!state.coords) {
+    const saved = JSON.parse(localStorage.getItem('coords') || 'null');
+    try { state.coords = await getCoords(); localStorage.setItem('coords', JSON.stringify(state.coords)); }
+    catch { if (saved) state.coords = saved; }
+  }
+  if (!state.coords) return askCity(view);
+  await loadWeather(view);
+}
+
+function askCity(view) {
+  $('#wx', view).innerHTML = `<p>${t('location_denied')}</p><div class="row">
+    <select id="city">${CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('')}</select>
+    <button id="usecity">${t('use_city')}</button></div>`;
+  $('#usecity', view).onclick = async () => {
+    const c = CITIES[+$('#city', view).value];
+    state.coords = { lat: c[1], lon: c[2] };
+    localStorage.setItem('coords', JSON.stringify(state.coords));
+    await loadWeather(view);
+  };
+}
+
+async function loadWeather(view) {
+  const wx = $('#wx', view);
+  try {
+    state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`);
+  } catch (e) { wx.innerHTML = `<p class="error">${t('weather_failed')}</p>`; return; }
+  renderWeather(view);
+  renderPicker(view);
+}
+
+function renderWeather(view) {
+  const f = state.forecast, cur = f.current, d = f.days[state.dayIndex];
+  const names = ['today', 'tomorrow', 'day_after'];
+  $('#wx', view).innerHTML = `
+    <div class="weather">
+      <div class="temp">${Math.round(cur.temp)}°</div>
+      <div><div class="cond">${t('cond_' + cur.condition)}</div>
+        <div class="muted small">${t('feels_like', { t: Math.round(cur.feels_like) })} · ${t('wind', { w: Math.round(cur.wind) })}</div></div>
+    </div>
+    <div class="days">${f.days.map((x, i) => `<button class="day" data-i="${i}" aria-pressed="${i === state.dayIndex}">
+      <b>${t(names[i])}</b><span>${Math.round(x.t_min)}° / ${Math.round(x.t_max)}°</span>
+      <div class="small muted">${t('cond_' + x.condition)}</div>
+      <div class="small muted">${t('rain_short', { p: x.rain_chance ?? 0 })}</div></button>`).join('')}</div>`;
+  view.querySelectorAll('.day').forEach(b => b.onclick = () => {
+    state.dayIndex = +b.dataset.i; renderWeather(view); $('#result', view).innerHTML = '';
+  });
+  void d;
+}
+
+function renderPicker(view) {
+  const pick = $('#pick', view); pick.hidden = false;
+  const occ = ['everyday', 'smart', 'sport', 'formal'];
+  pick.innerHTML = `<h2>${t('occasion')}</h2>
+    <div class="chips">${occ.map(o => `<button class="chip" data-o="${o}" aria-pressed="${o === state.occasion}">${t('occ_' + o)}</button>`).join('')}</div>
+    <button class="big" id="go">✨ ${t('pick_outfit')}</button>`;
+  pick.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    state.occasion = b.dataset.o;
+    pick.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  $('#go', pick).onclick = () => getOutfit(view);
+}
+
+async function getOutfit(view) {
+  const out = $('#result', view), go = $('#go', view);
+  go.disabled = true;
+  out.innerHTML = `<div class="card"><span class="spinner"></span> ${t('thinking')}</div>`;
+  try {
+    const [r, items] = await Promise.all([
+      api('POST', '/api/outfit', { ...state.coords, day: state.dayIndex, occasion: state.occasion }),
+      api('GET', '/api/items'),
+    ]);
+    const byId = new Map(items.items.map(i => [i.id, i]));
+    if (r.hints?.empty || !r.outfits.length) {
+      out.innerHTML = `<div class="card stack"><p>${t(items.items.length ? 'not_enough' : 'empty_wardrobe')}</p>
+        <a class="btn" href="#/add">${t('nav_add')}</a></div>`;
+      return;
+    }
+    const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip]
+      .filter(Boolean);
+    out.innerHTML = r.outfits.map((o, n) => `<article class="card outfit">
+        <h3><span>${esc(o.title || t('outfit_n', { n: n + 1 }))}</span>
+          <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
+        <div class="pieces">${o.item_ids.map(id => byId.get(id)).filter(Boolean).map(it => `<div class="piece">
+          <div class="ph">${photo(it)}</div><div class="cap">${esc(it.name)}</div></div>`).join('')}</div>
+        ${o.reason ? `<p>${esc(o.reason)}</p>` : ''}</article>`).join('') +
+      hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('');
+  } catch (e) {
+    out.innerHTML = `<p class="error">${errText(e)}</p>`;
+  } finally { go.disabled = false; }
+}
+
+// ---------- გარდერობი ----------
+async function viewWardrobe(view) {
+  view.innerHTML = `<div class="stack"><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
+    <span class="muted" id="count"></span><a class="btn" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
+    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
+  state.items = (await api('GET', '/api/items')).items;
+  let filter = 'all';
+  const render = () => {
+    $('#count', view).textContent = t('items_count', { n: state.items.length });
+    const present = CATEGORIES.filter(c => state.items.some(i => i.category === c));
+    $('#filters', view).innerHTML = ['all', ...present].map(c =>
+      `<button class="chip" data-c="${c}" aria-pressed="${c === filter}">${c === 'all' ? t('filter_all') : t('cat_short_' + c)}</button>`).join('');
+    view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
+    const list = state.items.filter(i => filter === 'all' || i.category === filter);
+    $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
+        <div class="ph">${photo(it)}</div>
+        <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
+          ${swatches(it.colors)}
+          <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
+          ${it.description ? `<p class="small">${esc(it.description)}</p>` : ''}
+          ${it.product_url ? `<a class="small" href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer">${t('open_product')} ↗</a>` : ''}
+        </div>
+        <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
+          <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
+      : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
+    view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const it = state.items.find(i => i.id === +b.dataset.del);
+      if (!confirm(t('confirm_delete', { name: it.name }))) return;
+      await api('DELETE', `/api/items/${it.id}`);
+      state.items = state.items.filter(i => i.id !== it.id);
+      toast(t('deleted')); render();
+    });
+  };
+  render();
+}
+
+// ---------- ნივთის ფორმა (დამატებისას და რედაქტირებისას) ----------
+function itemForm(item = {}) {
+  const colors = new Set(item.colors || []);
+  const html = `<div class="stack itemform">
+    <div class="grid2">
+      <div><label for="f_name">${t('f_name')}</label><input id="f_name" value="${esc(item.name)}" required></div>
+      <div><label for="f_brand">${t('f_brand')}</label><input id="f_brand" value="${esc(item.brand)}"></div>
+    </div>
+    <div class="grid2">
+      <div><label for="f_category">${t('f_category')}</label><select id="f_category">${CATEGORIES.map(c =>
+        `<option value="${c}" ${c === (item.category || 'top') ? 'selected' : ''}>${t('cat_' + c)}</option>`).join('')}</select></div>
+      <div><label for="f_style">${t('f_style')}</label><select id="f_style">${STYLES.map(s =>
+        `<option value="${s}" ${s === (item.style || 'casual') ? 'selected' : ''}>${t('style_' + s)}</option>`).join('')}</select></div>
+    </div>
+    <div><label>${t('f_colors')}</label><div class="colorpick">${Object.keys(COLOR_HEX).map(c =>
+      `<button type="button" data-color="${c}" aria-pressed="${colors.has(c)}"><span class="sw" style="background:${COLOR_HEX[c]}"></span>${t('color_' + c)}</button>`).join('')}</div></div>
+    <div class="grid2">
+      <div><label for="f_warmth">${t('f_warmth')}</label><select id="f_warmth">${[1, 2, 3, 4, 5].map(w =>
+        `<option value="${w}" ${w === (item.warmth || 3) ? 'selected' : ''}>${t('warmth_' + w)}</option>`).join('')}</select></div>
+      <div><label for="f_material">${t('f_material')}</label><input id="f_material" value="${esc(item.material)}"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="f_waterproof" style="width:auto" ${item.waterproof ? 'checked' : ''}> ${t('f_waterproof')}</label>
+    <div><label for="f_description">${t('f_description')}</label><textarea id="f_description">${esc(item.description)}</textarea></div>
+  </div>`;
+  const bind = root => root.querySelectorAll('[data-color]').forEach(b => b.onclick = () =>
+    b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
+  const read = root => ({
+    name: $('#f_name', root).value.trim(), brand: $('#f_brand', root).value.trim() || null,
+    category: $('#f_category', root).value, style: $('#f_style', root).value,
+    colors: [...root.querySelectorAll('[data-color][aria-pressed="true"]')].map(b => b.dataset.color),
+    warmth: +$('#f_warmth', root).value, material: $('#f_material', root).value.trim() || null,
+    waterproof: $('#f_waterproof', root).checked, description: $('#f_description', root).value.trim() || null,
+    subtype: item.subtype || null, product_url: item.product_url || null,
+  });
+  return { html, bind, read };
+}
+
+// ---------- დამატება ----------
+function viewAdd(view) {
+  let mode = 'label', image = null;
+  view.innerHTML = `<div class="stack"><h1>${t('add_title')}</h1>
+    <div class="modes">
+      <button class="mode" data-m="label" aria-pressed="true"><b>🏷️ ${t('mode_label')}</b><span class="small muted">${t('mode_label_desc')}</span></button>
+      <button class="mode" data-m="photo" aria-pressed="false"><b>📷 ${t('mode_photo')}</b><span class="small muted">${t('mode_photo_desc')}</span></button>
+    </div>
+    <section class="card stack" id="step1">
+      <label class="drop" for="file" id="drop"><span>📸<br>${t('choose_photo')}</span></label>
+      <input type="file" id="file" accept="image/*" capture="environment" hidden>
+      <div><label for="note">${t('note_label')}</label><textarea id="note" placeholder="${esc(t('note_placeholder'))}"></textarea></div>
+      <div class="row"><button id="analyze" disabled>${t('analyze')}</button>
+        <button class="secondary" id="manual">${t('fill_manually')}</button></div>
+    </section>
+    <section class="card stack" id="step2" hidden></section></div>`;
+
+  view.querySelectorAll('.mode').forEach(b => b.onclick = () => {
+    mode = b.dataset.m;
+    view.querySelectorAll('.mode').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  $('#file', view).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    image = await resizeImage(f);
+    $('#drop', view).innerHTML = `<img src="${image}" alt="">`;
+    $('#analyze', view).disabled = false;
+  };
+  $('#manual', view).onclick = () => showForm({ description: $('#note', view).value.trim() || null }, null);
+  $('#analyze', view).onclick = async () => {
+    const step2 = $('#step2', view), btn = $('#analyze', view);
+    btn.disabled = true; step2.hidden = false;
+    step2.innerHTML = `<p><span class="spinner"></span> ${t(mode === 'label' ? 'analyzing_label' : 'analyzing_photo')}</p>`;
+    step2.scrollIntoView({ behavior: 'smooth' });
+    const note = $('#note', view).value.trim();
+    try {
+      const r = await api('POST', '/api/items/analyze', { image, mode, note });
+      let msg = '';
+      if (!r.ai) msg = t('ai_off');
+      else if (!r.item) msg = t('ai_failed');
+      else if (mode === 'label') msg = t(r.item.found_online ? 'found_online' : 'not_found_online');
+      const item = r.item || { description: note || null };
+      if (r.item && note && !r.item.description) item.description = note;
+      showForm(item, msg, r.item?.found_online);
+    } catch (e) { step2.innerHTML = `<p class="error">${errText(e)}</p>`; }
+    finally { btn.disabled = false; }
+  };
+
+  function showForm(item, msg, ok) {
+    const step2 = $('#step2', view); step2.hidden = false;
+    const form = itemForm(item);
+    step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
+      <p class="muted small">${t('check_fields')}</p>${form.html}
+      <p class="error" id="err2"></p><button class="big" id="save">${t('add_to_wardrobe')}</button>`;
+    form.bind(step2);
+    $('#save', step2).onclick = async () => {
+      const data = form.read(step2);
+      if (!data.name) { $('#err2', step2).textContent = t('err_no_name'); return; }
+      $('#save', step2).disabled = true;
+      try {
+        await api('POST', '/api/items', { item: data, image, source: mode });
+        toast(t('added')); location.hash = '#/wardrobe';
+      } catch (e) { $('#err2', step2).textContent = errText(e); $('#save', step2).disabled = false; }
+    };
+    step2.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+// ---------- რედაქტირება ----------
+async function viewEdit(view, id) {
+  const items = (await api('GET', '/api/items')).items;
+  const item = items.find(i => i.id === +id);
+  if (!item) { location.hash = '#/wardrobe'; return; }
+  const form = itemForm(item);
+  view.innerHTML = `<div class="stack"><h1>${t('edit')}</h1><section class="card stack">
+    ${item.image_url ? `<img src="${esc(item.image_url)}" alt="" style="max-height:240px;border-radius:10px;align-self:start">` : ''}
+    ${form.html}<p class="error" id="err"></p>
+    <div class="row"><button id="save">${t('save')}</button><a href="#/wardrobe" class="btn" style="background:none;color:var(--ink);border:1px solid var(--line)">${t('cancel')}</a></div>
+  </section></div>`;
+  form.bind(view);
+  $('#save', view).onclick = async () => {
+    const data = form.read(view);
+    if (!data.name) { $('#err', view).textContent = t('err_no_name'); return; }
+    try { await api('PATCH', `/api/items/${item.id}`, { item: data }); toast(t('saved')); location.hash = '#/wardrobe'; }
+    catch (e) { $('#err', view).textContent = errText(e); }
+  };
+}
+
+// ---------- გაშვება ----------
+async function start() {
+  state.dict = await (await fetch(`/i18n/${state.lang}.json`)).json();
+  document.documentElement.lang = state.lang;
+  applyT();
+  $('#logout').onclick = async () => { await api('POST', '/api/logout'); state.user = null; location.hash = '#/login'; };
+  try { state.user = (await api('GET', '/api/me')).user; } catch { state.user = null; }
+  state.config = await api('GET', '/api/config').catch(() => ({}));
+  window.addEventListener('hashchange', router);
+  router();
+}
+start();
