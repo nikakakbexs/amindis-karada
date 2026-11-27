@@ -11,10 +11,12 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@google/genai": "^3.6.1"
+    "@electric-sql/pglite": "^0.6.0",
+    "@google/genai": "^3.6.1",
+    "@neondatabase/serverless": "^1.2.2"
   },
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "22.x"
   }
 }

@@ -1,0 +1,224 @@
+// ამინდის კარადა: API (/api/...). ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც
+// იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
+// ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
+import {
+  q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
+} from './db.js';
+import { getForecast } from './weather.js';
+import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits } from './ai.js';
+
+const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
+
+class HttpError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+
+function send(res, status, data, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(data));
+}
+
+async function readJson(req) {
+  if (req.body !== undefined) { // ზოგი პლატფორმა სხეულს უკვე კითხულობს
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body || {};
+    try { return JSON.parse(String(req.body) || '{}'); } catch { throw new HttpError(400, 'bad_json'); }
+  }
+  let size = 0; const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > MAX_BODY) throw new HttpError(413, 'too_large');
+    chunks.push(c);
+  }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new HttpError(400, 'bad_json'); }
+}
+
+function tokenOf(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7);
+  const m = (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]+)/);
+  return m ? m[1] : null;
+}
+
+async function requireUser(req) {
+  const user = await userFromToken(tokenOf(req));
+  if (!user) throw new HttpError(401, 'unauthorized');
+  return user;
+}
+
+const isHttps = req => req.headers['x-forwarded-proto'] === 'https' || process.env.SECURE_COOKIE === '1';
+const sessionCookie = (req, token, maxAge = 60 * 60 * 24 * 90) =>
+  `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
+
+function parseImage(dataUrl) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
+  if (!m) throw new HttpError(400, 'bad_image');
+  return { mediaType: m[1], base64: m[2] };
+}
+
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image FROM items i
+  LEFT JOIN item_images img ON img.item_id = i.id`;
+
+async function getItem(userId, id) {
+  if (!Number.isInteger(id)) throw new HttpError(404, 'not_found');
+  const row = await one(`${ITEM_SELECT} WHERE i.id = $1 AND i.user_id = $2`, [id, userId]);
+  if (!row) throw new HttpError(404, 'not_found');
+  return row;
+}
+
+// ---------- მარშრუტები ----------
+const routes = [];
+const route = (method, pattern, fn) =>
+  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
+
+route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), languages: ['ka'] }));
+
+route('POST', '/api/register', async (req, res) => {
+  const { email, password, name } = await readJson(req);
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, 'bad_email');
+  if (String(password || '').length < 8) throw new HttpError(400, 'short_password');
+  if (!String(name || '').trim()) throw new HttpError(400, 'no_name');
+  if (await one('SELECT 1 FROM users WHERE email = $1', [e])) throw new HttpError(409, 'email_taken');
+  const u = await one('INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id',
+    [e, String(name).trim().slice(0, 60), hashPassword(password)]);
+  const token = await createSession(u.id);
+  res.setHeader('Set-Cookie', sessionCookie(req, token));
+  return { user: await userFromToken(token), token };
+});
+
+route('POST', '/api/login', async (req, res) => {
+  const { email, password } = await readJson(req);
+  const u = await one('SELECT * FROM users WHERE email = $1', [String(email || '').trim().toLowerCase()]);
+  if (!u || !checkPassword(String(password || ''), u.password_hash)) throw new HttpError(401, 'bad_login');
+  const token = await createSession(u.id);
+  res.setHeader('Set-Cookie', sessionCookie(req, token));
+  return { user: await userFromToken(token), token };
+});
+
+route('POST', '/api/logout', async (req, res) => {
+  const t = tokenOf(req);
+  if (t) await deleteSession(t);
+  res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+  return { ok: true };
+});
+
+route('GET', '/api/me', async req => ({ user: await requireUser(req) }));
+
+route('GET', '/api/items', async req => {
+  const u = await requireUser(req);
+  const rows = await q(`${ITEM_SELECT} WHERE i.user_id = $1 ORDER BY i.created_at DESC, i.id DESC`, [u.id]);
+  return { items: rows.map(rowToItem) };
+});
+
+// ფოტოს ანალიზი AI-ით (არ ინახება; მომხმარებელი ჯერ ნახავს და შეასწორებს)
+route('POST', '/api/items/analyze', async req => {
+  const u = await requireUser(req);
+  const { image, mode, note } = await readJson(req);
+  const img = parseImage(image);
+  if (!aiEnabled()) return { ai: false, item: null };
+  try {
+    const item = await analyzeItem({ imageBase64: img.base64, mediaType: img.mediaType,
+      mode: mode === 'label' ? 'label' : 'photo', note: note ? String(note).slice(0, 500) : '', lang: u.lang });
+    return { ai: true, item };
+  } catch (err) {
+    console.error('analyze failed:', err.message);
+    return { ai: true, item: null, error: 'ai_failed' };
+  }
+});
+
+route('POST', '/api/items', async req => {
+  const u = await requireUser(req);
+  const body = await readJson(req);
+  const it = normalizeItem(body.item);
+  if (!it.name) throw new HttpError(400, 'no_name');
+  const img = body.image ? parseImage(body.image) : null;
+  const row = await one(`INSERT INTO items
+    (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, description, product_url)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`, [
+    u.id, body.source === 'label' ? 'label' : 'photo', it.name, it.brand, it.category, it.subtype,
+    JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.description, it.product_url]);
+  if (img) await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3)', [row.id, img.mediaType, img.base64]);
+  return { item: rowToItem(await getItem(u.id, row.id)) };
+});
+
+route('PATCH', '/api/items/:id', async (req, res, p) => {
+  const u = await requireUser(req);
+  const old = rowToItem(await getItem(u.id, +p.id));
+  const it = normalizeItem({ ...old, ...(await readJson(req)).item });
+  await q(`UPDATE items SET name=$1, brand=$2, category=$3, subtype=$4, colors=$5, material=$6, warmth=$7,
+    waterproof=$8, style=$9, description=$10, product_url=$11 WHERE id=$12 AND user_id=$13`, [
+    it.name || old.name, it.brand, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth,
+    it.waterproof, it.style, it.description, it.product_url, +p.id, u.id]);
+  return { item: rowToItem(await getItem(u.id, +p.id)) };
+});
+
+route('DELETE', '/api/items/:id', async (req, res, p) => {
+  const u = await requireUser(req);
+  const row = await getItem(u.id, +p.id);
+  await q('DELETE FROM items WHERE id = $1 AND user_id = $2', [row.id, u.id]);
+  return { ok: true };
+});
+
+route('GET', '/api/items/:id/image', async (req, res, p) => {
+  const u = await requireUser(req);
+  await getItem(u.id, +p.id);
+  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [+p.id]);
+  if (!img) throw new HttpError(404, 'not_found');
+  res.writeHead(200, { 'Content-Type': img.media_type, 'Cache-Control': 'private, max-age=86400' });
+  res.end(Buffer.from(img.data, 'base64'));
+  return undefined;
+});
+
+function coords(lat, lon) {
+  lat = parseFloat(lat); lon = parseFloat(lon);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new HttpError(400, 'bad_location');
+  return { lat, lon };
+}
+
+route('GET', '/api/weather', async (req, res, p, query) => {
+  await requireUser(req);
+  const { lat, lon } = coords(query.get('lat'), query.get('lon'));
+  try { return await getForecast(lat, lon); }
+  catch (err) { console.error('weather failed:', err.message); throw new HttpError(502, 'weather_failed'); }
+});
+
+route('POST', '/api/outfit', async req => {
+  const u = await requireUser(req);
+  const body = await readJson(req);
+  const { lat, lon } = coords(body.lat, body.lon);
+  let forecast;
+  try { forecast = await getForecast(lat, lon); }
+  catch { throw new HttpError(502, 'weather_failed'); }
+  const day = forecast.days[Math.min(2, Math.max(0, +body.day || 0))];
+  const occasion = String(body.occasion || 'everyday');
+  const items = (await q(`${ITEM_SELECT} WHERE i.user_id = $1`, [u.id])).map(rowToItem);
+  if (!items.length) return { day, outfits: [], by: 'rules', hints: { empty: true } };
+  let result;
+  if (aiEnabled()) {
+    try { result = await suggestOutfits({ items, day, occasion, lang: u.lang }); }
+    catch (err) { console.error('outfit AI failed, using rules:', err.message); }
+  }
+  result ??= ruleOutfits({ items, day, occasion });
+  return { day, ...result };
+});
+
+// API-ის მთავარი ფუნქცია. აბრუნებს false-ს, თუ მისამართი API-ს არ ეკუთვნის.
+export default async function handler(req, res) {
+  const url = new URL(req.url, 'http://x');
+  if (!url.pathname.startsWith('/api/')) return false;
+  try {
+    for (const r of routes) {
+      if (r.method !== req.method) continue;
+      const m = r.re.exec(url.pathname);
+      if (!m) continue;
+      const data = await r.fn(req, res, m.groups || {}, url.searchParams);
+      if (data !== undefined) send(res, 200, data);
+      return true;
+    }
+    throw new HttpError(404, 'not_found');
+  } catch (err) {
+    if (err instanceof HttpError) send(res, err.status, { error: err.code });
+    else { console.error(err); send(res, 500, { error: 'server_error' }); }
+  }
+  return true;
+}

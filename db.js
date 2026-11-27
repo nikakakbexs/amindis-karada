@@ -1,86 +1,102 @@
-// მონაცემთა ბაზა (SQLite, Node-ში ჩაშენებული) და ავტორიზაცია.
-import { DatabaseSync } from 'node:sqlite';
+// მონაცემთა ბაზა (PostgreSQL) და ავტორიზაცია.
+// ინტერნეტში (Vercel): DATABASE_URL -> Neon Postgres (უფასო).
+// კომპიუტერზე DATABASE_URL-ის გარეშე: ჩაშენებული Postgres (PGlite) ფაილში ./data/pg.
+// ფოტოებიც ბაზაში ინახება, რომ Vercel-ზე არაფერი დაიკარგოს.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { mkdirSync } from 'node:fs';
 
-export const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
-export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-mkdirSync(UPLOAD_DIR, { recursive: true });
+let queryFn = null;
+let ready = null;
 
-export const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+async function connect() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (url) {
+    const { neon } = await import('@neondatabase/serverless');
+    const sql = neon(url);
+    queryFn = (text, params = []) => sql.query(text, params);
+  } else {
+    const { PGlite } = await import('@electric-sql/pglite');
+    const base = process.env.DATA_DIR || path.resolve('data');
+    mkdirSync(base, { recursive: true });
+    const dir = path.join(base, 'pg');
+    const pg = new PGlite(dir);
+    queryFn = async (text, params = []) => (await pg.query(text, params)).rows;
+  }
+  for (const stmt of SCHEMA) await queryFn(stmt);
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
     email TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     lang TEXT NOT NULL DEFAULT 'ka',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE TABLE IF NOT EXISTS sessions (
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE TABLE IF NOT EXISTS items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS items (
+    id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    image_file TEXT,
-    source TEXT NOT NULL,            -- 'label' (იარლიყი) ან 'photo' (ფოტო)
+    source TEXT NOT NULL,              -- 'label' (იარლიყი) ან 'photo' (ფოტო)
     name TEXT NOT NULL,
     brand TEXT,
-    category TEXT NOT NULL,          -- top, bottom, outer, dress, shoes, accessory
+    category TEXT NOT NULL,            -- top, bottom, outer, dress, shoes, accessory
     subtype TEXT,
     colors TEXT NOT NULL DEFAULT '[]',
     material TEXT,
     warmth INTEGER NOT NULL DEFAULT 3, -- 1 (ძალიან თხელი) .. 5 (ძალიან თბილი)
-    waterproof INTEGER NOT NULL DEFAULT 0,
-    style TEXT,                      -- casual, smart, sport, formal
+    waterproof BOOLEAN NOT NULL DEFAULT false,
+    style TEXT,                        -- casual, smart, sport, formal
     description TEXT,
     product_url TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-`);
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS item_images (
+    item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    media_type TEXT NOT NULL,
+    data TEXT NOT NULL)`,               // base64
+];
+
+// ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
+export async function q(text, params) {
+  ready ??= connect().catch(err => { ready = null; throw err; });
+  await ready;
+  return queryFn(text, params);
+}
+export const one = async (text, params) => (await q(text, params))[0] || null;
 
 export function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
+  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
 }
 
 export function checkPassword(password, stored) {
   const [salt, hash] = stored.split(':');
-  const test = scryptSync(password, salt, 64);
-  return timingSafeEqual(test, Buffer.from(hash, 'hex'));
+  return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(hash, 'hex'));
 }
 
-export function createSession(userId) {
+export async function createSession(userId) {
   const token = randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+  await q('INSERT INTO sessions (token, user_id) VALUES ($1, $2)', [token, userId]);
   return token;
 }
 
-export function userFromToken(token) {
+export async function userFromToken(token) {
   if (!token) return null;
-  return db.prepare(`SELECT u.id, u.email, u.name, u.lang FROM sessions s
-    JOIN users u ON u.id = s.user_id WHERE s.token = ?`).get(token) || null;
+  return one(`SELECT u.id, u.email, u.name, u.lang FROM sessions s
+    JOIN users u ON u.id = s.user_id WHERE s.token = $1`, [token]);
 }
 
-export function deleteSession(token) {
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-}
-
-export const ITEM_FIELDS = ['name', 'brand', 'category', 'subtype', 'colors', 'material',
-  'warmth', 'waterproof', 'style', 'description', 'product_url'];
+export const deleteSession = token => q('DELETE FROM sessions WHERE token = $1', [token]);
 
 export function rowToItem(r) {
   return {
     ...r,
     colors: JSON.parse(r.colors || '[]'),
     waterproof: !!r.waterproof,
-    image_url: r.image_file ? `/api/items/${r.id}/image` : null,
+    image_url: r.has_image ? `/api/items/${r.id}/image` : null,
   };
 }

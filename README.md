@@ -24,12 +24,21 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 თუ ორივე გაქვს, `AI_PROVIDER=gemini` ან `claude` ირჩევს რომელი გამოიყენოს. გასაღების გარეშეც მუშაობს, AI-ს გარეშე.
 შემდეგ გახსენი http://localhost:3000
 
-სხვა პარამეტრები: `PORT` (ნაგულისხმევი 3000), `DATA_DIR` (ბაზა და ფოტოები, ნაგულისხმევი `./data`),
+## ინტერნეტში განთავსება (Vercel)
+1. Vercel-ში: **Add New → Project** → აირჩიე ეს GitHub რეპოზიტორია → **Deploy**.
+2. პროექტში: **Storage → Create Database → Neon (Postgres)** → Free → Connect. Vercel თვითონ დაამატებს `DATABASE_URL`-ს.
+3. **Settings → Environment Variables**: დაამატე `GEMINI_API_KEY` (და სურვილისამებრ `AI_PROVIDER=gemini`).
+4. **Deployments → Redeploy**.
+
+ბაზის გარეშე (კომპიუტერზე) ავტომატურად გამოიყენება ჩაშენებული Postgres ფაილში `./data/pg`.
+
+სხვა პარამეტრები: `DATABASE_URL` (Postgres, მაგ. Neon), `PORT` (ნაგულისხმევი 3000), `DATA_DIR` (ლოკალური ბაზა, ნაგულისხმევი `./data`),
 `SECURE_COOKIE=1` (https-ზე), `CLAUDE_MODEL`, `GEMINI_MODEL` (ნაგულისხმევი `gemini-flash-latest`), `WEATHER_MOCK=1` (მხოლოდ ტესტისთვის).
 
 ## აგებულება
-- `server.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).
-- `db.js`: SQLite ბაზა (Node-ში ჩაშენებული) და პაროლების დაშიფვრა.
+- `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).
+- `server.js`: ჩვეულებრივი სერვერი (კომპიუტერზე); `api/index.js` + `vercel.json`: Vercel-ისთვის.
+- `db.js`: PostgreSQL ბაზა (Neon ან ჩაშენებული PGlite), ფოტოები და პაროლების დაშიფვრა.
 - `weather.js`: ამინდის პროგნოზი.
 - `ai.js`: ტანსაცმლის ამოცნობა და ჩაცმულობის შერჩევა (Gemini ან Claude) + სათადარიგო წესები.
 - `public/`: საიტის გვერდები, სტილი და ენები.
