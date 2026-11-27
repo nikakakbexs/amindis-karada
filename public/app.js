@@ -55,6 +55,17 @@ async function loadBitmap(file) {
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 }
+// შტრიხკოდის ამოცნობა ბრაუზერში (Android Chrome); სადაც არ არის მხარდაჭერა, AI კითხულობს ციფრებს
+async function detectBarcode(dataUrl) {
+  try {
+    if (!('BarcodeDetector' in window)) return null;
+    const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+    const img = new Image(); img.src = dataUrl; await img.decode();
+    const codes = await det.detect(img);
+    return codes.map(c => c.rawValue).find(v => /^\d{8,14}$/.test(v)) || null;
+  } catch { return null; }
+}
+
 async function resizeImage(file, max = 1280) {
   const bmp = await loadBitmap(file);
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -340,14 +351,15 @@ function viewAdd(view) {
     step2.scrollIntoView({ behavior: 'smooth' });
     const note = $('#note', view).value.trim();
     try {
-      const r = await api('POST', '/api/items/analyze', { image, mode, note });
+      const barcode = mode === 'label' ? await detectBarcode(image) : null;
+      const r = await api('POST', '/api/items/analyze', { image, mode, note, barcode });
       let msg = '';
       if (!r.ai) msg = t('ai_off');
       else if (!r.item) msg = t('ai_failed');
       else if (mode === 'label') msg = t(r.item.found_online ? 'found_online' : 'not_found_online');
       const item = r.item || { description: note || null };
       if (r.item && note && !r.item.description) item.description = note;
-      showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: r.query || item.search_query || '' });
+      showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: (r.queries || [])[0] || item.search_query || '' });
     } catch (e) { step2.innerHTML = `<p class="error">${errText(e)}</p>`; }
     finally { btn.disabled = false; }
   };
@@ -361,6 +373,11 @@ function viewAdd(view) {
     step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
       ${labelMode ? `<div class="stack" id="pickphoto">
         <h3 style="margin:0">${t('pick_photo_title')}</h3>
+        ${state.config.image_search ? `<div class="stack colorq">
+          <p class="small ${item.color_visible === false ? 'notice' : 'muted'}" style="margin:0">${t(item.color_visible === false ? 'color_ask' : 'color_confirm')}</p>
+          <div class="colorpick" id="qcolors">${Object.keys(COLOR_HEX).map(c =>
+            `<button type="button" data-qc="${c}" aria-pressed="${item.color_visible !== false && (item.colors || [])[0] === c}"><span class="sw" style="background:${COLOR_HEX[c]}"></span>${t('color_' + c)}</button>`).join('')}</div>
+        </div>` : ''}
         <div id="cands"></div>
         ${state.config.image_search ? `<div class="row searchrow"><input id="iq" value="${esc(found.query)}" aria-label="${esc(t('search_again'))}">
           <button class="secondary" id="iqgo">${t('search_again')}</button></div>` : ''}
@@ -375,7 +392,7 @@ function viewAdd(view) {
       const note = !state.config.image_search ? t('photo_search_off') : (!candidates.length ? t('photo_not_found') : t('pick_photo_hint'));
       box.innerHTML = `<p class="small muted">${esc(note)}</p><div class="cands">
         ${candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
-          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}
+          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy">${c.exact ? `<em class="exact">${t('exact_match')}</em>` : ''}<span>${esc(c.source)}</span></button>`).join('')}
         <button type="button" class="cand opt" data-own="cam" aria-pressed="${choice.kind === 'own'}">
           ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
         <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
@@ -394,16 +411,27 @@ function viewAdd(view) {
         catch { $('#err2', step2).textContent = t('err_bad_image'); }
       };
       $('#own_cam', step2).onchange = $('#own_gal', step2).onchange = ownChange;
-      const go = $('#iqgo', step2);
-      if (go) go.onclick = async () => {
-        go.disabled = true;
+      const search = async (body, btn) => {
+        if (btn) btn.disabled = true;
+        $('#cands', step2).innerHTML = `<p><span class="spinner"></span> ${t('searching')}</p>`;
         try {
-          candidates = (await api('POST', '/api/images/search', { q: $('#iq', step2).value })).candidates;
-          if (choice.kind === 'web') choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' };
-          renderCands();
+          const r = await api('POST', '/api/images/search', body);
+          candidates = r.candidates;
+          if (r.queries?.[0] && $('#iq', step2)) $('#iq', step2).value = r.queries[0];
+          if (choice.kind !== 'own') choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' };
         } catch (e) { $('#err2', step2).textContent = errText(e); }
-        finally { go.disabled = false; }
+        finally { if (btn) btn.disabled = false; renderCands(); }
       };
+      const go = $('#iqgo', step2);
+      if (go) go.onclick = () => search({ q: $('#iq', step2).value }, go);
+      // ფერის არჩევა: ფორმაშიც ინიშნება და ძებნა თავიდან იწყება ამ ფერით
+      step2.querySelectorAll('[data-qc]').forEach(b => b.onclick = () => {
+        const c = b.dataset.qc;
+        step2.querySelectorAll('[data-qc]').forEach(x => x.setAttribute('aria-pressed', x === b));
+        step2.querySelectorAll('.itemform [data-color]').forEach(x => x.setAttribute('aria-pressed', x.dataset.color === c));
+        search({ brand: $('#f_brand', step2).value, brand_domain: item.brand_domain, barcode: item.barcode,
+          article_code: item.article_code, subtype: item.subtype, color: c });
+      });
     }
     $('#save', step2).onclick = async () => {
       const data = form.read(step2);

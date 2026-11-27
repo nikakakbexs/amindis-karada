@@ -5,24 +5,110 @@ import net from 'node:net';
 
 export const imageSearchEnabled = () => !!process.env.SERPER_API_KEY;
 
-// აბრუნებს 0-8 კანდიდატ ფოტოს: { image, thumb, title, source, link }
-export async function searchProductImages(query) {
-  if (!imageSearchEnabled() || !query) return [];
-  const res = await fetch('https://google.serper.dev/images', {
+const COLOR_EN = { black: 'black', white: 'white', gray: 'grey', beige: 'beige', brown: 'brown', navy: 'navy blue',
+  blue: 'blue', lightblue: 'light blue', green: 'green', olive: 'khaki', red: 'red', burgundy: 'burgundy', pink: 'pink',
+  purple: 'purple', yellow: 'yellow', orange: 'orange', multicolor: 'print' };
+// ცნობილი ბრენდების საიტები: ამ საიტებიდან მოსული ფოტო პირველ რიგში ჩანს
+const BRAND_SITES = {
+  'lc waikiki': ['lcw.com', 'lcwaikiki.com', 'lcwaikiki.ge'], 'lcw': ['lcw.com', 'lcwaikiki.com'],
+  giordano: ['giordano.com', 'giordano.com.sg', 'giordano.com.hk', 'e-giordano.com'],
+  zara: ['zara.com'], 'h&m': ['hm.com'], mango: ['mango.com'], koton: ['koton.com'], defacto: ['defacto.com.tr', 'defacto.com'],
+  'pull&bear': ['pullandbear.com'], bershka: ['bershka.com'], uniqlo: ['uniqlo.com'], 'massimo dutti': ['massimodutti.com'],
+};
+export const colorEn = c => COLOR_EN[c] || '';
+
+async function serper(endpoint, body) {
+  const res = await fetch(`https://google.serper.dev/${endpoint}`, {
     method: 'POST',
     headers: { 'X-API-KEY': process.env.SERPER_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ q: query, num: 20 }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
   });
-  if (!res.ok) throw new Error(`image search ${res.status}`);
-  const data = await res.json();
-  const seen = new Set();
+  if (!res.ok) throw new Error(`serper ${endpoint} ${res.status}`);
+  return res.json();
+}
+
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const onSites = (u, sites) => sites.some(s => hostOf(u) === s || hostOf(u).endsWith('.' + s));
+
+function sitesFor(brand, brandDomain) {
+  const key = String(brand || '').toLowerCase().trim();
+  const sites = [...(BRAND_SITES[key] || [])];
+  const d = hostOf(/^https?:/.test(brandDomain || '') ? brandDomain : `https://${brandDomain || ''}`);
+  if (d && d.includes('.') && !sites.includes(d)) sites.push(d);
+  return sites;
+}
+
+async function imageSearch(q) {
+  const data = await serper('images', { q, num: 20 });
   return (data.images || [])
     .filter(x => /^https?:\/\//.test(x.imageUrl || ''))
     .filter(x => !(x.imageWidth && x.imageWidth < 250) && !/\.svg(\?|$)/i.test(x.imageUrl))
-    .filter(x => (seen.has(x.imageUrl) ? false : seen.add(x.imageUrl)))
-    .slice(0, 8)
-    .map(x => ({ image: x.imageUrl, thumb: x.thumbnailUrl || x.imageUrl, title: x.title || '', source: x.source || x.domain || '', link: x.link || null }));
+    .map(x => ({ image: x.imageUrl, thumb: x.thumbnailUrl || x.imageUrl, title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null }));
+}
+
+// პროდუქტის გვერდის მთავარი ფოტო (og:image): ყველაზე ზუსტი, როცა გვერდი შტრიხკოდით ან კოდით მოიძებნა
+async function pageImage(link) {
+  try {
+    const { res, url } = await safeFetch(link, 'text/html', 6000);
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('html')) return null;
+    const html = (await res.text()).slice(0, 400000);
+    const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/i);
+    const c = m && m[0].match(/content=["']([^"']+)["']/i);
+    if (!c) return null;
+    const img = new URL(c[1].replace(/&amp;/g, '&'), url).href;
+    return /^https?:/.test(img) ? img : null;
+  } catch { return null; }
+}
+
+async function pagesFor(q, sites) {
+  const data = await serper('search', { q, num: 10 });
+  const links = (data.organic || []).map(o => ({ link: o.link, title: o.title || '' }));
+  // ჯერ ბრენდის საიტი, მერე სხვა მაღაზიები
+  links.sort((a, b) => onSites(b.link, sites) - onSites(a.link, sites));
+  const top = links.slice(0, 3);
+  const imgs = await Promise.all(top.map(p => pageImage(p.link)));
+  return top.map((p, i) => imgs[i] && { image: imgs[i], thumb: imgs[i], title: p.title, source: hostOf(p.link), link: p.link, exact: true })
+    .filter(Boolean);
+}
+
+// იარლიყიდან ამოკითხული ინფორმაციით ეძებს ნივთის ფოტოებს რამდენიმე გზით ერთდროულად.
+// info: { brand, brand_domain, barcode, article_code, subtype, color, query }
+export async function findProductImages(info) {
+  if (!imageSearchEnabled()) return { candidates: [], queries: [] };
+  const sites = sitesFor(info.brand, info.brand_domain);
+  const code = info.article_code || '';
+  const digits = code.match(/\d{6,}/)?.[0];
+  const color = colorEn(info.color);
+  const brand = info.brand || '';
+  const type = info.subtype || '';
+  const tasks = [];
+  const queries = [];
+  const add = (kind, q) => { if (q && q.trim()) { queries.push(q.trim()); tasks.push(kind === 'page' ? pagesFor(q.trim(), sites) : imageSearch(q.trim())); } };
+
+  if (info.query) add('img', info.query); // მომხმარებლის ტექსტი
+  else {
+    if (info.barcode) { add('page', info.barcode); add('img', info.barcode); }
+    if (code || digits) {
+      add('page', [brand, digits || code, color].filter(Boolean).join(' '));
+      add('img', [brand, digits || code, color, type].filter(Boolean).join(' '));
+      if (sites[0]) add('img', `site:${sites[0]} ${digits || code}`);
+    }
+    if (!tasks.length) add('img', [brand, type, color].filter(Boolean).join(' '));
+  }
+  const results = await Promise.allSettled(tasks);
+  results.filter(r => r.status === 'rejected').forEach(r => console.error('search part failed:', r.reason?.message));
+  const all = results.flatMap(r => (r.status === 'fulfilled' ? r.value : []));
+  const seen = new Set();
+  const score = c => (c.exact ? 4 : 0) + (onSites(c.link || '', sites) || onSites(c.image, sites) ? 2 : 0)
+    + (color && (c.title || '').toLowerCase().includes(color.split(' ').pop()) ? 1 : 0);
+  const candidates = all
+    .filter(c => (seen.has(c.image) ? false : seen.add(c.image)))
+    .map((c, i) => ({ ...c, _s: score(c), _i: i }))
+    .sort((a, b) => b._s - a._s || a._i - b._i)
+    .slice(0, 9)
+    .map(({ _s, _i, ...c }) => c);
+  return { candidates, queries };
 }
 
 function isPrivateIp(ip) {
@@ -44,19 +130,25 @@ async function assertPublicUrl(raw) {
   return url;
 }
 
-// ჩამოტვირთავს არჩეულ ფოტოს (მაქს. 3MB). აბრუნებს { mediaType, base64 }.
-export async function downloadImage(rawUrl) {
+// გადამისამართებებს ხელით ვამოწმებთ, რომ შიდა მისამართებზე არ წავიდეს
+async function safeFetch(rawUrl, accept, timeout = 10000) {
   let url = await assertPublicUrl(rawUrl);
   let res;
-  for (let hop = 0; hop < 4; hop++) { // გადამისამართებებს ხელით ვამოწმებთ
-    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10000),
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AmindisKarada/1.0)', Accept: 'image/*' } });
+  for (let hop = 0; hop < 4; hop++) {
+    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(timeout),
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AmindisKarada/1.0)', Accept: accept } });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       url = await assertPublicUrl(new URL(res.headers.get('location'), url).href);
       continue;
     }
     break;
   }
+  return { res, url };
+}
+
+// ჩამოტვირთავს არჩეულ ფოტოს (მაქს. 3MB). აბრუნებს { mediaType, base64 }.
+export async function downloadImage(rawUrl) {
+  const { res } = await safeFetch(rawUrl, 'image/*');
   if (!res.ok) throw new Error(`download ${res.status}`);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim();
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('not_image');

@@ -6,7 +6,7 @@ import {
 } from './db.js';
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits } from './ai.js';
-import { imageSearchEnabled, searchProductImages, downloadImage } from './images.js';
+import { imageSearchEnabled, findProductImages, downloadImage } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
 
@@ -114,28 +114,24 @@ route('GET', '/api/items', async req => {
 // ფოტოს ანალიზი AI-ით (არ ინახება; მომხმარებელი ჯერ ნახავს და შეასწორებს)
 route('POST', '/api/items/analyze', async req => {
   const u = await requireUser(req);
-  const { image, mode, note } = await readJson(req);
+  const body = await readJson(req);
+  const { image, mode, note } = body;
   const img = parseImage(image);
   if (!aiEnabled()) return { ai: false, item: null };
   try {
     const item = await analyzeItem({ imageBase64: img.base64, mediaType: img.mediaType,
       mode: mode === 'label' ? 'label' : 'photo', note: note ? String(note).slice(0, 500) : '', lang: u.lang });
-    let candidates = [], query = null;
+    let found = { candidates: [], queries: [] };
     if (mode === 'label') {
-      // ჯერ ზუსტი კოდით, თუ არაფერი მოიძებნა: ბრენდი + ტიპი + ფერი
-      // კოდებში, როგორიცაა "GSGMA/01026802", საძიებო ნომერი ხშირად მხოლოდ ციფრული ნაწილია
-      const digits = (item.article_code || '').match(/\d{6,}/)?.[0];
-      const queries = [item.search_query,
-        digits && [item.brand, digits, item.subtype].filter(Boolean).join(' '),
-        [item.brand, item.article_code].filter(Boolean).join(' '),
-        [item.brand, item.subtype, item.colors?.[0]].filter(Boolean).join(' ')].filter((x, i, a) => x && a.indexOf(x) === i);
-      for (const qq of queries) {
-        query = qq;
-        try { candidates = await searchProductImages(qq); } catch (err) { console.error('image search failed:', err.message); break; }
-        if (candidates.length) break;
-      }
+      // ბრაუზერმა თუ შტრიხკოდი ამოიცნო, ის უფრო საიმედოა, ვიდრე AI-ს ამოკითხული
+      const barcode = /^\d{8,14}$/.test(String(body.barcode || '')) ? String(body.barcode) : item.barcode;
+      if (barcode) item.barcode = barcode;
+      try {
+        found = await findProductImages({ brand: item.brand, brand_domain: item.brand_domain, barcode,
+          article_code: item.article_code, subtype: item.subtype, color: item.color_visible ? item.colors?.[0] : null });
+      } catch (err) { console.error('image search failed:', err.message); }
     }
-    return { ai: true, item, candidates, query, image_search: imageSearchEnabled() };
+    return { ai: true, item, candidates: found.candidates, queries: found.queries, image_search: imageSearchEnabled() };
   } catch (err) {
     console.error('analyze failed:', err.message);
     return { ai: true, item: null, error: 'ai_failed' };
@@ -143,12 +139,18 @@ route('POST', '/api/items/analyze', async req => {
 });
 
 // ფოტოს ხელახალი ძებნა მომხმარებლის ტექსტით
+// ხელახალი ძებნა: ან მომხმარებლის ტექსტით (q), ან ნივთის მონაცემებით (მაგ. ფერის შეცვლის შემდეგ)
 route('POST', '/api/images/search', async req => {
   await requireUser(req);
-  const { q: query } = await readJson(req);
+  const b = await readJson(req);
   if (!imageSearchEnabled()) return { candidates: [], image_search: false };
-  try { return { candidates: await searchProductImages(String(query || '').slice(0, 150)), image_search: true }; }
-  catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+  const str = (v, n = 80) => (v ? String(v).slice(0, n) : null);
+  try {
+    const found = await findProductImages({ query: str(b.q, 150), brand: str(b.brand), brand_domain: str(b.brand_domain),
+      barcode: /^\d{8,14}$/.test(String(b.barcode || '')) ? String(b.barcode) : null,
+      article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) });
+    return { ...found, image_search: true };
+  } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
 });
 
 route('POST', '/api/items', async req => {

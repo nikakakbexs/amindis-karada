@@ -110,6 +110,9 @@ const ITEM_SCHEMA_TEXT = `{
   "description": string,              // 1-2 sentences in ${'{LANG}'}: fit, fabric, how it wears
   "product_url": string | null,       // page you found, label mode only
   "article_code": string | null,      // label mode: the article/style/model number printed on the label, exactly as written
+  "barcode": string | null,           // label mode: EAN/UPC barcode digits (8, 12 or 13 digits) if a barcode or its number is visible
+  "brand_domain": string | null,      // label mode: the brand's official online shop domain, e.g. "lcw.com", "giordano.com"
+  "color_visible": boolean,           // true only if the garment fabric itself is clearly visible in the photo
   "search_query": string | null       // label mode: best web image-search query to find this exact product photo,
                                       // e.g. "Giordano 01026802 t-shirt" (brand + article code + garment type, in English)
 }`;
@@ -118,7 +121,7 @@ export async function analyzeItem({ imageBase64, mediaType, mode, note, lang = '
   const L = LANG_NAMES[lang] || 'Georgian';
   const schema = ITEM_SCHEMA_TEXT.replaceAll('{LANG}', L);
   const task = mode === 'label'
-    ? `This photo shows the inside care/brand label of a clothing item (e.g. LC Waikiki, Giordano). Read the brand, article/model number, size, and fabric composition from the label. Then, if a web search tool is available, use it to find this exact product online (the brand's site or a shop) and learn what the garment is: type, color, fit. If you cannot search or cannot find it, infer what you reliably can from the label and your own knowledge of the brand and set found_online to false. Never invent a product URL.`
+    ? `This photo shows the inside care/brand label of a clothing item (e.g. LC Waikiki, Giordano). Read the brand, article/model number, size, and fabric composition from the label. Then, if a web search tool is available, use it to find this exact product online (the brand's site or a shop) and learn what the garment is: type, color, fit. If you cannot search or cannot find it, infer what you reliably can from the label and your own knowledge of the brand and set found_online to false. Never invent a product URL. Read any barcode digits carefully, digit by digit. A care label usually does not show the garment's color: take colors only from fabric clearly visible around the label, and set color_visible to false if you cannot see it.`
     : `This photo shows a clothing item. Identify what it is and describe it.`;
   const userNote = note ? `\nThe owner adds this note (trust it over your guess): "${note}"` : '';
 
@@ -149,6 +152,9 @@ export function normalizeItem(x = {}) {
     found_online: !!x.found_online,
     article_code: x.article_code ? String(x.article_code).slice(0, 60) : null,
     search_query: x.search_query ? String(x.search_query).slice(0, 150) : null,
+    barcode: /^\d{8,14}$/.test(String(x.barcode || '').replace(/\s/g, '')) ? String(x.barcode).replace(/\s/g, '') : null,
+    brand_domain: x.brand_domain ? String(x.brand_domain).slice(0, 80) : null,
+    color_visible: x.color_visible !== false,
   };
 }
 
