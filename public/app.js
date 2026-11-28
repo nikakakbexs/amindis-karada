@@ -258,9 +258,9 @@ async function viewWardrobe(view) {
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
     const sampleN = state.items.filter(i => i.source === 'sample').length;
-    $('#sample', view).innerHTML = !state.items.length
+    $('#sample', view).innerHTML = !sampleN
       ? `<div class="card stack"><p class="small muted">${t('sample_hint')}</p><button class="btn" id="sampleAdd">${t('sample_add')}</button></div>`
-      : sampleN ? `<button class="danger" id="sampleDel">${t('sample_remove', { n: sampleN })}</button>` : '';
+      : `<button class="danger" id="sampleDel">${t('sample_remove', { n: sampleN })}</button>`;
     const sa = $('#sampleAdd', view), sd = $('#sampleDel', view);
     if (sa) sa.onclick = async () => {
       sa.disabled = true;
