@@ -444,6 +444,7 @@ function viewAdd(view) {
         else if (choice.kind === 'web') {
           const c = candidates[choice.i];
           body.image_url = c.image;
+          body.image_thumb = c.thumb;
           if (!data.product_url && c.link) data.product_url = c.link;
         }
         await api('POST', '/api/items', body);

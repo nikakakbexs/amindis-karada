@@ -12,6 +12,7 @@ const COLOR_EN = { black: 'black', white: 'white', gray: 'grey', beige: 'beige',
 const BRAND_SITES = {
   'lc waikiki': ['lcw.com', 'lcwaikiki.com', 'lcwaikiki.ge'], 'lcw': ['lcw.com', 'lcwaikiki.com'],
   giordano: ['giordano.com', 'giordano.com.sg', 'giordano.com.hk', 'e-giordano.com'],
+  "colin's": ['colins.com.tr', 'colins.ge', 'trendyol.com'], colins: ['colins.com.tr', 'colins.ge', 'trendyol.com'],
   zara: ['zara.com'], 'h&m': ['hm.com'], mango: ['mango.com'], koton: ['koton.com'], defacto: ['defacto.com.tr', 'defacto.com'],
   'pull&bear': ['pullandbear.com'], bershka: ['bershka.com'], uniqlo: ['uniqlo.com'], 'massimo dutti': ['massimodutti.com'],
 };
@@ -34,7 +35,7 @@ const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const onSites = (u, sites) => sites.some(s => hostOf(u) === s || hostOf(u).endsWith('.' + s));
 
 function sitesFor(brand, brandDomain) {
-  const key = String(brand || '').toLowerCase().trim();
+  const key = String(brand || '').toLowerCase().replace(/[’`]/g, "'").trim();
   const sites = [...(BRAND_SITES[key] || [])];
   const d = hostOf(/^https?:/.test(brandDomain || '') ? brandDomain : `https://${brandDomain || ''}`);
   if (d && d.includes('.') && !sites.includes(d)) sites.push(d);
@@ -133,6 +134,8 @@ async function assertPublicUrl(raw) {
   return url;
 }
 
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
+
 // გადამისამართებებს ხელით ვამოწმებთ, რომ შიდა მისამართებზე არ წავიდეს
 async function safeFetch(rawUrl, accept, timeout = 10000) {
   let url = await assertPublicUrl(rawUrl);
@@ -154,7 +157,7 @@ export async function downloadImage(rawUrl) {
   const { res } = await safeFetch(rawUrl, 'image/*');
   if (!res.ok) throw new Error(`download ${res.status}`);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('not_image');
+  if (!IMAGE_TYPES.includes(type)) throw new Error('not_image');
   const len = +res.headers.get('content-length') || 0;
   if (len > 3e6) throw new Error('too_large');
   const buf = Buffer.from(await res.arrayBuffer());

@@ -178,7 +178,12 @@ route('POST', '/api/items', async req => {
   let img = null;
   if (body.image_url) { // ინტერნეტში ნაპოვნი პროდუქტის ფოტო
     try { img = await downloadImage(String(body.image_url)); }
-    catch (err) { console.error('image download failed:', err.message); throw new HttpError(422, 'image_download_failed'); }
+    catch (err) {
+      // ზოგი მაღაზია დიდ ფოტოს გარედან არ გასცემს: მაშინ ვიღებთ ძებნის სისტემის პატარა ასლს
+      console.error('full image failed, using thumbnail:', err.message);
+      if (body.image_thumb) img = await downloadImage(String(body.image_thumb)).catch(() => null);
+      if (!img) throw new HttpError(422, 'image_download_failed');
+    }
   } else if (body.image) img = parseImage(body.image);
   const row = await one(`INSERT INTO items
     (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, description, product_url)
