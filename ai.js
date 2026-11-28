@@ -277,9 +277,10 @@ export function ruleOutfits({ items, day, occasion }) {
 
 // ძებნის შედეგების გაფილტვრა: რჩება მხოლოდ ის ფოტოები, სადაც იგივე ტიპის ტანსაცმელია.
 // აბრუნებს დასატოვებელი ფოტოების ინდექსებს (images მასივში).
-const KEEP_SCHEMA = { type: 'object', additionalProperties: false, required: ['keep'],
-  properties: { keep: { type: 'array', items: { type: 'integer' } } } };
+const KEEP_SCHEMA = { type: 'object', additionalProperties: false, required: ['keep', 'packshot'],
+  properties: { keep: { type: 'array', items: { type: 'integer' } }, packshot: { type: 'array', items: { type: 'integer' } } } };
 
+// აბრუნებს { keep, packshot }: keep — სწორი ტიპის ტანსაცმელი, packshot — მათგან ის, სადაც ნივთი მარტოა (ადამიანის გარეშე)
 export async function filterGarmentImages({ images, category, subtype, color }) {
   const text = await generate({
     images,
@@ -288,9 +289,59 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
     prompt: `These ${images.length} images (numbered 0 to ${images.length - 1} in order) are web search results for a clothing item: `
       + `${subtype || category}${color ? `, color ${color}` : ''}. Keep an image only if its main subject is a garment of that same type `
       + `(${subtype || category}), shown as a product photo or worn by a model. Drop everything else: food, people without that garment, `
-      + `accessories, bags, shoes (unless shoes are searched), logos, text, stores, other garment types. `
-      + `Reply as JSON {"keep": [indices]}.`,
+      + `accessories, bags, shoes (unless shoes are searched), logos, text, stores, other garment types, collages of several products. `
+      + `Then list in "packshot" the kept images where the garment is shown ALONE: no person, no body parts, no mannequin, `
+      + `flat lay, ghost mannequin or hanging, on a plain background. Reply as JSON {"keep": [indices], "packshot": [indices]}.`,
   });
-  const keep = extractJson(text).keep;
-  return Array.isArray(keep) ? keep.filter(i => Number.isInteger(i) && i >= 0 && i < images.length) : null;
+  const r = extractJson(text);
+  const ok = a => (Array.isArray(a) ? a.filter(i => Number.isInteger(i) && i >= 0 && i < images.length) : []);
+  if (!Array.isArray(r.keep)) return null;
+  const keep = ok(r.keep);
+  return { keep, packshot: ok(r.packshot).filter(i => keep.includes(i)) };
+}
+
+const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'box_2d'],
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' },
+    box_2d: { type: 'array', items: { type: 'integer' } } } };
+
+// ნივთის ადგილი ფოტოზე: { found, worn (აცვია ადამიანს), box: [ymin, xmin, ymax, xmax] 0..1000 }
+export async function garmentBox({ image, category, subtype, color }) {
+  const text = await generate({
+    image,
+    schema: BOX_SCHEMA,
+    effort: 'low',
+    prompt: `Find the ${color ? color + ' ' : ''}${subtype || category} in this image. "found": is it there. `
+      + `"worn": is it worn by a person or shown on a body (true) or shown alone (false). `
+      + `"box_2d": tight bounding box of only that garment as [ymin, xmin, ymax, xmax], each 0-1000. `
+      + `Reply as JSON {"found": bool, "worn": bool, "box_2d": [..]}.`,
+  });
+  const r = extractJson(text);
+  const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
+  const valid = b && b[2] > b[0] && b[3] > b[1];
+  return { found: !!r.found, worn: !!r.worn, box: valid ? b : null };
+}
+
+// ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.
+// უფასო ლიმიტში ეს მოდელი ხელმისაწვდომი არ არის (429): მაშინ null-ს ვაბრუნებთ და აღარ ვცდით.
+const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image';
+let imageEditOff = process.env.IMAGE_EDIT === '0';
+export async function packshotImage({ image, category, subtype, color }) {
+  if (imageEditOff || aiProvider() !== 'gemini') return null;
+  gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' });
+  try {
+    const res = await gemini.models.generateContent({
+      model: GEMINI_IMAGE_MODEL,
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: image.mediaType, data: image.base64 } }, { text:
+        `Create an e-commerce product packshot of only the ${color ? color + ' ' : ''}${subtype || category} from this photo: `
+        + 'the garment alone, front view, centered, no person, no body, no mannequin, no hanger, pure white background. '
+        + 'Keep its exact color, fabric, print, logo and details unchanged.' }] }],
+      config: { responseModalities: ['IMAGE'], httpOptions: { timeout: 45000 } },
+    });
+    const part = res.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+    return part ? { mediaType: part.inlineData.mimeType || 'image/png', base64: part.inlineData.data } : null;
+  } catch (err) {
+    if (err.status === 429 || err.status === 403 || err.status === 404) imageEditOff = true; // ფასიანი ან მიუწვდომელი
+    console.error('packshot image failed:', err.status || '', String(err.message).slice(0, 120));
+    return null;
+  }
 }

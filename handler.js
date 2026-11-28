@@ -2,6 +2,7 @@
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
 import { SAMPLE_ITEMS } from './sample.js';
+import { cleanGarmentPhoto } from './photo.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -79,7 +80,11 @@ async function findGarmentImages(info, category) {
     if (!withImg.length) return { ...found, candidates: [] };
     const keep = await filterGarmentImages({ images: withImg.map(x => x.img), category: CATEGORY_EN[category] || 'clothing',
       subtype: info.subtype, color: colorEn(info.color) });
-    if (keep) return { ...found, candidates: keep.map(i => withImg[i].c).slice(0, 9) };
+    // ჯერ ის ფოტოები, სადაც ნივთი მარტოა (მოდელის გარეშე), მერე დანარჩენი
+    if (keep) {
+      const order = [...keep.packshot, ...keep.keep.filter(i => !keep.packshot.includes(i))];
+      return { ...found, candidates: order.map(i => ({ ...withImg[i].c, packshot: keep.packshot.includes(i) })).slice(0, 9) };
+    }
   } catch (err) { console.error('image filter failed:', err.message); }
   return { ...found, candidates: found.candidates.slice(0, 9) };
 }
@@ -172,14 +177,15 @@ route('POST', '/api/images/search', async req => {
 });
 
 // სატესტო ნივთები: ერთი ღილაკით შევსება (ნამდვილი ფოტოებით, ინტერნეტიდან) და ერთად წაშლა
+const photoInfo = it => ({ category: CATEGORY_EN[it.category] || 'clothing', subtype: it.subtype, color: colorEn(it.colors?.[0]) });
+
 async function samplePhoto(it) {
-  const query = [it.brand, colorEn(it.colors[0]), it.subtype].filter(Boolean).join(' ');
-  const { candidates } = await findProductImages({ query, limit: 4 });
-  for (const c of candidates) {
-    // ბაზა რომ არ გაიზარდოს: დიდი ფოტოს ნაცვლად ძებნის სისტემის პატარა ასლი
-    const img = await downloadImage(c.image, 700000).catch(() => null)
-      || await downloadImage(c.thumb, 700000).catch(() => null);
-    if (img) return img;
+  const query = [it.brand, colorEn(it.colors[0]), it.subtype, 'product photo'].filter(Boolean).join(' ');
+  const { candidates } = await findGarmentImages({ query, subtype: it.subtype, color: it.colors[0] }, it.category);
+  for (const c of candidates.slice(0, 4)) {
+    const img = await downloadImage(c.image).catch(() => null) || await downloadImage(c.thumb).catch(() => null);
+    if (!img) continue;
+    return c.packshot ? { mediaType: img.mediaType, base64: img.base64, packshot: true } : img;
   }
   return null;
 }
@@ -197,18 +203,21 @@ route('POST', '/api/items/sample', async req => {
       added++;
     }
   }
-  // ფოტოები: ვეძებთ იმ სატესტო ნივთებისთვის, რომლებსაც ჯერ არ აქვთ (8 ერთდროულად, მაქს. ~90 წამი)
-  let photos = 0;
+  // ფოტოები: ვეძებთ იმ სატესტო ნივთებისთვის, რომლებსაც ჯერ არ აქვთ. ერთ მოთხოვნაზე ~60 წამი;
+  // ბრაუზერი თავიდან იძახებს, სანამ ყველას არ ექნება (AI-ს უფასო ლიმიტი წუთში რამდენიმე მოთხოვნაა)
+  let photos = 0, left = 0;
   if (imageSearchEnabled()) {
-    const rows = (await q(`${ITEM_SELECT} WHERE i.user_id = $1 AND i.source = 'sample'`, [u.id]))
+    const rows = (await q(`${ITEM_SELECT} WHERE i.user_id = $1 AND i.source = 'sample' ORDER BY i.id DESC`, [u.id]))
       .map(rowToItem).filter(i => !i.has_image);
-    const deadline = Date.now() + 90000;
+    const deadline = Date.now() + 60000;
     const queue = [...rows];
-    await Promise.all(Array.from({ length: 8 }, async () => {
+    await Promise.all(Array.from({ length: 3 }, async () => {
       while (queue.length && Date.now() < deadline) {
         const it = queue.shift();
         try {
-          const img = await samplePhoto(it);
+          let img = await samplePhoto(it);
+          if (img && !img.packshot) img = (await cleanGarmentPhoto(img, photoInfo(it))).img;
+          else if (img) img = (await cleanGarmentPhoto(img, { ...photoInfo(it), skipAi: true })).img;
           if (img) {
             await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3) ON CONFLICT (item_id) DO NOTHING',
               [it.id, img.mediaType, img.base64]);
@@ -217,8 +226,9 @@ route('POST', '/api/items/sample', async req => {
         } catch (err) { console.error('sample photo failed:', it.name, err.message); }
       }
     }));
+    left = rows.length - photos;
   }
-  return { added, photos };
+  return { added, photos, left };
 });
 
 route('DELETE', '/api/items/sample', async req => {
@@ -242,6 +252,8 @@ route('POST', '/api/items', async req => {
       if (!img) throw new HttpError(422, 'image_download_failed');
     }
   } else if (body.image) img = parseImage(body.image);
+  // თუ ნივთი ადამიანს აცვია, ვტოვებთ მხოლოდ ნივთს (ან ვჭრით მის საზღვრებზე)
+  if (img) img = (await cleanGarmentPhoto(img, photoInfo(it))).img;
   const row = await one(`INSERT INTO items
     (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, description, product_url)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`, [

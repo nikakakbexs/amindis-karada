@@ -44,6 +44,18 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
   `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
 const photo = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
 
+// კომპლექტი კატალოგის სტილში: ქურთუკი, ზედა, ქვედა, ფეხსაცმელი, ქვემოთ აქსესუარები
+const LOOK_ORDER = ['outer', 'dress', 'top', 'bottom', 'shoes'];
+function lookHtml(items) {
+  const main = items.filter(i => i.category !== 'accessory')
+    .sort((a, b) => LOOK_ORDER.indexOf(a.category) - LOOK_ORDER.indexOf(b.category));
+  const acc = items.filter(i => i.category === 'accessory');
+  const cell = (it, wide) => `<figure class="look-cell c-${it.category}${wide ? ' wide' : ''}"><div class="ph">${photo(it)}</div>
+    <figcaption>${esc(it.name)}${it.brand ? ` <span class="muted">· ${esc(it.brand)}</span>` : ''}</figcaption></figure>`;
+  return `<div class="look"><div class="look-main">${main.map((it, i) => cell(it, main.length % 2 === 1 && i === main.length - 1)).join('')}</div>
+    ${acc.length ? `<div class="look-acc">${acc.map(it => cell(it)).join('')}</div>` : ''}</div>`;
+}
+
 // ფოტოს შემცირება ბრაუზერშივე (სწრაფი ატვირთვა, ნაკლები ხარჯი AI-ზე)
 async function loadBitmap(file) {
   try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
@@ -223,8 +235,7 @@ async function getOutfit(view) {
     out.innerHTML = r.outfits.map((o, n) => `<article class="card outfit">
         <h3><span>${esc(o.title || t('outfit_n', { n: n + 1 }))}</span>
           <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
-        <div class="pieces">${o.item_ids.map(id => byId.get(id)).filter(Boolean).map(it => `<div class="piece">
-          <div class="ph">${photo(it)}</div><div class="cap">${esc(it.name)}</div></div>`).join('')}</div>
+        ${lookHtml(o.item_ids.map(id => byId.get(id)).filter(Boolean))}
         ${o.reason ? `<p>${esc(o.reason)}</p>` : ''}</article>`).join('') +
       hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('');
   } catch (e) {
@@ -267,7 +278,12 @@ async function viewWardrobe(view) {
     if (sa) sa.onclick = async () => {
       sa.disabled = true; sa.innerHTML = `<span class="spinner"></span> ${t('sample_working')}`;
       try {
-        await api('POST', '/api/items/sample');
+        // სერვერი ერთ ჯერზე რამდენიმე ფოტოს პოულობს; ვიმეორებთ, სანამ ყველას არ ექნება
+        for (let round = 0; round < 10; round++) {
+          const r = await api('POST', '/api/items/sample');
+          if (!r.left || !r.photos) break;
+          sa.innerHTML = `<span class="spinner"></span> ${t('sample_progress', { n: r.left })}`;
+        }
         toast(t('sample_added'));
       } finally {
         state.items = (await api('GET', '/api/items')).items;
