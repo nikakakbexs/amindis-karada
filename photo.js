@@ -1,13 +1,16 @@
 // ინტერნეტიდან აღებული ფოტოს გასუფთავება: თუ ნივთი ადამიანს აცვია, ვცდილობთ მხოლოდ ნივთი დარჩეს.
 // 1) Gemini-ს ფოტოს რედაქტირება (ნივთი თეთრ ფონზე; მუშაობს მხოლოდ ფასიან Gemini გასაღებზე)
 // 2) თუ ეს მიუწვდომელია: ფოტოს ვჭრით ნივთის საზღვრებზე (AI პოულობს სად არის ნივთი; უფასოა)
-import sharp from 'sharp';
 import { aiEnabled, garmentBox, packshotImage } from './ai.js';
 
 const MAX_SIDE = 1000;
+// sharp-ს ვტვირთავთ მხოლოდ საჭიროებისას: თუ სერვერზე ვერ ჩაიტვირთა, საიტი მაინც მუშაობს (ფოტო ისე ინახება, როგორც არის)
+let sharpMod;
+const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
 
 // ნებისმიერი ფორმატი -> JPEG, მაქს. 1000px, თეთრ ფონზე (ბაზა რომ არ გაიზარდოს)
 export async function toJpeg(img, side = MAX_SIDE) {
+  const sharp = await getSharp();
   const buf = await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(side, side, { fit: 'inside', withoutEnlargement: true })
     .flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
@@ -15,6 +18,7 @@ export async function toJpeg(img, side = MAX_SIDE) {
 }
 
 async function cropTo(img, box) {
+  const sharp = await getSharp();
   const input = Buffer.from(img.base64, 'base64');
   const { width, height } = await sharp(input).rotate().metadata().then(m =>
     (m.orientation >= 5 ? { width: m.height, height: m.width } : m));
@@ -33,7 +37,8 @@ export async function cleanGarmentPhoto(img, info) {
   let out = await toJpeg(img).catch(() => img);
   if (!aiEnabled() || info.skipAi) return { img: out, how: 'as_is' };
   try {
-    const small = await toJpeg(out, 768);
+    const small = await toJpeg(out, 768).catch(() => null);
+    if (!small) return { img: out, how: 'as_is' }; // ფოტოს დამუშავება მიუწვდომელია
     const g = await garmentBox({ image: small, ...info });
     if (!g.found || !g.worn) return { img: out, how: 'as_is' };
     const ps = await packshotImage({ image: small, ...info });
