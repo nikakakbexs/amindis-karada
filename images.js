@@ -153,15 +153,15 @@ async function safeFetch(rawUrl, accept, timeout = 10000) {
 }
 
 // ჩამოტვირთავს არჩეულ ფოტოს (მაქს. 3MB). აბრუნებს { mediaType, base64 }.
-export async function downloadImage(rawUrl) {
+export async function downloadImage(rawUrl, maxBytes = 3e6) {
   const { res } = await safeFetch(rawUrl, 'image/*');
   if (!res.ok) throw new Error(`download ${res.status}`);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim();
   if (!IMAGE_TYPES.includes(type)) throw new Error('not_image');
   const len = +res.headers.get('content-length') || 0;
-  if (len > 3e6) throw new Error('too_large');
+  if (len > maxBytes) throw new Error('too_large');
   const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > 3e6 || buf.length < 1000) throw new Error('bad_size');
+  if (buf.length > maxBytes || buf.length < 1000) throw new Error('bad_size');
   return { mediaType: type, base64: buf.toString('base64') };
 }
 

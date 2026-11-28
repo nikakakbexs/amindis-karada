@@ -171,18 +171,54 @@ route('POST', '/api/images/search', async req => {
   } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
 });
 
-// სატესტო ნივთები: ერთი ღილაკით შევსება და ერთად წაშლა
+// სატესტო ნივთები: ერთი ღილაკით შევსება (ნამდვილი ფოტოებით, ინტერნეტიდან) და ერთად წაშლა
+async function samplePhoto(it) {
+  const query = [it.brand, colorEn(it.colors[0]), it.subtype].filter(Boolean).join(' ');
+  const { candidates } = await findProductImages({ query, limit: 4 });
+  for (const c of candidates) {
+    // ბაზა რომ არ გაიზარდოს: დიდი ფოტოს ნაცვლად ძებნის სისტემის პატარა ასლი
+    const img = await downloadImage(c.image, 700000).catch(() => null)
+      || await downloadImage(c.thumb, 700000).catch(() => null);
+    if (img) return img;
+  }
+  return null;
+}
+
 route('POST', '/api/items/sample', async req => {
   const u = await requireUser(req);
   const has = await one(`SELECT count(*)::int AS n FROM items WHERE user_id = $1 AND source = 'sample'`, [u.id]);
-  if (has.n) return { added: 0 };
-  for (const x of [...SAMPLE_ITEMS].reverse()) { // სიაში ზედა ნივთები პირველი ჩანდეს
-    const it = normalizeItem(x);
-    await q(`INSERT INTO items (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style)
-      VALUES ($1, 'sample', $2, $10, $3, $4, $5, $6, $7, $8, $9)`,
-    [u.id, it.name, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.brand]);
+  let added = 0;
+  if (!has.n) {
+    for (const x of [...SAMPLE_ITEMS].reverse()) { // სიაში ზედა ნივთები პირველი ჩანდეს
+      const it = normalizeItem(x);
+      await q(`INSERT INTO items (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style)
+        VALUES ($1, 'sample', $2, $10, $3, $4, $5, $6, $7, $8, $9)`,
+      [u.id, it.name, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.brand]);
+      added++;
+    }
   }
-  return { added: SAMPLE_ITEMS.length };
+  // ფოტოები: ვეძებთ იმ სატესტო ნივთებისთვის, რომლებსაც ჯერ არ აქვთ (8 ერთდროულად, მაქს. ~90 წამი)
+  let photos = 0;
+  if (imageSearchEnabled()) {
+    const rows = (await q(`${ITEM_SELECT} WHERE i.user_id = $1 AND i.source = 'sample'`, [u.id]))
+      .map(rowToItem).filter(i => !i.has_image);
+    const deadline = Date.now() + 90000;
+    const queue = [...rows];
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      while (queue.length && Date.now() < deadline) {
+        const it = queue.shift();
+        try {
+          const img = await samplePhoto(it);
+          if (img) {
+            await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3) ON CONFLICT (item_id) DO NOTHING',
+              [it.id, img.mediaType, img.base64]);
+            photos++;
+          }
+        } catch (err) { console.error('sample photo failed:', it.name, err.message); }
+      }
+    }));
+  }
+  return { added, photos };
 });
 
 route('DELETE', '/api/items/sample', async req => {
