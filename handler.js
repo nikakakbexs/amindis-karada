@@ -1,6 +1,7 @@
 // ამინდის კარადა: API (/api/...). ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
+import { SAMPLE_ITEMS } from './sample.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -168,6 +169,26 @@ route('POST', '/api/images/search', async req => {
       article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) }, str(b.category, 20));
     return { ...found, image_search: true };
   } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+});
+
+// სატესტო ნივთები: ერთი ღილაკით შევსება და ერთად წაშლა
+route('POST', '/api/items/sample', async req => {
+  const u = await requireUser(req);
+  const has = await one(`SELECT count(*)::int AS n FROM items WHERE user_id = $1 AND source = 'sample'`, [u.id]);
+  if (has.n) return { added: 0 };
+  for (const x of [...SAMPLE_ITEMS].reverse()) { // სიაში ზედა ნივთები პირველი ჩანდეს
+    const it = normalizeItem(x);
+    await q(`INSERT INTO items (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style)
+      VALUES ($1, 'sample', $2, $10, $3, $4, $5, $6, $7, $8, $9)`,
+    [u.id, it.name, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.brand]);
+  }
+  return { added: SAMPLE_ITEMS.length };
+});
+
+route('DELETE', '/api/items/sample', async req => {
+  const u = await requireUser(req);
+  const rows = await q(`DELETE FROM items WHERE user_id = $1 AND source = 'sample' RETURNING id`, [u.id]);
+  return { removed: rows.length };
 });
 
 route('POST', '/api/items', async req => {

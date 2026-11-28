@@ -236,7 +236,7 @@ async function getOutfit(view) {
 async function viewWardrobe(view) {
   view.innerHTML = `<div class="stack"><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
+    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   let filter = 'all';
   const render = () => {
@@ -257,6 +257,23 @@ async function viewWardrobe(view) {
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
+    const sampleN = state.items.filter(i => i.source === 'sample').length;
+    $('#sample', view).innerHTML = !state.items.length
+      ? `<div class="card stack"><p class="small muted">${t('sample_hint')}</p><button class="btn" id="sampleAdd">${t('sample_add')}</button></div>`
+      : sampleN ? `<button class="danger" id="sampleDel">${t('sample_remove', { n: sampleN })}</button>` : '';
+    const sa = $('#sampleAdd', view), sd = $('#sampleDel', view);
+    if (sa) sa.onclick = async () => {
+      sa.disabled = true;
+      await api('POST', '/api/items/sample');
+      state.items = (await api('GET', '/api/items')).items;
+      toast(t('sample_added')); render();
+    };
+    if (sd) sd.onclick = async () => {
+      if (!confirm(t('sample_confirm'))) return;
+      await api('DELETE', '/api/items/sample');
+      state.items = state.items.filter(i => i.source !== 'sample');
+      toast(t('deleted')); render();
+    };
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
       if (!confirm(t('confirm_delete', { name: it.name }))) return;

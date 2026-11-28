@@ -5,7 +5,6 @@
   "nav_wardrobe": "ჩემი გარდერობი",
   "nav_add": "დამატება",
   "logout": "გასვლა",
-
   "login_title": "შესვლა",
   "register_title": "რეგისტრაცია",
   "email": "ელფოსტა",
@@ -16,7 +15,6 @@
   "register_btn": "ანგარიშის შექმნა",
   "no_account": "ჯერ არ გაქვს ანგარიში?",
   "have_account": "უკვე გაქვს ანგარიში?",
-
   "hello": "გამარჯობა, {name}",
   "today": "დღეს",
   "next_24h": "შემდეგი 24 საათი",
@@ -45,7 +43,6 @@
   "not_enough": "კომპლექტისთვის საჭიროა მინიმუმ ზედა და ქვედა ნაწილი (ან კაბა).",
   "hint_need_outer": "დღეს გრილა და გარდერობში ზედა ტანსაცმელი (ქურთუკი) არ გაქვს.",
   "hint_need_waterproof": "წვიმას ელიან, წყალგაუმტარი ქურთუკი ან ქოლგა გამოგადგება.",
-
   "wardrobe_title": "ჩემი გარდერობი",
   "items_count": "{n} ნივთი",
   "filter_all": "ყველა",
@@ -57,7 +54,6 @@
   "deleted": "წაიშალა",
   "saved": "შენახულია",
   "open_product": "პროდუქტის გვერდი",
-
   "add_title": "ტანსაცმლის დამატება",
   "mode_label": "იარლიყის ფოტო",
   "mode_label_desc": "გადაუღე ფოტო ტანსაცმლის შიგნითა იარლიყს. AI ამოიცნობს ბრენდს და იპოვის ნივთს ინტერნეტში.",
@@ -92,7 +88,6 @@
   "fill_manually": "შევავსებ ხელით",
   "add_to_wardrobe": "გარდერობში დამატება",
   "added": "დაემატა გარდერობს",
-
   "f_name": "დასახელება",
   "f_brand": "ბრენდი",
   "f_category": "კატეგორია",
@@ -102,7 +97,6 @@
   "f_waterproof": "წყალგაუმტარი",
   "f_style": "სტილი",
   "f_description": "აღწერა",
-
   "cat_top": "ზედა (მაისური, პერანგი, სვიტერი)",
   "cat_bottom": "ქვედა (შარვალი, ჯინსი, ქვედაბოლო)",
   "cat_outer": "ზედა ტანსაცმელი (ქურთუკი, პალტო)",
@@ -115,28 +109,41 @@
   "cat_short_dress": "კაბები",
   "cat_short_shoes": "ფეხსაცმელი",
   "cat_short_accessory": "აქსესუარები",
-
   "style_casual": "ყოველდღიური",
   "style_smart": "ელეგანტური-ყოველდღიური",
   "style_sport": "სპორტული",
   "style_formal": "ოფიციალური",
-
   "warmth_1": "ძალიან თხელი (ზაფხული)",
   "warmth_2": "თხელი",
   "warmth_3": "საშუალო",
   "warmth_4": "თბილი",
   "warmth_5": "ძალიან თბილი (ზამთარი)",
-
-  "color_black": "შავი", "color_white": "თეთრი", "color_gray": "ნაცრისფერი", "color_beige": "ბეჟი",
-  "color_brown": "ყავისფერი", "color_navy": "მუქი ლურჯი", "color_blue": "ლურჯი", "color_lightblue": "ცისფერი",
-  "color_green": "მწვანე", "color_olive": "ზეთისხილისფერი", "color_red": "წითელი", "color_burgundy": "ბორდო",
-  "color_pink": "ვარდისფერი", "color_purple": "იისფერი", "color_yellow": "ყვითელი", "color_orange": "ნარინჯისფერი",
+  "color_black": "შავი",
+  "color_white": "თეთრი",
+  "color_gray": "ნაცრისფერი",
+  "color_beige": "ბეჟი",
+  "color_brown": "ყავისფერი",
+  "color_navy": "მუქი ლურჯი",
+  "color_blue": "ლურჯი",
+  "color_lightblue": "ცისფერი",
+  "color_green": "მწვანე",
+  "color_olive": "ზეთისხილისფერი",
+  "color_red": "წითელი",
+  "color_burgundy": "ბორდო",
+  "color_pink": "ვარდისფერი",
+  "color_purple": "იისფერი",
+  "color_yellow": "ყვითელი",
+  "color_orange": "ნარინჯისფერი",
   "color_multicolor": "ჭრელი",
-
-  "cond_clear": "მზიანი", "cond_partly_cloudy": "ნაწილობრივ მოღრუბლული", "cond_cloudy": "მოღრუბლული",
-  "cond_fog": "ნისლი", "cond_drizzle": "ჟინჟღილი", "cond_rain": "წვიმა", "cond_heavy_rain": "ძლიერი წვიმა",
-  "cond_snow": "თოვლი", "cond_storm": "ჭექა-ქუხილი",
-
+  "cond_clear": "მზიანი",
+  "cond_partly_cloudy": "ნაწილობრივ მოღრუბლული",
+  "cond_cloudy": "მოღრუბლული",
+  "cond_fog": "ნისლი",
+  "cond_drizzle": "ჟინჟღილი",
+  "cond_rain": "წვიმა",
+  "cond_heavy_rain": "ძლიერი წვიმა",
+  "cond_snow": "თოვლი",
+  "cond_storm": "ჭექა-ქუხილი",
   "err_bad_email": "ელფოსტა არასწორია.",
   "err_short_password": "პაროლი მინიმუმ 8 სიმბოლო უნდა იყოს.",
   "err_no_name": "შეიყვანე სახელი.",
@@ -146,5 +153,10 @@
   "err_too_large": "ფოტო ძალიან დიდია.",
   "err_weather_failed": "ამინდის მიღება ვერ მოხერხდა.",
   "err_no_database": "საიტს ბაზა არ აქვს მიერთებული (Vercel → Storage → Neon).",
-  "err_generic": "რაღაც შეცდომა მოხდა. სცადე თავიდან."
+  "err_generic": "რაღაც შეცდომა მოხდა. სცადე თავიდან.",
+  "sample_hint": "გინდა ჯერ სატესტო ნივთებით სცადო? ერთი ღილაკით დაემატება 44 ნივთი სხვადასხვა ბრენდის (მაისურები, შარვლები, კაბები, ქურთუკები, ფეხსაცმელი, აქსესუარები). მერე ერთად წაშლი.",
+  "sample_add": "სატესტო გარდერობის შევსება",
+  "sample_added": "სატესტო ნივთები დაემატა",
+  "sample_remove": "სატესტო ნივთების წაშლა ({n})",
+  "sample_confirm": "წავშალო ყველა სატესტო ნივთი? შენი დამატებული ნივთები დარჩება."
 }
