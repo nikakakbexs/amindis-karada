@@ -168,7 +168,9 @@
   "pilot_redo": "თავიდან დახატვა",
   "drawing_progress": "ვხატავ {n}/{total}",
   "drawing_failed_n": "{n} ნივთი ვერ დაიხატა, სცადე თავიდან",
-  "mq_show": "მანეკენზე ნახვა",
+  "mq_show": "კაცუნაზე ნახვა",
+  "choose_clothes": "ტანსაცმლის არჩევა",
+  "choose_again": "სხვა ვარიანტი",
   "mq_photos": "ფოტოებით ნახვა",
   "err_drawing_failed": "ნახატი ვერ შეიქმნა. სცადე თავიდან.",
   "err_no_photo": "ნივთს ფოტო არ აქვს."

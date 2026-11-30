@@ -292,9 +292,9 @@ async function getOutfit(view) {
 
 // ---------- გარდერობი ----------
 async function viewWardrobe(view) {
-  view.innerHTML = `<div class="stack"><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
+  view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <div class="chips" id="filters"></div><div id="pilot"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
+    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   let filter = 'all';
   const render = () => {
@@ -315,7 +315,6 @@ async function viewWardrobe(view) {
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
-    renderPilot();
     const sample = state.items.filter(i => i.source === 'sample');
     const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url).length;
     $('#sample', view).innerHTML = !sampleN
@@ -352,44 +351,116 @@ async function viewWardrobe(view) {
       toast(t('deleted')); render();
     });
   };
-  // 2D ნახატების ტესტი: მხოლოდ ის ნივთები, რომელთა ფოტოც ინტერნეტიდანაა ნაპოვნი.
-  // ვარჩევთ ერთ სრულ ჩაცმულობას (ქურთუკი, ზედა, ქვედა, ფეხსაცმელი) + კაბა და კიდევ ერთი ზედა.
-  function pilotPick() {
-    const online = state.items.filter(i => i.image_url && (i.source === 'sample' || i.source === 'label'));
-    const pick = [];
-    for (const c of ['outer', 'top', 'bottom', 'shoes', 'dress', 'top']) {
-      const it = online.find(i => i.category === c && !pick.includes(i));
-      if (it) pick.push(it);
-    }
-    return pick;
+  render();
+  renderScene(view);
+}
+
+// ---------- კაცუნა ამინდის სცენაში ----------
+// გარდერობის თავში: კაცუნა ტრუსიკის ამარა დგას ისეთ გარემოში, როგორი ამინდიცაა ახლა გარეთ.
+// „ტანსაცმლის არჩევა“ -> AI არჩევს ჩაცმულობას, ნახატები (საჭიროებისას იხატება) კაცუნას ეცმევა.
+let figureSvg = null;
+async function figureMarkup() {
+  figureSvg ??= await fetch('/mannequin.svg').then(r => r.text());
+  return figureSvg.replace('<svg ', '<svg class="kacuna" role="img" ');
+}
+function sceneKind(cur) {
+  const c = cur.condition;
+  return { storm: 'storm', heavy_rain: 'rain', rain: 'rain', drizzle: 'drizzle', snow: 'snow', fog: 'fog',
+    cloudy: 'cloudy', partly_cloudy: 'partly', clear: 'clear' }[c] || 'cloudy';
+}
+// ღამეა? (ადგილობრივი საათი ამინდის მონაცემებიდან)
+function isNight(f) {
+  const h = +(f.hours?.[0]?.time || '').slice(11, 13);
+  return Number.isFinite(h) && (h >= 20 || h < 6);
+}
+function sceneFx(kind, windy, night) {
+  const n = (count, cls, fn) => Array.from({ length: count }, (_, i) => `<i class="${cls}" style="${fn(i)}"></i>`).join('');
+  const rnd = (i, k) => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1; // სტაბილური „შემთხვევითი“
+  let fx = '';
+  if (night) fx += n(28, 'star', i => `top:${rnd(i, 17) * 45}%;left:${rnd(i, 18) * 100}%;animation-delay:-${rnd(i, 19) * 3}s`);
+  else if (kind === 'clear' || kind === 'partly') fx += '<div class="sun"><i></i></div>';
+  if (kind !== 'clear') {
+    const clouds = { partly: 2, cloudy: 4, fog: 3, drizzle: 4, rain: 5, storm: 5, snow: 4 }[kind] || 3;
+    fx += n(clouds, 'cloud', i => `top:${4 + rnd(i, 1) * 18}%;left:${-10 + i * (100 / clouds) + rnd(i, 2) * 10}%;--s:${0.7 + rnd(i, 3) * 0.6};animation-delay:-${rnd(i, 4) * 20}s`);
   }
-  function renderPilot() {
-    const box = $('#pilot', view);
-    const drawn = state.items.filter(i => i.drawing_url);
-    const pick = pilotPick();
-    if (!pick.length && !drawn.length) { box.innerHTML = ''; return; }
-    const set = ['outer', 'top', 'bottom', 'shoes'].map(c => drawn.find(i => i.category === c)).filter(Boolean);
-    const dress = drawn.find(i => i.category === 'dress');
-    box.innerHTML = `<div class="card stack pilot"><h3 style="margin:0">🎨 ${t('pilot_title')}</h3>
-      <p class="small muted" style="margin:0">${t('pilot_hint')}</p>
-      ${drawn.length ? `<div class="mq-row">${set.length ? `<div class="look mq-look">${mannequinHtml(set)}</div>` : ''}
-        ${dress ? `<div class="look mq-look">${mannequinHtml([dress, ...set.filter(i => i.category === 'shoes' || i.category === 'outer')])}</div>` : ''}</div>` : ''}
-      ${pick.some(i => !i.drawing_url) ? `<button class="btn" id="pilotGo">${t('pilot_go', { n: pick.filter(i => !i.drawing_url).length })}</button>` : ''}
-      ${drawn.length ? `<button class="link" id="pilotRedo" style="align-self:flex-start">${t('pilot_redo')}</button>` : ''}</div>`;
-    const run = async (btn, list) => {
-      btn.disabled = true;
-      const failed = await drawItems(list, (i, total, it) => {
-        btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })} · ${esc(it.name)}`;
+  if (['drizzle', 'rain', 'storm'].includes(kind)) {
+    const drops = kind === 'drizzle' ? 26 : 60;
+    fx += n(drops, 'raindrop', i => `left:${rnd(i, 5) * 100}%;animation-delay:-${rnd(i, 6) * 1.2}s;animation-duration:${0.55 + rnd(i, 7) * 0.4}s`);
+  }
+  if (kind === 'storm') fx += '<div class="flash"></div>';
+  if (kind === 'snow') fx += n(45, 'flake', i => `left:${rnd(i, 8) * 100}%;animation-delay:-${rnd(i, 9) * 6}s;animation-duration:${4 + rnd(i, 10) * 4}s;--d:${rnd(i, 11) * 40 - 20}px`);
+  if (kind === 'fog') fx += '<div class="fogband"></div><div class="fogband b2"></div>';
+  if (windy) fx += n(7, 'gust', i => `top:${20 + rnd(i, 12) * 55}%;animation-delay:-${rnd(i, 13) * 2.4}s;width:${50 + rnd(i, 14) * 60}px`)
+    + n(4, 'leaf', i => `top:${30 + rnd(i, 15) * 45}%;animation-delay:-${rnd(i, 16) * 3}s`);
+  return fx;
+}
+
+async function sceneCoords() {
+  if (state.coords) return state.coords;
+  const saved = JSON.parse(localStorage.getItem('coords') || 'null');
+  try { state.coords = await getCoords(); localStorage.setItem('coords', JSON.stringify(state.coords)); }
+  catch { state.coords = saved || { lat: CITIES[0][1], lon: CITIES[0][2] }; }
+  return state.coords;
+}
+
+async function renderScene(view) {
+  const box = $('#scene', view);
+  box.innerHTML = `<div class="scene sky-cloudy"><div class="scene-msg"><span class="spinner"></span></div></div>`;
+  const [figure] = await Promise.all([figureMarkup(), sceneCoords()]);
+  try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
+  const f = state.forecast, cur = f?.current;
+  const kind = cur ? sceneKind(cur) : 'partly';
+  const windy = (cur?.wind ?? 0) >= 20;
+  const night = f ? isNight(f) : false;
+  box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${windy ? ' windy' : ''}">
+      ${night && (kind === 'clear' || kind === 'partly') ? '<div class="moon"></div>' : ''}
+      ${sceneFx(kind, windy, night)}
+      <div class="ground"></div>
+      ${cur ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
+        ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
+      <div class="figure-wrap">${figure}</div>
+    </div>
+    <div class="scene-actions"><button class="big" id="dress">👕 ${t('choose_clothes')}</button></div>
+    <div id="dressed" class="stack"></div>`;
+  $('#dress', box).onclick = () => dressUp(box);
+}
+
+async function dressUp(box) {
+  const btn = $('#dress', box), out = $('#dressed', box), fig = $('.kacuna', box);
+  const clothes = $('.clothes', fig);
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
+  try {
+    const [r, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, occasion: 'everyday' }), api('GET', '/api/items')]);
+    state.items = all.items;
+    const byId = new Map(all.items.map(i => [i.id, i]));
+    box.pick = ((box.pick ?? -1) + 1) % Math.max(1, r.outfits?.length || 1);
+    const o = r.outfits?.[box.pick];
+    if (!o) { out.innerHTML = `<div class="card"><p>${t(all.items.length ? 'not_enough' : 'empty_wardrobe')}</p></div>`; return; }
+    const set = o.item_ids.map(id => byId.get(id)).filter(Boolean);
+    const missing = needDrawing(set);
+    if (missing.length) {
+      const failed = await drawItems(missing, (i, total) => {
+        btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
       });
       if (failed) toast(t('drawing_failed_n', { n: failed }));
-      render();
-    };
-    const go = $('#pilotGo', box), redo = $('#pilotRedo', box);
-    if (go) go.onclick = () => run(go, pick.filter(i => !i.drawing_url));
-    if (redo) redo.onclick = () => run(redo, drawn.filter(i => i.image_url));
-  }
-  render();
+    }
+    // ტანსაცმელი ფენებად, თანმიმდევრობით „ეცმევა“
+    const layers = set.filter(i => i.drawing_url).sort((a, b) => LAYER[a.category] - LAYER[b.category]);
+    clothes.innerHTML = layers.map((it, n) => `<image class="cloth" style="animation-delay:${n * 0.35}s"
+      href="${esc(it.drawing_url)}" width="300" height="660"><title>${esc(it.name)}</title></image>`).join('');
+    fig.classList.remove('hop'); void fig.getBoundingClientRect(); fig.classList.add('hop');
+    out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: 1 }))}</span>
+        <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
+      ${lookHtml(set)}${o.reason ? `<p>${esc(o.reason)}</p>` : ''}
+      ${r.tip ? `<div class="tip"><b>${t('tip')}:</b> ${esc(r.tip)}</div>` : ''}</article>`;
+    btn.innerHTML = `🔄 ${t('choose_again')}`;
+  } catch (e) {
+    out.innerHTML = `<p class="error">${errText(e)}</p>`;
+    btn.innerHTML = `👕 ${t('choose_clothes')}`;
+  } finally { btn.disabled = false; }
 }
+
 
 // ---------- ნივთის ფორმა (დამატებისას და რედაქტირებისას) ----------
 function itemForm(item = {}) {
