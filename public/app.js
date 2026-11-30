@@ -59,8 +59,8 @@ function lookHtml(items) {
 // ---------- 2D ნახატები და მანეკენი ----------
 // ყველა ნახატი ერთ სხეულზეა დახატული (viewBox 0 0 300 660, იგივე რაც mannequin.svg), ამიტომ ფენებად ეწყობა.
 // ცალკე ჩვენებისას ვჭრით იმ ნაწილს, სადაც ამ კატეგორიის ნივთია.
-const DRAW_CROP = { top: '40 88 220 300', outer: '30 85 240 480', bottom: '84 270 132 345', dress: '55 88 190 470',
-  shoes: '96 585 108 62', accessory: '60 0 180 220' };
+const DRAW_CROP = { top: '55 190 190 230', outer: '45 185 210 370', bottom: '85 320 130 250', dress: '50 185 200 370',
+  shoes: '88 545 124 55', accessory: '50 15 200 240' };
 const drawingHtml = it => `<svg class="drawing" viewBox="${DRAW_CROP[it.category] || '0 0 300 660'}" role="img" aria-label="${esc(it.name)}">
   <image href="${esc(it.drawing_url)}" width="300" height="660"/></svg>`;
 // ფენების რიგი: ფეხსაცმელი ქვემოთ, ქურთუკი ზემოთ

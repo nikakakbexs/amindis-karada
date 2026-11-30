@@ -7,7 +7,7 @@ import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment } from './ai.js';
+import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
@@ -59,7 +59,7 @@ function parseImage(dataUrl) {
 }
 
 const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at FROM items i
-  LEFT JOIN item_images img ON img.item_id = i.id LEFT JOIN item_drawings drw ON drw.item_id = i.id`;
+  LEFT JOIN item_images img ON img.item_id = i.id LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}`;
 
 async function getItem(userId, id) {
   if (!Number.isInteger(id)) throw new HttpError(404, 'not_found');
@@ -301,15 +301,15 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   let svg;
   try { svg = await drawGarment({ image: { mediaType: img.media_type, base64: img.data }, item }); }
   catch (err) { console.error('drawing failed:', item.name, err.status || '', err.message); throw new HttpError(502, 'drawing_failed'); }
-  await q(`INSERT INTO item_drawings (item_id, svg) VALUES ($1, $2)
-    ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, created_at = now()`, [item.id, svg]);
+  await q(`INSERT INTO item_drawings (item_id, svg, body) VALUES ($1, $2, $3)
+    ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, body = EXCLUDED.body, created_at = now()`, [item.id, svg, BODY_VERSION]);
   return { item: rowToItem(await getItem(u.id, item.id)) };
 });
 
 route('GET', '/api/items/:id/drawing', async (req, res, p) => {
   const u = await requireUser(req);
   await getItem(u.id, +p.id);
-  const d = await one('SELECT svg FROM item_drawings WHERE item_id = $1', [+p.id]);
+  const d = await one('SELECT svg FROM item_drawings WHERE item_id = $1 AND body = $2', [+p.id, BODY_VERSION]);
   if (!d) throw new HttpError(404, 'not_found');
   res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'private, max-age=86400',
     'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' });

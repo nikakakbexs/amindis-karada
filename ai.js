@@ -351,15 +351,19 @@ export async function packshotImage({ image, category, subtype, color }) {
 // დახატული (viewBox 0 0 300 660, იგივე კოორდინატები, რაც public/mannequin.svg-ს აქვს), ამიტომ
 // ჩაცმულობა მანეკენზე უბრალოდ ფენებად ეწყობა და ყველაფერი თავის ადგილას ჯდება.
 const GEMINI_DRAW_MODEL = process.env.GEMINI_DRAW_MODEL || 'gemini-flash-latest';
-const BODY_MAP = `Canvas: viewBox="0 0 300 660", a standing person seen from the front, arms hanging straight down. Body landmarks:
-- neck base center (150,105); shoulder points (95,115) and (205,115); armpits (110,165) and (190,165)
-- arms hang at the sides: left arm x 78-96, right arm x 204-222; elbows y 250; wrists y 365; hands end y 410
-- waist from (110,290) to (190,290); hips from (102,335) to (198,335); crotch (150,360)
-- legs: left leg x 104-148, right leg x 152-196; knees y 470; ankles y 600 (left ankle x 118-140, right 160-182)
-- feet: y 600 to 640, left foot x 104-146, right foot x 154-196, toes pointing at the viewer
-Typical lengths: crop top hem y 270, normal top/shirt hem y 320, hoodie/sweater hem y 330, jacket/blazer hem y 345,
-short sleeves end at y 200, long sleeves end at the wrists y 365, coat hem at knee y 480, long coat y 560,
-shorts hem y 420, knee skirt y 470, midi y 530, full-length trousers y 605, mini dress y 400.`;
+// სხეულის ვერსია: როცა პერსონაჟი იცვლება, ძველი ნახატები აღარ ერგება და თავიდან იხატება
+export const BODY_VERSION = 2;
+const BODY_MAP = `Canvas: viewBox="0 0 300 660". The wearer is a cute cartoon character (big round head, short soft body), standing, seen from the front. Body landmarks:
+- the head is a big circle centered (150,108), radius ~80 (y 30 to 186). Never draw over the face, only hats go on the head.
+- neck base center (150,202); shoulder points (105,208) and (195,208); armpits (106,250) and (194,250)
+- short arms hang slightly outward: left arm x 74-102, right arm x 198-226; elbows y 285; wrists y 350; round hands y 350-375
+- waist from (112,330) to (188,330); hips from (100,372) to (200,372); crotch (150,392)
+- short legs: left leg x 104-148, right leg x 152-196; knees y 470; ankles y 555
+- feet: y 555 to 588, left foot centered x 126 (52 wide), right foot centered x 174, toes pointing at the viewer
+Typical lengths: crop top hem y 330, normal top/shirt hem y 385, hoodie/sweater hem y 395, jacket/blazer hem y 405,
+short sleeves end at y 265, long sleeves end at the wrists y 350, coat hem at knee y 480, long coat y 535,
+shorts hem y 440, knee skirt y 475, midi y 520, full-length trousers y 557, mini dress y 430.
+Clothes are drawn slightly roomy and soft, with gently rounded corners, so they suit a cartoon character, and wide enough to fully cover the body under them.`;
 
 const DRAW_ROLE = {
   top: 'Draw the garment on the upper body, around the torso and arms, as if worn.',
@@ -367,7 +371,7 @@ const DRAW_ROLE = {
   bottom: 'Draw the garment on the lower body, from the waist down, as if worn.',
   dress: 'Draw the dress on the body as if worn, from the shoulders down.',
   shoes: 'Draw the pair of shoes on the feet, seen from the front at a slight 3/4 angle so the shape reads well.',
-  accessory: 'Draw the accessory where it is worn (cap/beanie on the head around y 20-75, scarf around the neck, sunglasses at eye level y 50).',
+  accessory: 'Draw the accessory where it is worn (cap/beanie on top of the head y 22-95, scarf around the neck y 185-235, sunglasses over the eyes at y 120).',
 };
 
 export async function drawGarment({ image, item }) {
@@ -384,9 +388,9 @@ ${BODY_MAP}
 ${DRAW_ROLE[item.category] || DRAW_ROLE.top}
 
 Style (the same for every garment, so a whole outfit looks like one set):
-- flat vector "fashion flat" look, front view, garment only: NO body, NO skin, NO head, NO hands, NO mannequin, NO background, NO text.
+- cute flat cartoon look (like a children's sticker book), clean and modern, front view, garment only: NO body, NO skin, NO head, NO face, NO hands, NO character, NO background, NO text.
 - fill with the garment's real color as seen in the photo (exact hex). Use one slightly darker shade of the same color for folds, inner side and shadows, and one lighter shade for subtle highlights.
-- outline every shape with stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round".
+- outline every shape with stroke="#5a4636" stroke-width="2" stroke-linejoin="round" stroke-linecap="round".
 - draw the details you can see: collar/neckline, placket and buttons, zips, pockets, cuffs, hems, seams, belt loops, drawstrings, laces, soles; stitching as thin dashed lines (stroke-dasharray="3 3", stroke-width 0.8).
 - patterns (stripes, checks, flowers) as simplified repeated shapes in the right colors; a logo only as a small simple shape, never letters.
 - keep the silhouette and proportions true to the photo (slim/loose fit, length, sleeve length).
