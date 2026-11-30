@@ -66,6 +66,7 @@ const SCHEMA = [
     item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
     svg TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE item_drawings ADD COLUMN IF NOT EXISTS body INTEGER NOT NULL DEFAULT 1`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
