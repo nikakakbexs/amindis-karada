@@ -61,6 +61,11 @@ const SCHEMA = [
     item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
     media_type TEXT NOT NULL,
     data TEXT NOT NULL)`,               // base64
+  // ნივთის 2D ნახატი (SVG), AI-ით დახატული ფოტოდან
+  `CREATE TABLE IF NOT EXISTS item_drawings (
+    item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    svg TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
@@ -101,5 +106,7 @@ export function rowToItem(r) {
     colors: JSON.parse(r.colors || '[]'),
     waterproof: !!r.waterproof,
     image_url: r.has_image ? `/api/items/${r.id}/image` : null,
+    // ვერსია მისამართში, რომ ხელახლა დახატვისას ბრაუზერმა ძველი ქეშიდან არ აჩვენოს
+    drawing_url: r.drawing_at ? `/api/items/${r.id}/drawing?v=${new Date(r.drawing_at).getTime()}` : null,
   };
 }
