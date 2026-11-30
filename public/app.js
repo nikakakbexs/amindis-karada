@@ -56,6 +56,32 @@ function lookHtml(items) {
     ${acc.length ? `<div class="look-acc">${acc.map(it => cell(it)).join('')}</div>` : ''}</div>`;
 }
 
+// ---------- 2D ნახატები და მანეკენი ----------
+// ყველა ნახატი ერთ სხეულზეა დახატული (viewBox 0 0 300 660, იგივე რაც mannequin.svg), ამიტომ ფენებად ეწყობა.
+// ცალკე ჩვენებისას ვჭრით იმ ნაწილს, სადაც ამ კატეგორიის ნივთია.
+const DRAW_CROP = { top: '40 88 220 300', outer: '30 85 240 480', bottom: '84 270 132 345', dress: '55 88 190 470',
+  shoes: '96 585 108 62', accessory: '60 0 180 220' };
+const drawingHtml = it => `<svg class="drawing" viewBox="${DRAW_CROP[it.category] || '0 0 300 660'}" role="img" aria-label="${esc(it.name)}">
+  <image href="${esc(it.drawing_url)}" width="300" height="660"/></svg>`;
+// ფენების რიგი: ფეხსაცმელი ქვემოთ, ქურთუკი ზემოთ
+const LAYER = { shoes: 1, bottom: 2, top: 3, dress: 3, outer: 4, accessory: 5 };
+function mannequinHtml(items) {
+  const layers = items.filter(i => i.drawing_url).sort((a, b) => LAYER[a.category] - LAYER[b.category]);
+  return `<div class="mq"><img src="/mannequin.svg" alt="">${layers.map(it =>
+    `<img class="layer" src="${esc(it.drawing_url)}" alt="${esc(it.name)}">`).join('')}</div>`;
+}
+// მანეკენისთვის საჭირო ნივთები (აქსესუარის გარდა), რომლებსაც ნახატი ჯერ არ აქვთ
+const needDrawing = items => items.filter(i => i.category !== 'accessory' && i.image_url && !i.drawing_url);
+async function drawItems(items, onProgress) {
+  let failed = 0;
+  for (const [n, it] of items.entries()) {
+    onProgress?.(n, items.length, it);
+    try { Object.assign(it, (await api('POST', `/api/items/${it.id}/drawing`)).item); }
+    catch { failed++; }
+  }
+  return failed;
+}
+
 // ფოტოს შემცირება ბრაუზერშივე (სწრაფი ატვირთვა, ნაკლები ხარჯი AI-ზე)
 async function loadBitmap(file) {
   try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
@@ -232,12 +258,33 @@ async function getOutfit(view) {
     }
     const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip]
       .filter(Boolean);
-    out.innerHTML = r.outfits.map((o, n) => `<article class="card outfit">
+    const sets = r.outfits.map(o => o.item_ids.map(id => byId.get(id)).filter(Boolean));
+    out.innerHTML = r.outfits.map((o, n) => `<article class="card outfit" data-n="${n}">
         <h3><span>${esc(o.title || t('outfit_n', { n: n + 1 }))}</span>
           <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
-        ${lookHtml(o.item_ids.map(id => byId.get(id)).filter(Boolean))}
+        <div class="look-wrap">${lookHtml(sets[n])}</div>
+        <button class="secondary mq-toggle">👤 ${t('mq_show')}</button>
         ${o.reason ? `<p>${esc(o.reason)}</p>` : ''}</article>`).join('') +
       hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('');
+    out.querySelectorAll('.outfit').forEach(card => {
+      const set = sets[+card.dataset.n], btn = $('.mq-toggle', card), wrap = $('.look-wrap', card);
+      let on = false;
+      btn.onclick = async () => {
+        on = !on;
+        if (!on) { wrap.innerHTML = lookHtml(set); btn.textContent = `👤 ${t('mq_show')}`; return; }
+        const missing = needDrawing(set);
+        if (missing.length) {
+          btn.disabled = true;
+          const failed = await drawItems(missing, (i, total) => {
+            btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
+          });
+          btn.disabled = false;
+          if (failed) toast(t('drawing_failed_n', { n: failed }));
+        }
+        wrap.innerHTML = `<div class="look mq-look">${mannequinHtml(set)}</div>`;
+        btn.textContent = `📷 ${t('mq_photos')}`;
+      };
+    });
   } catch (e) {
     out.innerHTML = `<p class="error">${errText(e)}</p>`;
   } finally { go.disabled = false; }
@@ -247,7 +294,7 @@ async function getOutfit(view) {
 async function viewWardrobe(view) {
   view.innerHTML = `<div class="stack"><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
+    <div class="chips" id="filters"></div><div id="pilot"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   let filter = 'all';
   const render = () => {
@@ -258,7 +305,7 @@ async function viewWardrobe(view) {
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
     const list = state.items.filter(i => filter === 'all' || i.category === filter);
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
-        <div class="ph">${photo(it)}</div>
+        <div class="ph${it.drawing_url ? ' duo' : ''}">${photo(it)}${it.drawing_url ? drawingHtml(it) : ''}</div>
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
@@ -268,6 +315,7 @@ async function viewWardrobe(view) {
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
+    renderPilot();
     const sample = state.items.filter(i => i.source === 'sample');
     const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url).length;
     $('#sample', view).innerHTML = !sampleN
@@ -304,6 +352,42 @@ async function viewWardrobe(view) {
       toast(t('deleted')); render();
     });
   };
+  // 2D ნახატების ტესტი: მხოლოდ ის ნივთები, რომელთა ფოტოც ინტერნეტიდანაა ნაპოვნი.
+  // ვარჩევთ ერთ სრულ ჩაცმულობას (ქურთუკი, ზედა, ქვედა, ფეხსაცმელი) + კაბა და კიდევ ერთი ზედა.
+  function pilotPick() {
+    const online = state.items.filter(i => i.image_url && (i.source === 'sample' || i.source === 'label'));
+    const pick = [];
+    for (const c of ['outer', 'top', 'bottom', 'shoes', 'dress', 'top']) {
+      const it = online.find(i => i.category === c && !pick.includes(i));
+      if (it) pick.push(it);
+    }
+    return pick;
+  }
+  function renderPilot() {
+    const box = $('#pilot', view);
+    const drawn = state.items.filter(i => i.drawing_url);
+    const pick = pilotPick();
+    if (!pick.length && !drawn.length) { box.innerHTML = ''; return; }
+    const set = ['outer', 'top', 'bottom', 'shoes'].map(c => drawn.find(i => i.category === c)).filter(Boolean);
+    const dress = drawn.find(i => i.category === 'dress');
+    box.innerHTML = `<div class="card stack pilot"><h3 style="margin:0">🎨 ${t('pilot_title')}</h3>
+      <p class="small muted" style="margin:0">${t('pilot_hint')}</p>
+      ${drawn.length ? `<div class="mq-row">${set.length ? `<div class="look mq-look">${mannequinHtml(set)}</div>` : ''}
+        ${dress ? `<div class="look mq-look">${mannequinHtml([dress, ...set.filter(i => i.category === 'shoes' || i.category === 'outer')])}</div>` : ''}</div>` : ''}
+      ${pick.some(i => !i.drawing_url) ? `<button class="btn" id="pilotGo">${t('pilot_go', { n: pick.filter(i => !i.drawing_url).length })}</button>` : ''}
+      ${drawn.length ? `<button class="link" id="pilotRedo" style="align-self:flex-start">${t('pilot_redo')}</button>` : ''}</div>`;
+    const run = async (btn, list) => {
+      btn.disabled = true;
+      const failed = await drawItems(list, (i, total, it) => {
+        btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })} · ${esc(it.name)}`;
+      });
+      if (failed) toast(t('drawing_failed_n', { n: failed }));
+      render();
+    };
+    const go = $('#pilotGo', box), redo = $('#pilotRedo', box);
+    if (go) go.onclick = () => run(go, pick.filter(i => !i.drawing_url));
+    if (redo) redo.onclick = () => run(redo, drawn.filter(i => i.image_url));
+  }
   render();
 }
 
