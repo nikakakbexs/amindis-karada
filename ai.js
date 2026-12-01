@@ -439,3 +439,24 @@ export function sanitizeSvg(raw) {
   const svg = out.join('');
   return /<(path|rect|circle|ellipse|polygon|polyline)/.test(svg) && svg.length < 200000 ? svg : null;
 }
+
+// ნივთის ზუსტი ნიღაბი (segmentation): Gemini აბრუნებს ყუთს და PNG ნიღაბს. პიქსელური ხატულისთვის (pixel.js).
+// აბრუნებს { box: [y0,x0,y1,x1] 0..1000, mask: PNG base64 } ან null.
+const GEMINI_SEG_MODEL = process.env.GEMINI_SEG_MODEL || 'gemini-2.5-flash';
+export async function garmentMask({ image, category, subtype, color }) {
+  if (aiProvider() !== 'gemini') return null; // ნიღბებს მხოლოდ Gemini აბრუნებს
+  const what = `${color ? color + ' ' : ''}${subtype || category || 'garment'}`;
+  const text = await generate({
+    image,
+    model: GEMINI_SEG_MODEL,
+    prompt: `Give the segmentation mask for the ${what} only: the garment itself, without any person, skin, hair, hands, other clothes, hanger or background. `
+      + 'Output a JSON list of segmentation masks where each entry contains the 2D bounding box in the key "box_2d", '
+      + 'the segmentation mask in key "mask", and the text label in the key "label". Use descriptive labels.',
+  });
+  const body = (text.match(/```(?:json)?\s*([\s\S]*?)```/) || [, text])[1];
+  let list;
+  try { list = JSON.parse(body.slice(body.indexOf('['), body.lastIndexOf(']') + 1)); } catch { return null; }
+  const e = (Array.isArray(list) ? list : []).find(x => Array.isArray(x?.box_2d) && x.box_2d.length === 4
+    && typeof x.mask === 'string' && x.mask.includes('base64,'));
+  return e ? { box: e.box_2d.map(Number), mask: e.mask.split('base64,')[1] } : null;
+}

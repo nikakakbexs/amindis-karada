@@ -3,6 +3,7 @@
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
 import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
+import { pixelIcon, ICON_VERSION } from './pixel.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -58,8 +59,10 @@ function parseImage(dataUrl) {
   return { mediaType: m[1], base64: m[2] };
 }
 
-const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at FROM items i
-  LEFT JOIN item_images img ON img.item_id = i.id LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}`;
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at
+  FROM items i LEFT JOIN item_images img ON img.item_id = i.id
+  LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}
+  LEFT JOIN item_icons ico ON ico.item_id = i.id AND ico.ver = ${ICON_VERSION}`;
 
 async function getItem(userId, id) {
   if (!Number.isInteger(id)) throw new HttpError(404, 'not_found');
@@ -304,6 +307,30 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   await q(`INSERT INTO item_drawings (item_id, svg, body) VALUES ($1, $2, $3)
     ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, body = EXCLUDED.body, created_at = now()`, [item.id, svg, BODY_VERSION]);
   return { item: rowToItem(await getItem(u.id, item.id)) };
+});
+
+// პიქსელური ხატულა: ნამდვილი ფოტოდან (pixel.js). ბრაუზერი იძახებს ნივთებზე, რომლებსაც ჯერ არ აქვთ.
+route('POST', '/api/items/:id/icon', async (req, res, p) => {
+  const u = await requireUser(req);
+  const item = rowToItem(await getItem(u.id, +p.id));
+  if (!item.has_image) throw new HttpError(422, 'no_photo');
+  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id]);
+  let icon;
+  try { icon = await pixelIcon({ mediaType: img.media_type, base64: img.data }, { ...photoInfo(item), kind: item.category }); }
+  catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
+  await q(`INSERT INTO item_icons (item_id, data, ver) VALUES ($1, $2, $3)
+    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, created_at = now()`, [item.id, icon.base64, ICON_VERSION]);
+  return { item: rowToItem(await getItem(u.id, item.id)), how: icon.how };
+});
+
+route('GET', '/api/items/:id/icon', async (req, res, p) => {
+  const u = await requireUser(req);
+  await getItem(u.id, +p.id);
+  const d = await one('SELECT data FROM item_icons WHERE item_id = $1', [+p.id]);
+  if (!d) throw new HttpError(404, 'not_found');
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
+  res.end(Buffer.from(d.data, 'base64'));
+  return undefined;
 });
 
 route('GET', '/api/items/:id/drawing', async (req, res, p) => {
