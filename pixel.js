@@ -1,12 +1,12 @@
 // ნივთის პიქსელური ხატულა (pixel art) ნამდვილი ფოტოდან.
-// 1) ვპოულობთ მხოლოდ ტანსაცმელს: ერთფეროვანი ფონი ნაპირებიდან „იღვრება“ (flood fill);
-//    თუ ფონი რთულია ან ნივთი ადამიანს აცვია, AI (Gemini) აბრუნებს ნივთის ზუსტ ნიღაბს (mask).
+// 1) AI ამოწმებს ფოტოს: ნივთი მარტოა და მთლიანად ჩანს? მაშინ ფოტოდან ვჭრით (ფონი ნაპირებიდან „იღვრება“).
+//    თუ ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს, AI ხატავს სრულ ნივთს (SVG, ai.js drawProduct) და იმას ვაქცევთ პიქსელებად.
 // 2) ნივთს ვამცირებთ ~48 პიქსელამდე და ფერებს ვამცირებთ ~14-მდე (k-means), ამიტომ
 //    ლოგო, ღილაკები, ზოლები და ნახატი რჩება (სხვა ფერად), მაგრამ სტილი პიქსელურია.
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
-import { aiEnabled, garmentMask } from './ai.js';
+import { aiEnabled, garmentBox, drawProduct } from './ai.js';
 
-export const ICON_VERSION = 1;
+export const ICON_VERSION = 2;
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
 const SCALE = 6;        // ერთი „პიქსელი“ = 6x6 ნამდვილი პიქსელი
 const COLORS = 12;
@@ -43,24 +43,6 @@ function floodMask(rgb, w, h) {
   let n = 0;
   for (let i = 0; i < w * h; i++) if (!bg[i]) { mask[i] = 1; n++; }
   return { mask, uniform, fill: n / (w * h) };
-}
-
-// AI-ს ნიღაბი: [{ box_2d: [y0,x0,y1,x1] 0..1000, mask: PNG base64 ყუთის ზომაზე }]
-async function aiMask(jpeg, w, h, info) {
-  const sharp = await getSharp();
-  const r = await garmentMask({ image: jpeg, ...info });
-  if (!r) return null;
-  const [y0, x0, y1, x1] = r.box.map(v => Math.min(1000, Math.max(0, v)) / 1000);
-  const left = Math.round(x0 * w), top = Math.round(y0 * h);
-  const bw = Math.max(1, Math.round((x1 - x0) * w)), bh = Math.max(1, Math.round((y1 - y0) * h));
-  const m = await sharp(Buffer.from(r.mask, 'base64')).greyscale().resize(bw, bh, { fit: 'fill' }).raw().toBuffer();
-  const mask = new Uint8Array(w * h);
-  let n = 0;
-  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-    const X = left + x, Y = top + y;
-    if (X < w && Y < h && m[y * bw + x] > 127) { mask[Y * w + X] = 1; n++; }
-  }
-  return n > 50 ? { mask, fill: n / (w * h) } : null;
 }
 
 // ---------- ფერები ----------
@@ -103,25 +85,17 @@ function drawHanger(put, cx, topY) {
 }
 
 // img: { mediaType, base64 }; info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
-export async function pixelIcon(img, info = {}) {
+export async function pixelate(img, info = {}) {
   const sharp = await getSharp();
   const src = await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(400, 400, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' })
     .removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = src.info, rgb = src.data;
 
-  // 1) ნიღაბი: ჯერ უფასო flood fill; თუ არასანდოა, AI
+  // 1) ნიღაბი: ფონი ნაპირებიდან; თუ ფონი რთულია, მთელი კადრი
   let m = floodMask(rgb, w, h);
-  let how = "flood";
-  const floodOk = m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92;
-  if ((!floodOk || info.worn) && aiEnabled()) {
-    try {
-      const jpeg = { mediaType: 'image/jpeg', base64: (await sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 88 }).toBuffer()).toString('base64') };
-      const a = await aiMask(jpeg, w, h, info);
-      if (a) { m = a; how = 'ai'; }
-    } catch (err) { console.error('garment mask failed:', err.message); }
-  }
-  if (how === 'flood' && !floodOk) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
+  let how = 'flood';
+  if (!(m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92)) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
 
   // ნიღბის ჩარჩო
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -180,4 +154,31 @@ export async function pixelIcon(img, info = {}) {
   const png = await sharp(out, { raw: { width: W, height: H, channels: 4 } })
     .resize(W * SCALE, H * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9, palette: true }).toBuffer();
   return { mediaType: 'image/png', base64: png.toString('base64'), how };
+}
+
+// მთავარი: ფოტოდან პიქსელური ხატულა. info: { category, subtype, color } (ინგლისურად), item: ჩვენი ნივთი.
+// აბრუნებს { mediaType, base64, how: 'photo' | 'redrawn' | 'full' }
+export async function makeIcon(img, item, info) {
+  const sharp = await getSharp();
+  const small = { mediaType: 'image/jpeg', base64: (await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
+    .resize(768, 768, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer()).toString('base64') };
+  const kind = item.category;
+  let clean = true;
+  if (aiEnabled()) {
+    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; }
+    catch (err) { console.error('garment check failed:', err.message); }
+  }
+  if (clean) {
+    const r = await pixelate(small, { kind }).catch(() => null);
+    if (r?.how === 'flood') return { ...r, how: 'photo' };
+  }
+  if (aiEnabled()) {
+    try { // სრული ნივთი ადამიანის გარეშე: AI ხატავს, ჩვენ ვაქცევთ პიქსელებად
+      const svg = await drawProduct({ image: small, item });
+      const png = await sharp(Buffer.from(svg), { density: 144 }).resize(512, 512, { fit: 'contain', background: '#ffffff' })
+        .flatten({ background: '#ffffff' }).png().toBuffer();
+      return { ...(await pixelate({ mediaType: 'image/png', base64: png.toString('base64') }, { kind })), how: 'redrawn' };
+    } catch (err) { console.error('product redraw failed:', item.name, err.message); }
+  }
+  return pixelate(small, { kind });
 }

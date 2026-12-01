@@ -73,7 +73,7 @@ function mannequinHtml(items) {
     `<img class="layer" src="${esc(it.drawing_url)}" alt="${esc(it.name)}">`).join('')}</div>`;
 }
 // მანეკენისთვის საჭირო ნივთები (აქსესუარის გარდა), რომლებსაც ნახატი ჯერ არ აქვთ
-const needDrawing = items => items.filter(i => i.category !== 'accessory' && i.image_url && !i.drawing_url);
+const needDrawing = items => items.filter(i => i.category !== 'accessory' && (i.image_url || i.icon_url) && !i.drawing_url);
 async function drawItems(items, onProgress) {
   let failed = 0;
   for (const [n, it] of items.entries()) {
@@ -307,8 +307,8 @@ async function viewWardrobe(view) {
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
     const list = state.items.filter(i => filter === 'all' || i.category === filter);
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
-        <div class="ph${it.icon_url ? ' flip' : ''}" data-id="${it.id}" ${it.icon_url ? `title="${esc(t('tap_real_photo'))}"` : ''}>${photo(it)}
-          ${it.icon_url ? `<span class="real">${realPhoto(it)}</span>` : ''}</div>
+        <div class="ph${it.icon_url && it.image_url ? ' flip' : ''}" data-id="${it.id}">${photo(it)}
+          ${it.icon_url && it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}</div>
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
@@ -319,7 +319,7 @@ async function viewWardrobe(view) {
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
     const sample = state.items.filter(i => i.source === 'sample');
-    const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url).length;
+    const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url && !i.icon_url).length;
     $('#sample', view).innerHTML = !sampleN
       ? `<div class="card stack"><p class="small muted">${t('sample_hint')}</p><button class="btn" id="sampleAdd">${t('sample_add')}</button></div>`
       : `<div class="row" style="flex-wrap:wrap;gap:8px">${noPhoto ? `<button class="btn" id="sampleAdd">${t('sample_photos', { n: noPhoto })}</button>` : ''}
@@ -369,14 +369,14 @@ async function makeIcons(view, render) {
   if (iconsRunning) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => i.image_url && !i.icon_url);
+    const todo = state.items.filter(i => i.image_url && (!i.icon_url || i.icon_stale));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();
         try {
           Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item);
           const ph = view.isConnected && view.querySelector(`.ph[data-id="${it.id}"]`);
-          if (ph) { ph.classList.add('flip'); ph.innerHTML = `${photo(it)}<span class="real">${realPhoto(it)}</span>`; }
+          if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = `${photo(it)}${it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}`; }
         } catch { /* ფოტო დარჩება */ }
         if (!view.isConnected) return;
       }

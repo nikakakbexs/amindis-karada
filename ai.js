@@ -300,8 +300,8 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
   return { keep, packshot: ok(r.packshot).filter(i => keep.includes(i)) };
 }
 
-const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'box_2d'],
-  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' },
+const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'box_2d'],
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } } } };
 
 // ნივთის ადგილი ფოტოზე: { found, worn (აცვია ადამიანს), box: [ymin, xmin, ymax, xmax] 0..1000 }
@@ -312,13 +312,14 @@ export async function garmentBox({ image, category, subtype, color }) {
     effort: 'low',
     prompt: `Find the ${color ? color + ' ' : ''}${subtype || category} in this image. "found": is it there. `
       + `"worn": is it worn by a person or shown on a body (true) or shown alone (false). `
+      + `"complete": is the WHOLE garment visible, nothing cut off by the frame or hidden (by hair, arms, bags, other clothes)? `
       + `"box_2d": tight bounding box of only that garment as [ymin, xmin, ymax, xmax], each 0-1000. `
-      + `Reply as JSON {"found": bool, "worn": bool, "box_2d": [..]}.`,
+      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "box_2d": [..]}.`,
   });
   const r = extractJson(text);
   const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
   const valid = b && b[2] > b[0] && b[3] > b[1];
-  return { found: !!r.found, worn: !!r.worn, box: valid ? b : null };
+  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, box: valid ? b : null };
 }
 
 // ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.
@@ -404,6 +405,33 @@ Reply with only the SVG in a \`\`\`svg block. The root must be <svg xmlns="http:
   return svg;
 }
 
+// ნივთის სრული ნახატი ადამიანის გარეშე (როცა ფოტოზე ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს).
+// შედეგი SVG-ია (400x400), რომელსაც pixel.js პიქსელურ ნახატად აქცევს. ფოტოს რედაქტირება უფასოდ არ გამოდის,
+// ამიტომ AI ფოტოს უყურებს და ნივთს თავიდან ხატავს: ზუსტი ფერები, ლოგო, ნახატი, ღილაკები.
+export async function drawProduct({ image, item }) {
+  const desc = [item.colors?.join('/'), item.subtype || item.category, item.brand && `by ${item.brand}`, item.material && `(${item.material})`]
+    .filter(Boolean).join(' ');
+  const text = await generate({
+    image,
+    model: GEMINI_DRAW_MODEL,
+    effort: 'medium',
+    prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
+e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,
+centered, filling about 85% of a viewBox="0 0 400 400". No person, no skin, no hair, no hanger, no background, no shadow.
+Reconstruct any hidden or cut-off parts so they match the visible ones (symmetry, same fabric).
+Be faithful to the photo: exact colors (hex), proportions, neckline, sleeves, length, pockets, buttons, zips, seams, cuffs.
+The logo, print or embroidery is the most important detail: draw it at its real place, size and colors (use simple shapes for letters,
+e.g. thick strokes), slightly darker or contrasting so it stays visible. Draw stripes, checks and patterns accurately.
+Flat colors with one darker shade for folds and shadows. Outline shapes with stroke="#1b1b1b" stroke-width="3".
+Use only: svg, g, path, rect, circle, ellipse, line, polyline, polygon. No text, images, filters or styles.
+Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
+  });
+  const m = text.match(/```(?:svg|xml)?\s*([\s\S]*?)```/);
+  const svg = sanitizeSvg(m ? m[1] : text, '0 0 400 400');
+  if (!svg) throw new Error('AI returned no usable SVG');
+  return svg;
+}
+
 // SVG-ის გასუფთავება: რჩება მხოლოდ ნებადართული ელემენტები და ატრიბუტები (სკრიპტები, ბმულები, სტილები იშლება)
 const SVG_TAGS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'defs',
   'lineargradient', 'radialgradient', 'stop']);
@@ -412,7 +440,7 @@ const SVG_ATTRS = new Set(['xmlns', 'viewbox', 'd', 'x', 'y', 'width', 'height',
   'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'clip-rule', 'transform', 'id', 'offset', 'stop-color',
   'stop-opacity', 'gradientunits', 'gradienttransform', 'fx', 'fy']);
 
-export function sanitizeSvg(raw) {
+export function sanitizeSvg(raw, viewBox = '0 0 300 660') {
   const src = String(raw || '').replace(/<!--[\s\S]*?-->/g, '');
   const start = src.search(/<svg[\s>]/i), end = src.toLowerCase().lastIndexOf('</svg>');
   if (start < 0 || end < start) return null;
@@ -432,7 +460,7 @@ export function sanitizeSvg(raw) {
       kept.push(`${k}="${val}"`);
     }
     if (name === 'svg') { // ფესვს ყოველთვის ერთნაირი ზომა
-      out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 660">'); continue;
+      out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">`); continue;
     }
     out.push(`<${name}${kept.length ? ' ' + kept.join(' ') : ''}${self ? '/' : ''}>`);
   }
@@ -440,23 +468,3 @@ export function sanitizeSvg(raw) {
   return /<(path|rect|circle|ellipse|polygon|polyline)/.test(svg) && svg.length < 200000 ? svg : null;
 }
 
-// ნივთის ზუსტი ნიღაბი (segmentation): Gemini აბრუნებს ყუთს და PNG ნიღაბს. პიქსელური ხატულისთვის (pixel.js).
-// აბრუნებს { box: [y0,x0,y1,x1] 0..1000, mask: PNG base64 } ან null.
-const GEMINI_SEG_MODEL = process.env.GEMINI_SEG_MODEL || 'gemini-2.5-flash';
-export async function garmentMask({ image, category, subtype, color }) {
-  if (aiProvider() !== 'gemini') return null; // ნიღბებს მხოლოდ Gemini აბრუნებს
-  const what = `${color ? color + ' ' : ''}${subtype || category || 'garment'}`;
-  const text = await generate({
-    image,
-    model: GEMINI_SEG_MODEL,
-    prompt: `Give the segmentation mask for the ${what} only: the garment itself, without any person, skin, hair, hands, other clothes, hanger or background. `
-      + 'Output a JSON list of segmentation masks where each entry contains the 2D bounding box in the key "box_2d", '
-      + 'the segmentation mask in key "mask", and the text label in the key "label". Use descriptive labels.',
-  });
-  const body = (text.match(/```(?:json)?\s*([\s\S]*?)```/) || [, text])[1];
-  let list;
-  try { list = JSON.parse(body.slice(body.indexOf('['), body.lastIndexOf(']') + 1)); } catch { return null; }
-  const e = (Array.isArray(list) ? list : []).find(x => Array.isArray(x?.box_2d) && x.box_2d.length === 4
-    && typeof x.mask === 'string' && x.mask.includes('base64,'));
-  return e ? { box: e.box_2d.map(Number), mask: e.mask.split('base64,')[1] } : null;
-}

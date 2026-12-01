@@ -3,7 +3,7 @@
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
 import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
-import { pixelIcon, ICON_VERSION } from './pixel.js';
+import { makeIcon, ICON_VERSION } from './pixel.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -59,10 +59,12 @@ function parseImage(dataUrl) {
   return { mediaType: m[1], base64: m[2] };
 }
 
-const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at
+// icon_stale: ხატულა ძველი ვერსიითაა შექმნილი და ფოტო ჯერ კიდევ გვაქვს, ამიტომ თავიდან შეიქმნება
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at,
+  (ico.ver < ${ICON_VERSION} AND img.item_id IS NOT NULL) AS icon_stale
   FROM items i LEFT JOIN item_images img ON img.item_id = i.id
   LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}
-  LEFT JOIN item_icons ico ON ico.item_id = i.id AND ico.ver = ${ICON_VERSION}`;
+  LEFT JOIN item_icons ico ON ico.item_id = i.id`;
 
 async function getItem(userId, id) {
   if (!Number.isInteger(id)) throw new HttpError(404, 'not_found');
@@ -211,7 +213,7 @@ route('POST', '/api/items/sample', async req => {
   let photos = 0, left = 0;
   if (imageSearchEnabled()) {
     const rows = (await q(`${ITEM_SELECT} WHERE i.user_id = $1 AND i.source = 'sample' ORDER BY i.id DESC`, [u.id]))
-      .map(rowToItem).filter(i => !i.has_image);
+      .map(rowToItem).filter(i => !i.has_image && !i.icon_at);
     const deadline = Date.now() + 60000;
     const queue = [...rows];
     await Promise.all(Array.from({ length: 3 }, async () => {
@@ -298,9 +300,11 @@ route('GET', '/api/items/:id/image', async (req, res, p) => {
 route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   const u = await requireUser(req);
   const item = rowToItem(await getItem(u.id, +p.id));
-  if (!item.has_image) throw new HttpError(422, 'no_photo');
+  if (!item.has_image && !item.icon_at) throw new HttpError(422, 'no_photo');
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
-  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id]);
+  // ნიმუში: ფოტო, ან (თუ ინტერნეტის ფოტო აღარ ინახება) პიქსელური ხატულა
+  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id])
+    || await one(`SELECT 'image/png' AS media_type, data FROM item_icons WHERE item_id = $1`, [item.id]);
   let svg;
   try { svg = await drawGarment({ image: { mediaType: img.media_type, base64: img.data }, item }); }
   catch (err) { console.error('drawing failed:', item.name, err.status || '', err.message); throw new HttpError(502, 'drawing_failed'); }
@@ -316,10 +320,16 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   if (!item.has_image) throw new HttpError(422, 'no_photo');
   const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id]);
   let icon;
-  try { icon = await pixelIcon({ mediaType: img.media_type, base64: img.data }, { ...photoInfo(item), kind: item.category }); }
+  try { icon = await makeIcon({ mediaType: img.media_type, base64: img.data }, item, photoInfo(item)); }
   catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
   await q(`INSERT INTO item_icons (item_id, data, ver) VALUES ($1, $2, $3)
     ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, created_at = now()`, [item.id, icon.base64, ICON_VERSION]);
+  // ინტერნეტიდან აღებულ ფოტოს აღარ ვინახავთ: რჩება პიქსელური ხატულა და პროდუქტის ბმული.
+  // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
+  // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით
+  const good = icon.how === 'photo' || icon.how === 'redrawn';
+  if (good && (item.source === 'label' || item.source === 'sample')) await q('DELETE FROM item_images WHERE item_id = $1', [item.id]);
+  else if (!good) await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [item.id]); // შემდეგ ჯერზე თავიდან ვცდით
   return { item: rowToItem(await getItem(u.id, item.id)), how: icon.how };
 });
 
