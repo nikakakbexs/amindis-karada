@@ -5,6 +5,7 @@
 //    ლოგო, ღილაკები, ზოლები და ნახატი რჩება (სხვა ფერად), მაგრამ სტილი პიქსელურია.
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
 import { aiEnabled, garmentBox, drawProduct } from './ai.js';
+import { templateFor, photoOnTemplate } from './template.js';
 
 export const ICON_VERSION = 2;
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
@@ -46,7 +47,7 @@ function floodMask(rgb, w, h) {
 }
 
 // ---------- ფერები ----------
-function kmeans(pixels, k) {
+export function kmeans(pixels, k) {
   // k-means++ საწყისები: პატარა ლოგოს ფერიც რომ არ დაიკარგოს, შორეულ ფერებს ვანიჭებთ პრიორიტეტს
   const n = pixels.length / 3, P = i => [pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2]];
   const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -85,7 +86,8 @@ function drawHanger(put, cx, topY) {
 }
 
 // img: { mediaType, base64 }; info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
-export async function pixelate(img, info = {}) {
+// ფოტოდან ნივთის ამოჭრა: { rgb, w, h, mask, x0, y0, bw, bh, how }
+export async function cutout(img) {
   const sharp = await getSharp();
   const src = await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(400, 400, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' })
@@ -96,14 +98,21 @@ export async function pixelate(img, info = {}) {
   let m = floodMask(rgb, w, h);
   let how = 'flood';
   if (!(m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92)) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
-
-  // ნიღბის ჩარჩო
+  return { rgb, w, h, mask: m.mask, how, ...maskBox(m.mask, w, h) };
+}
+export function maskBox(mask, w, h) {
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m.mask[y * w + x]) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
   if (x1 <= x0 || y1 <= y0) throw new Error('empty garment');
-  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  return { x0, y0, bw: x1 - x0 + 1, bh: y1 - y0 + 1 };
+}
+
+export async function pixelate(img, info = {}) {
+  const sharp = await getSharp();
+  const { rgb, w, mask, how, x0, y0, bw, bh } = await cutout(img);
+  const m = { mask };
   const s = GRID / Math.max(bw, bh);
   const gw = Math.max(4, Math.round(bw * s)), gh = Math.max(4, Math.round(bh * s));
 
@@ -168,8 +177,11 @@ export async function makeIcon(img, item, info) {
     try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; }
     catch (err) { console.error('garment check failed:', err.message); }
   }
+  // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
+  const tpl = templateFor(item);
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl).then(r => ({ ...r, tpl: true })) : pixelate(im, opt);
   if (clean) {
-    const r = await pixelate(small, { kind }).catch(() => null);
+    const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };
   }
   if (aiEnabled()) {
@@ -177,8 +189,8 @@ export async function makeIcon(img, item, info) {
       const svg = await drawProduct({ image: small, item });
       const png = await sharp(Buffer.from(svg), { density: 144 }).resize(512, 512, { fit: 'contain', background: '#ffffff' })
         .flatten({ background: '#ffffff' }).png().toBuffer();
-      return { ...(await pixelate({ mediaType: 'image/png', base64: png.toString('base64') }, { kind })), how: 'redrawn' };
+      return { ...(await paint({ mediaType: 'image/png', base64: png.toString('base64') }, { kind })), how: 'redrawn' };
     } catch (err) { console.error('product redraw failed:', item.name, err.message); }
   }
-  return pixelate(small, { kind });
+  return paint(small, { kind });
 }

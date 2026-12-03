@@ -1,0 +1,160 @@
+// ნივთის გადახატვა ტიპის პიქსელურ შაბლონზე (public/clothes/<ტიპი>.png, წესები: public/clothes/STYLE.md).
+// შაბლონი მხოლოდ „ჩონჩხია“: ფორმა, კონტური, ნაკეცები და ჩრდილები. ფერებს, წარწერებს, ნახატს და
+// ზოლებს ვიღებთ ნივთის საკუთარი ფოტოდან და ვსვამთ შაბლონის შესაბამის ადგილას.
+import { readFileSync } from 'node:fs';
+import { TEMPLATES, templateFor } from './public/garments.js';
+import { cutout, maskBox, kmeans } from './pixel.js';
+
+export { templateFor };
+export const TEMPLATE_ICON_VER = 3; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+const SCALE = 6;
+const COLORS = 12;
+const OUTLINE_L = 0.14;
+
+let sharpMod;
+const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
+
+const tplCache = {};
+async function loadTemplate(key) {
+  if (tplCache[key]) return tplCache[key];
+  const sharp = await getSharp();
+  const file = new URL(`./public${TEMPLATES[key].src}`, import.meta.url);
+  const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return (tplCache[key] = { data, w: info.width, h: info.height });
+}
+
+function rgbToHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hslToRgb([h, s, l]) {
+  if (!s) return [l, l, l].map(v => Math.round(v * 255));
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
+}
+const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
+
+// src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
+export async function paintOnTemplate(src, key) {
+  const tpl = await loadTemplate(key), meta = TEMPLATES[key];
+  const { w: tw, h: th, data: td } = tpl;
+  const { rgb, w, mask, x0, y0, bw, bh } = src;
+  const lb = rgbToHsl(meta.base)[2];
+
+  // 1) შაბლონის თითო პიქსელს ვუსაბამებთ ფოტოს შესაბამის ნაწილს (ნივთის ჩარჩო -> შაბლონის ჩარჩო)
+  const cell = new Float64Array(tw * th * 3), has = new Uint8Array(tw * th);
+  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+    const t = ty * tw + tx;
+    if (!td[t * 4 + 3]) continue;
+    const sy0 = y0 + Math.floor(ty * bh / th), sy1 = Math.max(sy0 + 1, y0 + Math.floor((ty + 1) * bh / th));
+    const sx0 = x0 + Math.floor(tx * bw / tw), sx1 = Math.max(sx0 + 1, x0 + Math.floor((tx + 1) * bw / tw));
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) {
+      const i = y * w + x; if (!mask[i]) continue;
+      r += rgb[i * 3]; g += rgb[i * 3 + 1]; b += rgb[i * 3 + 2]; n++;
+    }
+    if (n) { has[t] = 1; cell[t * 3] = r / n; cell[t * 3 + 1] = g / n; cell[t * 3 + 2] = b / n; }
+  }
+  // შაბლონის ფორმა ზოგან ფოტოს ფორმაზე ფართოა: ცარიელ პიქსელებს ვავსებთ უახლოესი შევსებულით (იმავე რიგში, მერე სვეტში)
+  for (let pass = 0; pass < 2; pass++) {
+    const copy = has.slice();
+    for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+      const t = ty * tw + tx;
+      if (!td[t * 4 + 3] || copy[t]) continue;
+      for (let d = 1; d < Math.max(tw, th); d++) {
+        const cand = pass === 0 ? [[tx - d, ty], [tx + d, ty]] : [[tx, ty - d], [tx, ty + d]];
+        const hit = cand.find(([x, y]) => x >= 0 && y >= 0 && x < tw && y < th && copy[y * tw + x]);
+        if (hit) { const s2 = hit[1] * tw + hit[0]; has[t] = 1; for (let c = 0; c < 3; c++) cell[t * 3 + c] = cell[s2 * 3 + c]; break; }
+      }
+    }
+  }
+  const idx = []; for (let t = 0; t < tw * th; t++) if (has[t]) idx.push(t);
+  if (idx.length < 50) throw new Error('garment too small');
+
+  // 2) ფერების შემცირება. მთავარი ქსოვილის ფერი = ყველაზე დიდი ჯგუფი; მისი ღია/მუქი ვარიანტები
+  //    (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს. სხვა ფერები (წარწერა, ნახატი, ზოლები) რჩება.
+  const px = new Float64Array(idx.length * 3);
+  idx.forEach((t, i) => { px[i * 3] = cell[t * 3]; px[i * 3 + 1] = cell[t * 3 + 1]; px[i * 3 + 2] = cell[t * 3 + 2]; });
+  const { cents, lab } = kmeans(px, COLORS);
+  const count = cents.map(() => 0); for (const l of lab) count[l]++;
+  // ქსოვილის ნამდვილი ფერი: ფოტოს ფერი იმ ადგილებში, სადაც შაბლონი ბაზისურ ტონშია (ბრტყელი, განათებული ტანი)
+  const flat = [];
+  idx.forEach((t, i) => { if (Math.abs(rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2] - lb) < 0.05) flat.push(i); });
+  const pick = flat.length > 30 ? flat : idx.map((_, i) => i);
+  const fabricRgb = [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
+  const fh = rgbToHsl(fabricRgb);
+  // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
+  const isFabric = cents.map(c => {
+    const h = rgbToHsl(c);
+    const grey = h[1] < 0.15 && fh[1] < 0.15;
+    return (grey ? Math.abs(h[2] - fh[2]) < 0.2 : hueDist(h[0], fh[0]) < 0.05 && Math.abs(h[1] - fh[1]) < 0.2 && Math.abs(h[2] - fh[2]) < 0.3);
+  });
+  // ნარევი ფერები (მაგ. ვარდისფერი თეთრ წარწერასა და წითელ ქსოვილს შორის) ვაკუთვნებთ უახლოეს „სუფთა“ ფერს
+  const owner = cents.map((_, i) => i);
+  cents.forEach((c, i) => {
+    if (isFabric[i]) return;
+    let best = null;
+    cents.forEach((p, j) => {
+      if (j === i || isFabric[j]) return;
+      const dv = [0, 1, 2].map(k => p[k] - fabricRgb[k]), len = dv.reduce((a, v) => a + v * v, 0);
+      if (len < 2500) return;
+      const a = [0, 1, 2].reduce((acc, k) => acc + (c[k] - fabricRgb[k]) * dv[k], 0) / len;
+      if (a < 0.15 || a > 0.85) return;
+      const res = Math.hypot(...[0, 1, 2].map(k => c[k] - (fabricRgb[k] + a * dv[k])));
+      if (res < 22 && (!best || res < best.res)) best = { res, j, a };
+    });
+    if (best) { if (best.a < 0.35) isFabric[i] = true; else owner[i] = best.j; }
+  });
+  const hsl = cents.map((c, i) => isFabric[i] ? { c: fh, fabric: true } : { c: rgbToHsl(cents[owner[i]]), fabric: false });
+
+  // 3) შაბლონის ჩრდილების დადება: შაბლონის პიქსელის სიკაშკაშის სხვაობა ბაზისურ ფერთან -> იგივე სხვაობა ნივთის ფერზე
+  const out = Buffer.alloc(tw * th * 4);
+  const byT = new Map(); idx.forEach((t, i) => byT.set(t, lab[i]));
+  for (let t = 0; t < tw * th; t++) {
+    if (!td[t * 4 + 3]) continue;
+    const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
+    let o;
+    if (tl < OUTLINE_L || !byT.has(t)) o = tc; // კონტური უცვლელი
+    else {
+      const { c: [h, s, l], fabric: isFab } = hsl[byT.get(t)];
+      const lt = isFab ? Math.min(0.9, Math.max(0.2, l)) : l;
+      const kDark = Math.max(0.15, Math.min(1, (lt - 0.05) / (lb - 0.16))), kLight = Math.max(0, Math.min(1, (0.97 - lt) / 0.1));
+      const d = tl - lb, k = isFab ? 1 : 0.7; // წარწერაზე ჩრდილი რბილად, რომ კარგად იკითხებოდეს
+      const nl = Math.min(0.98, Math.max(0.03, lt + d * k * (d < 0 ? kDark : kLight)));
+      // ქრომა (ფერის „სიძლიერე“) იგივე რჩება: თეთრი ქსოვილი ჩრდილში ნაცრისფერი ხდება და არა იისფერი
+      const chroma = s * (1 - Math.abs(2 * l - 1)), ns = Math.min(s, chroma / Math.max(0.02, 1 - Math.abs(2 * nl - 1)));
+      o = hslToRgb([h, ns * (nl < 0.25 ? 0.8 : 1), nl]);
+    }
+    out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 255;
+  }
+  const sharp = await getSharp();
+  const png = await sharp(out, { raw: { width: tw, height: th, channels: 4 } })
+    .resize(tw * SCALE, th * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9 }).toBuffer();
+  return { mediaType: 'image/png', base64: png.toString('base64') };
+}
+
+// ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
+export async function photoOnTemplate(img, key) {
+  const src = await cutout(img);
+  return { ...(await paintOnTemplate(src, key)), how: src.how };
+}
+
+// ძველი პიქსელური ხატულიდან (როცა ინტერნეტის ფოტო აღარ ინახება): ვაშორებთ საკიდს და შავ კონტურს
+export async function iconOnTemplate(iconB64, key, hanger) {
+  const sharp = await getSharp();
+  const { data, info } = await sharp(Buffer.from(iconB64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const rgb = Buffer.alloc(w * h * 3), mask = new Uint8Array(w * h);
+  const skipTop = hanger ? 10 * 6 : 0; // საკიდი ზედა 10 პიქსელშია (pixel.js, SCALE 6)
+  for (let i = 0; i < w * h; i++) {
+    rgb[i * 3] = data[i * 4]; rgb[i * 3 + 1] = data[i * 4 + 1]; rgb[i * 3 + 2] = data[i * 4 + 2];
+    const outline = data[i * 4] === 27 && data[i * 4 + 1] === 27 && data[i * 4 + 2] === 27;
+    mask[i] = data[i * 4 + 3] > 0 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
+  }
+  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key);
+}

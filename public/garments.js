@@ -72,7 +72,8 @@ export async function paintGarment(key, color, { logo } = {}) {
         if (l < OUTLINE_L) out = [px[i], px[i + 1], px[i + 2]];
         else {
           const d = l - lb, nl = Math.min(0.98, Math.max(0.03, lt + d * (d < 0 ? kDark : kLight)));
-          out = hslToRgb([ht, st * (nl < 0.25 ? 0.8 : 1), nl]);
+          const chroma = st * (1 - Math.abs(2 * ltRaw - 1)), ns = Math.min(st, chroma / Math.max(0.02, 1 - Math.abs(2 * nl - 1)));
+          out = hslToRgb([ht, ns * (nl < 0.25 ? 0.8 : 1), nl]);
         }
         memo.set(k, out);
       }

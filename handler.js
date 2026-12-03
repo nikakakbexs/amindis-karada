@@ -4,6 +4,7 @@
 import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
+import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -60,7 +61,7 @@ function parseImage(dataUrl) {
 }
 
 // icon_stale: ხატულა ძველი ვერსიითაა შექმნილი და ფოტო ჯერ კიდევ გვაქვს, ამიტომ თავიდან შეიქმნება
-const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at,
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver,
   (ico.ver < ${ICON_VERSION} AND img.item_id IS NOT NULL) AS icon_stale
   FROM items i LEFT JOIN item_images img ON img.item_id = i.id
   LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}
@@ -317,13 +318,24 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
 route('POST', '/api/items/:id/icon', async (req, res, p) => {
   const u = await requireUser(req);
   const item = rowToItem(await getItem(u.id, +p.id));
+  const tpl = templateFor(item);
+  // ფოტო აღარ გვაქვს, მაგრამ ძველი ხატულა არის: შაბლონის ტიპის ნივთს ხატულიდან გადავხატავთ შაბლონზე
+  if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= TEMPLATE_ICON_VER)) {
+    const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
+    let icon;
+    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category)); }
+    catch (err) { console.error('template icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
+    await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, TEMPLATE_ICON_VER]);
+    return { item: rowToItem(await getItem(u.id, item.id)), how: 'template' };
+  }
   if (!item.has_image) throw new HttpError(422, 'no_photo');
   const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id]);
   let icon;
   try { icon = await makeIcon({ mediaType: img.media_type, base64: img.data }, item, photoInfo(item)); }
   catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
   await q(`INSERT INTO item_icons (item_id, data, ver) VALUES ($1, $2, $3)
-    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, created_at = now()`, [item.id, icon.base64, ICON_VERSION]);
+    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, created_at = now()`,
+    [item.id, icon.base64, icon.tpl ? TEMPLATE_ICON_VER : ICON_VERSION]);
   // ინტერნეტიდან აღებულ ფოტოს აღარ ვინახავთ: რჩება პიქსელური ხატულა და პროდუქტის ბმული.
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
   // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით

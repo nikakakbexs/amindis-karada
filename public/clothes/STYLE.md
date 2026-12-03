@@ -32,7 +32,20 @@ look like they come from the same set.
    `{x, y, w, h}` in sprite pixels, and `match` (a regex on the item's subtype or name, English and Georgian).
 3. Add the file to the `SHELL` list in `public/sw.js` and bump the cache name.
 
-## How recoloring works
+## How an item gets drawn
+
+The template is only the skeleton: the shape, outline, folds and shading of that garment type. The
+item itself comes from its own photo (`template.js`, server side):
+1. the garment is cut out of the photo (or redrawn by AI first if it is worn or cut off);
+2. its bounding box is mapped onto the template, so every template pixel takes the color of the
+   matching part of the photo: prints, text, logos, stripes and color blocks are carried over;
+3. colors are reduced to about 12; the fabric's own lighter/darker shades (photo lighting) become
+   one flat fabric color, edge mixes snap to the nearest clean color;
+4. the template's shading is laid on top (same lightness offsets as in the template), the template's
+   outline stays as drawn.
+The result is stored as the item's pixel icon (`item_icons.ver = 3`).
+
+## Recolor fallback (no photo)
 
 `paintGarment(type, color, { logo })` in `public/garments.js`:
 - pixels darker than lightness 0.14 (outline) are kept as drawn;

@@ -45,10 +45,14 @@ const errText = e => state.dict[`err_${e.code}`] || t('err_generic');
 const swatches = colors => `<div class="swatches">${colors.map(c =>
   `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
-// თუ ნივთის ტიპს პიქსელური შაბლონი აქვს (მაგ. ჰუდი), ვხატავთ შაბლონს ნივთის ფერით (garments.js)
+// შაბლონის ტიპის ნივთი (მაგ. ჰუდი): სერვერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (icon_ver 3).
+// სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
+const TEMPLATE_ICON_VER = 3;
+const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= TEMPLATE_ICON_VER);
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}" data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);
-const photo = it => tplImg(it) || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}" loading="lazy">` : realPhoto(it));
+const photo = it => (needsTplIcon(it) && tplImg(it))
+  || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}" loading="lazy">` : realPhoto(it));
 const realPhoto = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
 
 // კომპლექტი კატალოგის სტილში: ქურთუკი, ზედა, ქვედა, ფეხსაცმელი, ქვემოთ აქსესუარები
@@ -374,7 +378,7 @@ async function makeIcons(view, render) {
   if (iconsRunning) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => i.image_url && !templateFor(i) && (!i.icon_url || i.icon_stale));
+    const todo = state.items.filter(i => (i.image_url && (!i.icon_url || i.icon_stale)) || (needsTplIcon(i) && (i.image_url || i.icon_url)));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();
