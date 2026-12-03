@@ -16,12 +16,25 @@ export const TEMPLATES = {
     chest: { x: 28, y: 18, w: 25, h: 12 },
     match: /sweater|sweatshirt|jumper|pullover|crew.?neck|long.?sleeve|knit|roll.?neck|turtle.?neck|სვიტ[ე]?რ|სვიტშოტ|ჯემპრ|პულოვერ|ნაქსოვ|გრძელსახელო|ბადლონ/i,
   },
+  // შარვალი / ჯინსი (ქამრის ადგილი, ღილი, ჯიბეები, ნაკერები). ნახატი მუხლს ქვემოთამდეა; გრძელი შარვლისთვის
+  // სერვერი ფეხებს აგრძელებს (stretch: ეს რიგები მეორდება, სანამ სიმაღლე long-მდე მივა). შორტი და ქვედაბოლო არა.
+  pants: {
+    src: '/clothes/pants.png',
+    base: [219, 198, 171],
+    cats: ['bottom'],
+    match: /jean|trouser|pant|chino|cargo|jogger|slack|denim|შარვალ|ჯინს|ჩინოს|კარგო|ჯოგერ/i,
+    not: /short|skirt|შორტ|ქვედაბოლო|ბრიჯ/i,
+    stretch: { from: 48, to: 77, long: 130, minRatio: 1.75 },
+  },
 };
 
 // ნივთისთვის შესაფერისი შაბლონი (ან null)
 export function templateFor(it) {
   const text = `${it.subtype || ''} ${it.name || ''}`;
-  for (const [key, tpl] of Object.entries(TEMPLATES)) if (tpl.match.test(text)) return key;
+  for (const [key, tpl] of Object.entries(TEMPLATES)) {
+    if (tpl.cats && it.category && !tpl.cats.includes(it.category)) continue;
+    if (tpl.match.test(text) && !(tpl.not && tpl.not.test(text))) return key;
+  }
   return null;
 }
 

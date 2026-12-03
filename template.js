@@ -15,12 +15,23 @@ let sharpMod;
 const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
 
 const tplCache = {};
-async function loadTemplate(key) {
-  if (tplCache[key]) return tplCache[key];
+async function loadTemplate(key, long = false) {
+  const id = key + (long ? ':long' : '');
+  if (tplCache[id]) return tplCache[id];
   const sharp = await getSharp();
   const file = new URL(`./public${TEMPLATES[key].src}`, import.meta.url);
   const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return (tplCache[key] = { data, w: info.width, h: info.height });
+  const st = TEMPLATES[key].stretch;
+  if (!long || !st) return (tplCache[id] = { data, w: info.width, h: info.height });
+  // გრძელი ვარიანტი: ფეხების შუა ნაწილის რიგები თანაბრად მეორდება (კონტური და ნაკეცები იგივე რჩება)
+  const w = info.width, h0 = info.height, add = Math.max(0, st.long - h0), n = st.to - st.from;
+  const rows = [];
+  for (let y = 0; y < st.from; y++) rows.push(y);
+  for (let k = 0; k < n + add; k++) rows.push(st.from + Math.floor(k * n / (n + add)));
+  for (let y = st.to; y < h0; y++) rows.push(y);
+  const out = Buffer.alloc(w * rows.length * 4);
+  rows.forEach((sy, y) => data.copy(out, y * w * 4, sy * w * 4, (sy + 1) * w * 4));
+  return (tplCache[id] = { data: out, w, h: rows.length });
 }
 
 function rgbToHsl([r, g, b]) {
@@ -41,9 +52,11 @@ const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d)
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
 export async function paintOnTemplate(src, key, texts = []) {
-  const tpl = await loadTemplate(key), meta = TEMPLATES[key];
-  const { w: tw, h: th, data: td } = tpl;
+  const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
+  const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
+  const tpl = await loadTemplate(key, long);
+  const { w: tw, h: th, data: td } = tpl;
   const lb = rgbToHsl(meta.base)[2];
 
   // 1) შაბლონის თითო პიქსელს ვუსაბამებთ ფოტოს შესაბამის ნაწილს (ნივთის ჩარჩო -> შაბლონის ჩარჩო)

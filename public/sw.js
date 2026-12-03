@@ -1,7 +1,7 @@
 // მარტივი service worker: საშუალებას აძლევს ტელეფონს საიტი აპლიკაციასავით დააყენოს.
 // საიტის ფაილები: ჯერ ინტერნეტიდან, ქსელის გარეშე ქეშიდან. API-ს არასოდეს ვინახავთ ქეშში.
-const CACHE = 'karada-v11';
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n/ka.json', '/icon.svg', '/icon-192.png', '/mannequin.svg', '/garments.js', '/clothes/hoodie.png', '/clothes/sweater.png'];
+const CACHE = 'karada-v12';
+const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n/ka.json', '/icon.svg', '/icon-192.png', '/mannequin.svg', '/garments.js', '/clothes/hoodie.png', '/clothes/sweater.png', '/clothes/pants.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
