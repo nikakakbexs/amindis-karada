@@ -117,13 +117,17 @@ export async function drawTexts(src, texts) {
   const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0);
   for (const t of texts) {
     const bw = t.w * cv.width, bh = t.h * cv.height, cx = (t.x + t.w / 2) * cv.width, cy = (t.y + t.h / 2) * cv.height;
-    let size = Math.max(8, bh * 0.95);
+    // ასოების ნამდვილი სიმაღლე ყუთს უნდა ავსებდეს (შრიფტის ზომა ასოზე დიდია)
+    ctx.font = `800 100px system-ui, "Noto Sans Georgian", "Segoe UI", Arial, sans-serif`;
+    const mm = ctx.measureText(t.text), glyphH = (mm.actualBoundingBoxAscent + mm.actualBoundingBoxDescent) || 72;
+    let size = Math.max(8, bh * 100 / glyphH);
     const font = s => `800 ${s}px system-ui, "Noto Sans Georgian", "Segoe UI", Arial, sans-serif`;
     ctx.font = font(size);
     const tw = ctx.measureText(t.text).width;
     if (tw > bw * 1.05) { size = Math.max(7, size * bw * 1.05 / tw); ctx.font = font(size); }
-    ctx.fillStyle = t.color || '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(t.text, cx, cy);
+    ctx.fillStyle = t.color || '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const m2 = ctx.measureText(t.text);
+    ctx.fillText(t.text, cx, cy + (m2.actualBoundingBoxAscent - m2.actualBoundingBoxDescent) / 2);
   }
   return cv.toDataURL('image/png');
 }
