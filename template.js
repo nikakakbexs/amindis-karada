@@ -8,7 +8,7 @@ import { cutout, maskBox, kmeans } from './pixel.js';
 export { templateFor };
 export const TEMPLATE_ICON_VER = 4; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
-const COLORS = 12;
+const COLORS = 16;
 const OUTLINE_L = 0.14;
 
 let sharpMod;
@@ -97,7 +97,7 @@ export async function paintOnTemplate(src, key, texts = []) {
   // ნარევი ფერები (მაგ. ვარდისფერი თეთრ წარწერასა და წითელ ქსოვილს შორის) ვაკუთვნებთ უახლოეს „სუფთა“ ფერს
   const owner = cents.map((_, i) => i);
   cents.forEach((c, i) => {
-    if (isFabric[i]) return;
+    if (isFabric[i] || count[i] > idx.length * 0.03) return; // დიდი ფერი (მაგ. გრადიენტის ზოლი) ნამდვილია, არ ვეხებით
     let best = null;
     cents.forEach((p, j) => {
       if (j === i || isFabric[j]) return;

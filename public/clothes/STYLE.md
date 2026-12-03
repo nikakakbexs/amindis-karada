@@ -54,4 +54,14 @@ The result is stored as the item's pixel icon (`item_icons.ver = 4`; recognised 
   still shows (a black hoodie stays readable, a white one keeps its folds);
 - an optional logo image is shrunk into the `chest` box with hard pixel edges.
 
-Templates now: `hoodie`.
+## Templates now
+
+- `hoodie.png`: hoodie (tall hood with dark inside, drawstrings, kangaroo pocket, ribbed cuffs/hem).
+- `sweater.png`: warm sweater / jumper / sweatshirt / long-sleeve knit (round ribbed neck with darker inside,
+  long straight sleeves with folds, ribbed cuffs/hem). Matched by sweater, sweatshirt, jumper, pullover,
+  knit, roll-neck, long-sleeve and the Georgian words (სვიტერი, სვიტშოტი, ჯემპრი...). Hoodies are checked first.
+
+If the owner's drawing is in real colors (sweater.png was drawn with a blue-to-white gradient), turn it into a
+skeleton first: keep the outline, replace every other pixel with the beige base plus its local light/dark
+offset (lightness minus a blurred lightness), so the drawing's own colors are removed and only folds and
+shading stay. Those colors belong to that one example item, not to the template.

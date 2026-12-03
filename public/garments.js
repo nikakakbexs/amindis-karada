@@ -9,6 +9,13 @@ export const TEMPLATES = {
     chest: { x: 30, y: 44, w: 21, h: 9 },  // ლოგოს ადგილი მკერდზე
     match: /hood|ჰუდ|კაპიუშონ/i,
   },
+  // თბილი სვიტერი / ჯემპრი / გრძელსახელოიანი (მრგვალი საყელო, სწორი სახელოები). ჰუდი ზემოთაა, ამიტომ ჯერ ის მოწმდება.
+  sweater: {
+    src: '/clothes/sweater.png',
+    base: [219, 198, 171],
+    chest: { x: 28, y: 18, w: 25, h: 12 },
+    match: /sweater|sweatshirt|jumper|pullover|crew.?neck|long.?sleeve|knit|roll.?neck|turtle.?neck|სვიტ[ე]?რ|სვიტშოტ|ჯემპრ|პულოვერ|ნაქსოვ|გრძელსახელო|ბადლონ/i,
+  },
 };
 
 // ნივთისთვის შესაფერისი შაბლონი (ან null)
