@@ -6,7 +6,7 @@ import { TEMPLATES, templateFor } from './public/garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
 
 export { templateFor };
-export const TEMPLATE_ICON_VER = 4; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+export const TEMPLATE_ICON_VER = 5; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
@@ -150,7 +150,7 @@ export async function paintOnTemplate(src, key, texts = []) {
   const sharp = await getSharp();
   const png = await sharp(out, { raw: { width: tw, height: th, channels: 4 } })
     .resize(tw * SCALE, th * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9 }).toBuffer();
-  return { mediaType: 'image/png', base64: png.toString('base64'), texts };
+  return { mediaType: 'image/png', base64: png.toString('base64'), texts: texts.filter(t => t.text) };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)

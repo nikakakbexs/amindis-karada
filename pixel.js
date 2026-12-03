@@ -7,7 +7,7 @@
 import { aiEnabled, garmentBox, drawProduct } from './ai.js';
 import { templateFor, photoOnTemplate } from './template.js';
 
-export const ICON_VERSION = 2;
+export const ICON_VERSION = 3; // 3: წარწერები
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
 const SCALE = 6;        // ერთი „პიქსელი“ = 6x6 ნამდვილი პიქსელი
 const COLORS = 12;
@@ -139,6 +139,22 @@ export async function pixelate(img, info = {}) {
   // პიქსელ-არტის სიმკვეთრე: ფერებს შორის კონტრასტს ოდნავ ვზრდით (ლოგო და ნახატი უკეთ ჩანს)
   const mean = [0, 1, 2].map(c => px.reduce((a, v, i) => (i % 3 === c ? a + v : a), 0) / idx.length);
   cents.forEach((c, i) => { cents[i] = c.map((v, k) => Math.max(0, Math.min(255, Math.round(mean[k] + (v - mean[k]) * 1.3)))); });
+  // წარწერის ადგილს ვასუფთავებთ (ბუნდოვანი ასოები): ზემოდან ბრაუზერი წერს მკაფიო ტექსტს, თუ AI-მ ზუსტად ამოიკითხა
+  const texts = info.texts || [];
+  const labOf = new Map(); idx.forEach((c, i) => labOf.set(c, i));
+  for (const tx of texts) {
+    const bx0 = Math.max(0, Math.floor(tx.x * gw) - 1), by0 = Math.max(0, Math.floor(tx.y * gh) - 1);
+    const bx1 = Math.min(gw - 1, Math.ceil((tx.x + tx.w) * gw)), by1 = Math.min(gh - 1, Math.ceil((tx.y + tx.h) * gh));
+    const ring = new Map();
+    for (let y = by0 - 1; y <= by1 + 1; y++) for (let x = bx0 - 1; x <= bx1 + 1; x++) {
+      if ((y >= by0 && y <= by1 && x >= bx0 && x <= bx1) || x < 0 || y < 0 || x >= gw || y >= gh) continue;
+      const i = labOf.get(y * gw + x); if (i === undefined) continue;
+      ring.set(lab[i], (ring.get(lab[i]) || 0) + 1);
+    }
+    if (!ring.size) continue;
+    const bg = [...ring].sort((a, b) => b[1] - a[1])[0][0];
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) { const i = labOf.get(y * gw + x); if (i !== undefined) lab[i] = bg; }
+  }
 
   // 3) ტილო: კიდეები + საკიდის ადგილი ზემოთ
   const hanger = ['top', 'outer', 'dress'].includes(info.kind);
@@ -162,7 +178,9 @@ export async function pixelate(img, info = {}) {
   }
   const png = await sharp(out, { raw: { width: W, height: H, channels: 4 } })
     .resize(W * SCALE, H * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9, palette: true }).toBuffer();
-  return { mediaType: 'image/png', base64: png.toString('base64'), how };
+  // წარწერების ადგილი მთელი ხატულის მიმართ (ხატულას კიდეები და საკიდი აქვს)
+  const iconTexts = texts.filter(t => t.text).map(t => ({ ...t, x: (ox + t.x * gw) / W, y: (top + t.y * gh) / H, w: t.w * gw / W, h: t.h * gh / H }));
+  return { mediaType: 'image/png', base64: png.toString('base64'), how, texts: iconTexts };
 }
 
 // მთავარი: ფოტოდან პიქსელური ხატულა. info: { category, subtype, color } (ინგლისურად), item: ჩვენი ნივთი.
@@ -179,7 +197,7 @@ export async function makeIcon(img, item, info) {
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
   const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts).then(r => ({ ...r, tpl: true })) : pixelate(im, opt);
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts });
   if (clean) {
     const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };

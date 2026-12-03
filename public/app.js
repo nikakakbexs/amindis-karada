@@ -47,7 +47,7 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
 // შაბლონის ტიპის ნივთი (მაგ. ჰუდი): სერვერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (icon_ver 3).
 // სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
-const TEMPLATE_ICON_VER = 4;
+const TEMPLATE_ICON_VER = 5;
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= TEMPLATE_ICON_VER);
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}" data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);

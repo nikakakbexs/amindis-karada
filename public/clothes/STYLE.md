@@ -43,7 +43,7 @@ item itself comes from its own photo (`template.js`, server side):
    one flat fabric color, edge mixes snap to the nearest clean color;
 4. the template's shading is laid on top (same lightness offsets as in the template), the template's
    outline stays as drawn.
-The result is stored as the item's pixel icon (`item_icons.ver = 4`; recognised inscriptions are stored in `item_icons.texts` and written on top by the browser in a normal font).
+The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised inscriptions are stored in `item_icons.texts` and written on top by the browser in a normal font).
 
 ## Recolor fallback (no photo)
 
