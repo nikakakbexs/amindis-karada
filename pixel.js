@@ -172,14 +172,14 @@ export async function makeIcon(img, item, info) {
   const small = { mediaType: 'image/jpeg', base64: (await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(768, 768, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer()).toString('base64') };
   const kind = item.category;
-  let clean = true;
+  let clean = true, texts = [];
   if (aiEnabled()) {
-    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; }
+    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; }
     catch (err) { console.error('garment check failed:', err.message); }
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
   const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl).then(r => ({ ...r, tpl: true })) : pixelate(im, opt);
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts).then(r => ({ ...r, tpl: true })) : pixelate(im, opt);
   if (clean) {
     const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };

@@ -6,7 +6,7 @@ import { TEMPLATES, templateFor } from './public/garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
 
 export { templateFor };
-export const TEMPLATE_ICON_VER = 3; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+export const TEMPLATE_ICON_VER = 4; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 12;
 const OUTLINE_L = 0.14;
@@ -40,7 +40,7 @@ function hslToRgb([h, s, l]) {
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
-export async function paintOnTemplate(src, key) {
+export async function paintOnTemplate(src, key, texts = []) {
   const tpl = await loadTemplate(key), meta = TEMPLATES[key];
   const { w: tw, h: th, data: td } = tpl;
   const { rgb, w, mask, x0, y0, bw, bh } = src;
@@ -112,9 +112,24 @@ export async function paintOnTemplate(src, key) {
   });
   const hsl = cents.map((c, i) => isFabric[i] ? { c: fh, fabric: true } : { c: rgbToHsl(cents[owner[i]]), fabric: false });
 
+  const byT = new Map(); idx.forEach((t, i) => byT.set(t, lab[i]));
+  // წარწერის ადგილს ვასუფთავებთ (ფოტოდან ბუნდოვანი ასოები), ზემოდან ბრაუზერი წერს მკაფიო ტექსტს
+  for (const tx of texts) {
+    const bx0 = Math.max(0, Math.floor(tx.x * tw) - 1), by0 = Math.max(0, Math.floor(tx.y * th) - 1);
+    const bx1 = Math.min(tw - 1, Math.ceil((tx.x + tx.w) * tw)), by1 = Math.min(th - 1, Math.ceil((tx.y + tx.h) * th));
+    const ring = new Map();
+    for (let y = by0 - 1; y <= by1 + 1; y++) for (let x = bx0 - 1; x <= bx1 + 1; x++) {
+      if (y >= by0 && y <= by1 && x >= bx0 && x <= bx1) continue;
+      const t = y * tw + x; if (x < 0 || y < 0 || x >= tw || y >= th || !byT.has(t)) continue;
+      ring.set(byT.get(t), (ring.get(byT.get(t)) || 0) + 1);
+    }
+    if (!ring.size) continue;
+    const bg = [...ring].sort((a, b) => b[1] - a[1])[0][0];
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (byT.has(y * tw + x)) byT.set(y * tw + x, bg);
+  }
+
   // 3) შაბლონის ჩრდილების დადება: შაბლონის პიქსელის სიკაშკაშის სხვაობა ბაზისურ ფერთან -> იგივე სხვაობა ნივთის ფერზე
   const out = Buffer.alloc(tw * th * 4);
-  const byT = new Map(); idx.forEach((t, i) => byT.set(t, lab[i]));
   for (let t = 0; t < tw * th; t++) {
     if (!td[t * 4 + 3]) continue;
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
@@ -135,13 +150,13 @@ export async function paintOnTemplate(src, key) {
   const sharp = await getSharp();
   const png = await sharp(out, { raw: { width: tw, height: th, channels: 4 } })
     .resize(tw * SCALE, th * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9 }).toBuffer();
-  return { mediaType: 'image/png', base64: png.toString('base64') };
+  return { mediaType: 'image/png', base64: png.toString('base64'), texts };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
-export async function photoOnTemplate(img, key) {
+export async function photoOnTemplate(img, key, texts = []) {
   const src = await cutout(img);
-  return { ...(await paintOnTemplate(src, key)), how: src.how };
+  return { ...(await paintOnTemplate(src, key, texts)), how: src.how };
 }
 
 // ძველი პიქსელური ხატულიდან (როცა ინტერნეტის ფოტო აღარ ინახება): ვაშორებთ საკიდს და შავ კონტურს

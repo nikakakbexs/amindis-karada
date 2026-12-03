@@ -73,6 +73,8 @@ const SCHEMA = [
     data TEXT NOT NULL,
     ver INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // წარწერები ნივთზე (JSON [{text, x, y, w, h, color}], ადგილი ხატულის 0..1 ნაწილებში): ბრაუზერი წერს ხატულაზე
+  `ALTER TABLE item_icons ADD COLUMN IF NOT EXISTS texts TEXT`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
@@ -115,6 +117,7 @@ export function rowToItem(r) {
     image_url: r.has_image ? `/api/items/${r.id}/image` : null,
     // ვერსია მისამართში, რომ ხელახლა დახატვისას ბრაუზერმა ძველი ქეშიდან არ აჩვენოს
     icon_url: r.icon_at ? `/api/items/${r.id}/icon?v=${new Date(r.icon_at).getTime()}` : null,
+    icon_texts: r.icon_texts ? JSON.parse(r.icon_texts) : [],
     drawing_url: r.drawing_at ? `/api/items/${r.id}/drawing?v=${new Date(r.drawing_at).getTime()}` : null,
   };
 }

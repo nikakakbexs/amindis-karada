@@ -102,8 +102,32 @@ export function garmentUrl(key, color) {
   return cache.get(id);
 }
 
-// გვერდზე ყველა <img data-tpl="hoodie" data-color="#hex"> თავისით იღებება
+// ნივთის წარწერა (AI-მ ფოტოდან ზუსტად ამოიკითხა) იწერება ხატულაზე ჩვეულებრივი, მკაფიო შრიფტით.
+// texts: [{ text, x, y, w, h, color }], ადგილი სურათის 0..1 ნაწილებში.
+export async function drawTexts(src, texts) {
+  const img = await loadImage(src);
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0);
+  for (const t of texts) {
+    const bw = t.w * cv.width, bh = t.h * cv.height, cx = (t.x + t.w / 2) * cv.width, cy = (t.y + t.h / 2) * cv.height;
+    let size = Math.max(8, bh * 0.95);
+    const font = s => `800 ${s}px system-ui, "Noto Sans Georgian", "Segoe UI", Arial, sans-serif`;
+    ctx.font = font(size);
+    const tw = ctx.measureText(t.text).width;
+    if (tw > bw * 1.05) { size = Math.max(7, size * bw * 1.05 / tw); ctx.font = font(size); }
+    ctx.fillStyle = t.color || '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(t.text, cx, cy);
+  }
+  return cv.toDataURL('image/png');
+}
+
+// გვერდზე ყველა <img data-tpl="hoodie" data-color="#hex"> თავისით იღებება, <img data-texts> კი წარწერას იღებს
 function hydrate(root) {
+  root.querySelectorAll?.('img[data-texts]:not([data-painted])').forEach(img => {
+    img.dataset.painted = '1';
+    let texts; try { texts = JSON.parse(img.dataset.texts); } catch { return; }
+    drawTexts(img.getAttribute('src'), texts).then(url => { img.src = url; }).catch(() => {});
+  });
   root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';
     garmentUrl(img.dataset.tpl, img.dataset.color).then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
@@ -111,6 +135,6 @@ function hydrate(root) {
 }
 export function watchGarments(root = document.body) {
   hydrate(root);
-  new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && hydrate(n.matches?.('img[data-tpl]') ? n.parentNode : n))))
+  new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && hydrate(n.matches?.('img[data-tpl], img[data-texts]') ? n.parentNode : n))))
     .observe(root, { childList: true, subtree: true });
 }

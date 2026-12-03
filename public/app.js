@@ -47,12 +47,13 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
 // შაბლონის ტიპის ნივთი (მაგ. ჰუდი): სერვერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (icon_ver 3).
 // სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
-const TEMPLATE_ICON_VER = 3;
+const TEMPLATE_ICON_VER = 4;
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= TEMPLATE_ICON_VER);
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}" data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);
 const photo = it => (needsTplIcon(it) && tplImg(it))
-  || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}" loading="lazy">` : realPhoto(it));
+  || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}"${it.icon_texts?.length
+    ? ` data-texts="${esc(JSON.stringify(it.icon_texts))}"` : ' loading="lazy"'}>` : realPhoto(it));
 const realPhoto = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
 
 // კომპლექტი კატალოგის სტილში: ქურთუკი, ზედა, ქვედა, ფეხსაცმელი, ქვემოთ აქსესუარები

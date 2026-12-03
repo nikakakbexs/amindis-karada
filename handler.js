@@ -61,7 +61,7 @@ function parseImage(dataUrl) {
 }
 
 // icon_stale: ხატულა ძველი ვერსიითაა შექმნილი და ფოტო ჯერ კიდევ გვაქვს, ამიტომ თავიდან შეიქმნება
-const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver,
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver, ico.texts AS icon_texts,
   (ico.ver < ${ICON_VERSION} AND img.item_id IS NOT NULL) AS icon_stale
   FROM items i LEFT JOIN item_images img ON img.item_id = i.id
   LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}
@@ -333,9 +333,9 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   let icon;
   try { icon = await makeIcon({ mediaType: img.media_type, base64: img.data }, item, photoInfo(item)); }
   catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
-  await q(`INSERT INTO item_icons (item_id, data, ver) VALUES ($1, $2, $3)
-    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, created_at = now()`,
-    [item.id, icon.base64, icon.tpl ? TEMPLATE_ICON_VER : ICON_VERSION]);
+  await q(`INSERT INTO item_icons (item_id, data, ver, texts) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, texts = EXCLUDED.texts, created_at = now()`,
+    [item.id, icon.base64, icon.tpl ? TEMPLATE_ICON_VER : ICON_VERSION, icon.texts?.length ? JSON.stringify(icon.texts) : null]);
   // ინტერნეტიდან აღებულ ფოტოს აღარ ვინახავთ: რჩება პიქსელური ხატულა და პროდუქტის ბმული.
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
   // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით
