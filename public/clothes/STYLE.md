@@ -1,0 +1,44 @@
+# Pixel garment style (templates)
+
+Every garment type (hoodie, t-shirt, shirt, roll-neck, jacket, jeans, ...) has ONE template sprite here.
+Items of that type are shown by recoloring the template with the item's color and, optionally, putting
+its logo on the chest. The reference is `hoodie.png`, drawn by the project owner. New templates must
+look like they come from the same set.
+
+## Drawing rules
+
+- **View:** straight front view, garment laid flat and symmetric, no person, no hanger, no mannequin.
+- **Canvas:** transparent background, no shadow on the floor, no watermark, no text.
+- **Size:** about 80 x 90 real pixels (hoodie.png is 81 x 86). Garment fills the canvas, 0 to 1 px margin.
+  One sprite pixel = one real pixel (never upscale the file; the site scales it with `image-rendering: pixelated`).
+- **Outline:** 1 px very dark blue-black outline (around rgb(10,8,24) to rgb(26,22,37)) on the outer edge and
+  on main seams (armhole, pocket, hem/cuff seams). These pixels must stay darker than lightness 0.14,
+  so the recolor keeps them.
+- **Base color:** draw the template in neutral beige. The main body tone must be exactly
+  rgb(219,198,171); everything else is a lighter or darker step of it.
+- **Shading:** soft, multi-tone, about 15 to 25 shades of the base. Light from the top-left. Fold
+  highlights on sleeves, darker sides and under the arms, darker inside (hood inside, collar inside, pocket
+  opening). No pure black inside the garment except the outline.
+- **Details:** ribbed cuffs and hem drawn as short vertical stripes, a little darker than the body.
+  Seams as 1 px dark lines. Drawstrings, zips and buttons as dark details with 1 px highlights.
+- **Logo area:** leave a plain, evenly lit area on the chest where a logo can sit. Note its box.
+
+## Adding a new template
+
+1. Draw it following the rules above and save it as `public/clothes/<type>.png`.
+   If you only have a screenshot of upscaled pixel art, snap it to its pixel grid and remove the
+   checkerboard background first (that is how hoodie.png was made).
+2. Add it to `TEMPLATES` in `public/garments.js`: `src`, `base` (the body color), `chest` box
+   `{x, y, w, h}` in sprite pixels, and `match` (a regex on the item's subtype or name, English and Georgian).
+3. Add the file to the `SHELL` list in `public/sw.js` and bump the cache name.
+
+## How recoloring works
+
+`paintGarment(type, color, { logo })` in `public/garments.js`:
+- pixels darker than lightness 0.14 (outline) are kept as drawn;
+- every other pixel keeps its lightness difference from the base color (the shading) and takes the
+  hue and saturation of the item's color; very dark and very light colors are squeezed so the shading
+  still shows (a black hoodie stays readable, a white one keeps its folds);
+- an optional logo image is shrunk into the `chest` box with hard pixel edges.
+
+Templates now: `hoodie`.

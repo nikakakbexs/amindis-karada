@@ -1,3 +1,5 @@
+import { templateFor, watchGarments } from './garments.js';
+
 // ამინდის კარადა: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
 
@@ -43,7 +45,10 @@ const errText = e => state.dict[`err_${e.code}`] || t('err_generic');
 const swatches = colors => `<div class="swatches">${colors.map(c =>
   `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
-const photo = it => it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}" loading="lazy">` : realPhoto(it);
+// თუ ნივთის ტიპს პიქსელური შაბლონი აქვს (მაგ. ჰუდი), ვხატავთ შაბლონს ნივთის ფერით (garments.js)
+const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}" data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
+const hasArt = it => !!(templateFor(it) || it.icon_url);
+const photo = it => tplImg(it) || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}" loading="lazy">` : realPhoto(it));
 const realPhoto = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
 
 // კომპლექტი კატალოგის სტილში: ქურთუკი, ზედა, ქვედა, ფეხსაცმელი, ქვემოთ აქსესუარები
@@ -307,8 +312,8 @@ async function viewWardrobe(view) {
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
     const list = state.items.filter(i => filter === 'all' || i.category === filter);
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
-        <div class="ph${it.icon_url && it.image_url ? ' flip' : ''}" data-id="${it.id}">${photo(it)}
-          ${it.icon_url && it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}</div>
+        <div class="ph${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}">${photo(it)}
+          ${hasArt(it) && it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}</div>
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
@@ -369,7 +374,7 @@ async function makeIcons(view, render) {
   if (iconsRunning) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => i.image_url && (!i.icon_url || i.icon_stale));
+    const todo = state.items.filter(i => i.image_url && !templateFor(i) && (!i.icon_url || i.icon_stale));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();
@@ -712,6 +717,7 @@ async function start() {
   try { state.user = (await api('GET', '/api/me')).user; } catch { state.user = null; }
   state.config = await api('GET', '/api/config').catch(() => ({}));
   window.addEventListener('hashchange', router);
+  watchGarments();
   router();
 }
 start();

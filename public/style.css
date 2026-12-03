@@ -290,3 +290,7 @@ img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit
 .item .ph.flip.show-real .real { display: block; }
 .item .ph.flip::after { content: '📷'; position: absolute; right: 6px; bottom: 6px; font-size: .8rem; opacity: .55; }
 .item .ph.flip.show-real::after { content: '👾'; }
+
+/* პიქსელური შაბლონი (garments.js): ჩანს მხოლოდ გაფერადების შემდეგ */
+img[data-tpl] { opacity: 0; transition: opacity .15s; }
+img[data-tpl].ready { opacity: 1; }

@@ -1,0 +1,115 @@
+// პიქსელური ტანსაცმლის შაბლონები: თითო ტიპს (ჰუდი, მაისური...) ერთი ნახატი აქვს,
+// ნივთის ფერი და ლოგო მასზე ეწყობა. ჩრდილები და მუქი კონტური შაბლონიდან რჩება.
+// სტილის წესები: public/clothes/STYLE.md
+
+export const TEMPLATES = {
+  hoodie: {
+    src: '/clothes/hoodie.png',
+    base: [219, 198, 171],                 // შაბლონის მთავარი (ტანის) ფერი
+    chest: { x: 30, y: 44, w: 21, h: 9 },  // ლოგოს ადგილი მკერდზე
+    match: /hood|ჰუდ|კაპიუშონ/i,
+  },
+};
+
+// ნივთისთვის შესაფერისი შაბლონი (ან null)
+export function templateFor(it) {
+  const text = `${it.subtype || ''} ${it.name || ''}`;
+  for (const [key, tpl] of Object.entries(TEMPLATES)) if (tpl.match.test(text)) return key;
+  return null;
+}
+
+const hexToRgb = hex => {
+  let h = String(hex).replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h, 16);
+  return Number.isFinite(n) ? [n >> 16 & 255, n >> 8 & 255, n & 255] : null;
+};
+function rgbToHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hslToRgb([h, s, l]) {
+  if (!s) return [l, l, l].map(v => Math.round(v * 255));
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
+}
+
+const OUTLINE_L = 0.14; // ამაზე მუქი პიქსელები კონტურია და არ იცვლება
+const images = {};
+function loadImage(src) {
+  return images[src] ||= new Promise((ok, fail) => {
+    const img = new Image(); img.onload = () => ok(img); img.onerror = fail; img.src = src;
+  });
+}
+
+// შაბლონის გადაღებვა: სიკაშკაშე (ჩრდილები) შაბლონიდან, ტონი და გაჯერება ნივთის ფერიდან.
+// logo: არასავალდებულო სურათი (Image/canvas/URL), მკერდზე პატარა პიქსელურად დაჯდება.
+export async function paintGarment(key, color, { logo } = {}) {
+  const tpl = TEMPLATES[key]; if (!tpl) return null;
+  const img = await loadImage(tpl.src);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, cv.width, cv.height), px = data.data;
+  const target = hexToRgb(color);
+  if (target) {
+    const [ht, st, ltRaw] = rgbToHsl(target);
+    const lt = Math.min(0.9, Math.max(0.2, ltRaw));    // შავსა და თეთრზეც რომ ჩრდილი ჩანდეს
+    const lb = rgbToHsl(tpl.base)[2];
+    const kDark = Math.min(1, (lt - 0.05) / (lb - 0.16)); // შაბლონის ყველაზე მუქი ჩრდილი ~0.16
+    const kLight = Math.min(1, (0.97 - lt) / 0.1);
+    const memo = new Map();
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue;
+      const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+      let out = memo.get(k);
+      if (!out) {
+        const l = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2];
+        if (l < OUTLINE_L) out = [px[i], px[i + 1], px[i + 2]];
+        else {
+          const d = l - lb, nl = Math.min(0.98, Math.max(0.03, lt + d * (d < 0 ? kDark : kLight)));
+          out = hslToRgb([ht, st * (nl < 0.25 ? 0.8 : 1), nl]);
+        }
+        memo.set(k, out);
+      }
+      px[i] = out[0]; px[i + 1] = out[1]; px[i + 2] = out[2];
+    }
+    ctx.putImageData(data, 0, 0);
+  }
+  if (logo && tpl.chest) {
+    const src = typeof logo === 'string' ? await loadImage(logo) : logo;
+    const { x, y, w, h } = tpl.chest, sw = src.width || w, sh = src.height || h;
+    const s = Math.min(w / sw, h / sh), lw = Math.max(1, Math.round(sw * s)), lh = Math.max(1, Math.round(sh * s));
+    const small = document.createElement('canvas'); small.width = lw; small.height = lh;
+    const sc = small.getContext('2d'); sc.drawImage(src, 0, 0, lw, lh);
+    const ld = sc.getImageData(0, 0, lw, lh);
+    for (let i = 3; i < ld.data.length; i += 4) ld.data[i] = ld.data[i] > 110 ? 255 : 0; // მკვეთრი პიქსელები
+    sc.putImageData(ld, 0, 0);
+    ctx.drawImage(small, x + Math.round((w - lw) / 2), y + Math.round((h - lh) / 2));
+  }
+  return cv;
+}
+
+const cache = new Map();
+export function garmentUrl(key, color) {
+  const id = `${key}|${color}`;
+  if (!cache.has(id)) cache.set(id, paintGarment(key, color).then(cv => cv.toDataURL('image/png')));
+  return cache.get(id);
+}
+
+// გვერდზე ყველა <img data-tpl="hoodie" data-color="#hex"> თავისით იღებება
+function hydrate(root) {
+  root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
+    img.dataset.painted = '1';
+    garmentUrl(img.dataset.tpl, img.dataset.color).then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
+  });
+}
+export function watchGarments(root = document.body) {
+  hydrate(root);
+  new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && hydrate(n.matches?.('img[data-tpl]') ? n.parentNode : n))))
+    .observe(root, { childList: true, subtree: true });
+}
