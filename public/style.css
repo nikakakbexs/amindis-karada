@@ -193,9 +193,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .item .ph.duo img { min-width: 0; }
 .drawing { width: 100%; height: 100%; display: block; background: #faf8f5; }
 .item .ph.duo .drawing { border-left: 1px solid #eee; }
-.mq { position: relative; aspect-ratio: 300 / 660; height: min(440px, 70vh); margin: 0 auto; }
-.mq img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mq-look { display: grid; place-items: center; background: #faf8f5; }
+.mq { position: relative; aspect-ratio: 87 / 254; height: min(440px, 70vh); margin: 0 auto; }
+.mq-look { position: relative; overflow: hidden; display: grid; place-items: center; background: #faf8f5; padding: 12px 0; }
 .mq-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .mq-row .mq-look { flex: 1 1 140px; margin: 0; }
 .mq-row .mq { height: min(360px, 60vh); }
@@ -217,20 +216,23 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .scene.sky-rain .ground, .scene.sky-drizzle .ground, .scene.sky-storm .ground { background: #6f9e63; }
 .scene.sky-snow .ground { background: #f7fafc; box-shadow: inset 0 6px 0 #e3edf4; }
 .scene.night .ground { background: #2f5240; }
-.scene .figure-wrap { position: absolute; left: 50%; bottom: 3%; height: 88%; aspect-ratio: 300 / 660; transform: translateX(-50%); z-index: 3; }
-.kacuna { width: 100%; height: 100%; overflow: visible; }
-.kacuna .fig { transform-origin: 150px 590px; animation: breathe 3.2s ease-in-out infinite; }
-.kacuna .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
-.kacuna .arm-r { transform-box: fill-box; transform-origin: 20% 3%; animation: sway 3.2s ease-in-out infinite; }
-.kacuna .arm-l { transform-box: fill-box; transform-origin: 80% 3%; animation: sway 3.2s ease-in-out infinite reverse; }
-.kacuna.hop .fig { animation: hop .7s ease-out, breathe 3.2s ease-in-out .7s infinite; }
-.kacuna .cloth { opacity: 0; animation: puton .5s ease-out forwards; }
-.scene.windy .kacuna .fig { animation: breathe 3.2s ease-in-out infinite, lean 2.4s ease-in-out infinite; }
-@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.01, 1.018); } }
-@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-@keyframes sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(2deg); } }
-@keyframes hop { 0% { transform: translateY(0); } 35% { transform: translateY(-22px) scale(1.02, .98); } 70% { transform: translateY(0) scale(1.03, .96); } 100% { transform: none; } }
-@keyframes puton { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
+.scene .figure-wrap { position: absolute; left: 50%; bottom: 3%; height: 88%; aspect-ratio: 87 / 254; transform: translateX(-50%); z-index: 3; }
+/* პიქსელური კაცუნა (pxman.js) */
+.pxman { position: relative; width: 100%; height: 100%; transform-origin: 50% 98%; }
+.pxman::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: 0; height: 3%; border-radius: 50%; background: rgba(0,0,0,.14); }
+.pxman img { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; pointer-events: none; }
+.pxman .pm-body, .pxman .pm-head, .pxman .pm-blink { inset: 0; width: 100%; height: 100%; }
+.pxman .pm-clothes { position: absolute; inset: 0; }
+.pxman .pm-cloth { opacity: 0; }
+.pxman .pm-cloth.on { opacity: 1; }
+.pxman .pm-blink { opacity: 0; animation: pm-blink 4.6s steps(1) infinite; }
+@keyframes pm-blink { 0%, 93%, 97% { opacity: 0; } 94% { opacity: 1; } }
+.pxman.hop { animation: pm-hop .6s ease-out; }
+@keyframes pm-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-5%); } 75% { transform: scale(1.03, .97); } }
+.scene.windy .pxman { animation: lean 2.4s ease-in-out infinite; }
+.scene.cold .pxman:not(.dressed) { animation: pm-shiver .18s steps(2) infinite; }
+@keyframes pm-shiver { 50% { translate: 1px 0; } }
+.pm-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 @keyframes lean { 0%, 100% { rotate: 0deg; } 50% { rotate: -1.5deg; } }
 .wx-badge { position: absolute; top: 12px; left: 12px; z-index: 5; background: rgba(255,255,255,.85); color: #222;
   border-radius: 999px; padding: 6px 12px; font-size: .9rem; display: flex; gap: 8px; align-items: center; }
@@ -278,7 +280,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .leaf { position: absolute; left: -10%; width: 12px; height: 7px; border-radius: 0 100% 0 100%; background: #c98a2e; z-index: 4;
   animation: leaf 3s linear infinite; }
 @keyframes leaf { from { transform: translate(0, 0) rotate(0); } 50% { transform: translate(60vw, -30px) rotate(300deg); } to { transform: translate(120vw, 20px) rotate(720deg); } }
-@media (prefers-reduced-motion: reduce) { .scene *, .kacuna * { animation: none !important; } .kacuna .cloth { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .scene *, .pxman, .pxman * { animation: none !important; } }
 .scene.sky-snow.night .ground { background: #dfe7ee; }
 
 /* პიქსელური ხატულები */

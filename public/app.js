@@ -1,4 +1,5 @@
-import { templateFor, watchGarments } from './garments.js';
+import { templateFor, watchGarments, TEMPLATE_ICON_VER } from './garments.js';
+import { manHtml, dressMan, setColors } from './pxman.js';
 
 // ამინდის კარადა: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
@@ -9,6 +10,7 @@ const COLOR_HEX = { black: '#111', white: '#fff', gray: '#9a9a9a', beige: '#d9c7
   navy: '#1d2b4f', blue: '#2f6fd1', lightblue: '#9cc8ec', green: '#3c8a4a', olive: '#7a7a3a', red: '#c8302c',
   burgundy: '#6e1f2c', pink: '#ec9cbc', purple: '#7a4aa8', yellow: '#efcb3a', orange: '#e8833a',
   multicolor: 'conic-gradient(#c8302c, #efcb3a, #3c8a4a, #2f6fd1, #c8302c)' };
+setColors(COLOR_HEX);
 const EMOJI = { top: '👕', bottom: '👖', outer: '🧥', dress: '👗', shoes: '👟', accessory: '🧣' };
 // თუ ბრაუზერი ლოკაციას არ გვაძლევს
 const CITIES = [['თბილისი', 41.7151, 44.8271], ['ბათუმი', 41.6168, 41.6367], ['ქუთაისი', 42.2679, 42.6946],
@@ -47,7 +49,6 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
 // შაბლონის ტიპის ნივთი (მაგ. ჰუდი): სერვერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (icon_ver 3).
 // სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
-const TEMPLATE_ICON_VER = 7;
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= TEMPLATE_ICON_VER);
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}" data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);
@@ -68,30 +69,15 @@ function lookHtml(items) {
     ${acc.length ? `<div class="look-acc">${acc.map(it => cell(it)).join('')}</div>` : ''}</div>`;
 }
 
-// ---------- 2D ნახატები და მანეკენი ----------
-// ყველა ნახატი ერთ სხეულზეა დახატული (viewBox 0 0 300 660, იგივე რაც mannequin.svg), ამიტომ ფენებად ეწყობა.
-// ცალკე ჩვენებისას ვჭრით იმ ნაწილს, სადაც ამ კატეგორიის ნივთია.
-const DRAW_CROP = { top: '55 190 190 230', outer: '45 185 210 370', bottom: '85 320 130 250', dress: '50 185 200 370',
-  shoes: '88 545 124 55', accessory: '50 15 200 240' };
-const drawingHtml = it => `<svg class="drawing" viewBox="${DRAW_CROP[it.category] || '0 0 300 660'}" role="img" aria-label="${esc(it.name)}">
-  <image href="${esc(it.drawing_url)}" width="300" height="660"/></svg>`;
-// ფენების რიგი: ფეხსაცმელი ქვემოთ, ქურთუკი ზემოთ
-const LAYER = { shoes: 1, bottom: 2, top: 3, dress: 3, outer: 4, accessory: 5 };
-function mannequinHtml(items) {
-  const layers = items.filter(i => i.drawing_url).sort((a, b) => LAYER[a.category] - LAYER[b.category]);
-  return `<div class="mq"><img src="/mannequin.svg" alt="">${layers.map(it =>
-    `<img class="layer" src="${esc(it.drawing_url)}" alt="${esc(it.name)}">`).join('')}</div>`;
-}
-// მანეკენისთვის საჭირო ნივთები (აქსესუარის გარდა), რომლებსაც ნახატი ჯერ არ აქვთ
-const needDrawing = items => items.filter(i => i.category !== 'accessory' && (i.image_url || i.icon_url) && !i.drawing_url);
-async function drawItems(items, onProgress) {
-  let failed = 0;
+// ---------- პიქსელური კაცუნა (public/pxman.js) ----------
+// კაცუნაზე ჩასაცმელად ნივთს პიქსელური სურათი სჭირდება: შაბლონის ნივთს (ჰუდი, შარვალი...) ყოველთვის აქვს,
+// დანარჩენს ხატულა (pixel.js). ვისაც ჯერ არ აქვს, ახლა ვუხატავთ.
+const needIcon = items => items.filter(i => i.category !== 'accessory' && !templateFor(i) && i.image_url && !i.icon_url);
+async function iconsFor(items, onProgress) {
   for (const [n, it] of items.entries()) {
     onProgress?.(n, items.length, it);
-    try { Object.assign(it, (await api('POST', `/api/items/${it.id}/drawing`)).item); }
-    catch { failed++; }
+    try { Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item); } catch { /* ხატულის გარეშე არ ჩაეცმევა */ }
   }
-  return failed;
 }
 
 // ფოტოს შემცირება ბრაუზერშივე (სწრაფი ატვირთვა, ნაკლები ხარჯი AI-ზე)
@@ -284,16 +270,14 @@ async function getOutfit(view) {
       btn.onclick = async () => {
         on = !on;
         if (!on) { wrap.innerHTML = lookHtml(set); btn.textContent = `👤 ${t('mq_show')}`; return; }
-        const missing = needDrawing(set);
-        if (missing.length) {
-          btn.disabled = true;
-          const failed = await drawItems(missing, (i, total) => {
-            btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
-          });
-          btn.disabled = false;
-          if (failed) toast(t('drawing_failed_n', { n: failed }));
-        }
-        wrap.innerHTML = `<div class="look mq-look">${mannequinHtml(set)}</div>`;
+        const missing = needIcon(set);
+        btn.disabled = true;
+        if (missing.length) await iconsFor(missing, (i, total) => {
+          btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
+        });
+        wrap.innerHTML = `<div class="look mq-look"><div class="mq">${manHtml()}</div></div>`;
+        btn.disabled = false;
+        dressMan($('.pxman', wrap), set, { stage: $('.mq-look', wrap) });
         btn.textContent = `📷 ${t('mq_photos')}`;
       };
     });
@@ -398,11 +382,6 @@ async function makeIcons(view, render) {
 // ---------- კაცუნა ამინდის სცენაში ----------
 // გარდერობის თავში: კაცუნა ტრუსიკის ამარა დგას ისეთ გარემოში, როგორი ამინდიცაა ახლა გარეთ.
 // „ტანსაცმლის არჩევა“ -> AI არჩევს ჩაცმულობას, ნახატები (საჭიროებისას იხატება) კაცუნას ეცმევა.
-let figureSvg = null;
-async function figureMarkup() {
-  figureSvg ??= await fetch('/mannequin.svg').then(r => r.text());
-  return figureSvg.replace('<svg ', '<svg class="kacuna" role="img" ');
-}
 function sceneKind(cur) {
   const c = cur.condition;
   return { storm: 'storm', heavy_rain: 'rain', rain: 'rain', drizzle: 'drizzle', snow: 'snow', fog: 'fog',
@@ -446,19 +425,19 @@ async function sceneCoords() {
 async function renderScene(view) {
   const box = $('#scene', view);
   box.innerHTML = `<div class="scene sky-cloudy"><div class="scene-msg"><span class="spinner"></span></div></div>`;
-  const [figure] = await Promise.all([figureMarkup(), sceneCoords()]);
+  await sceneCoords();
   try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
   const f = state.forecast, cur = f?.current;
   const kind = cur ? sceneKind(cur) : 'partly';
   const windy = (cur?.wind ?? 0) >= 20;
   const night = f ? isNight(f) : false;
-  box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${windy ? ' windy' : ''}">
+  box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${windy ? ' windy' : ''}${cur && cur.temp < 8 ? ' cold' : ''}">
       ${night && (kind === 'clear' || kind === 'partly') ? '<div class="moon"></div>' : ''}
       ${sceneFx(kind, windy, night)}
       <div class="ground"></div>
       ${cur ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
-      <div class="figure-wrap">${figure}</div>
+      <div class="figure-wrap">${manHtml()}</div>
     </div>
     <div class="scene-actions"><button class="big" id="dress">👕 ${t('choose_clothes')}</button></div>
     <div id="dressed" class="stack"></div>`;
@@ -466,8 +445,7 @@ async function renderScene(view) {
 }
 
 async function dressUp(box) {
-  const btn = $('#dress', box), out = $('#dressed', box), fig = $('.kacuna', box);
-  const clothes = $('.clothes', fig);
+  const btn = $('#dress', box), out = $('#dressed', box), man = $('.pxman', box), stage = $('.scene', box);
   btn.disabled = true;
   btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
   try {
@@ -478,18 +456,14 @@ async function dressUp(box) {
     const o = r.outfits?.[box.pick];
     if (!o) { out.innerHTML = `<div class="card"><p>${t(all.items.length ? 'not_enough' : 'empty_wardrobe')}</p></div>`; return; }
     const set = o.item_ids.map(id => byId.get(id)).filter(Boolean);
-    const missing = needDrawing(set);
-    if (missing.length) {
-      const failed = await drawItems(missing, (i, total) => {
-        btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
-      });
-      if (failed) toast(t('drawing_failed_n', { n: failed }));
-    }
-    // ტანსაცმელი ფენებად, თანმიმდევრობით „ეცმევა“
-    const layers = set.filter(i => i.drawing_url).sort((a, b) => LAYER[a.category] - LAYER[b.category]);
-    clothes.innerHTML = layers.map((it, n) => `<image class="cloth" style="animation-delay:${n * 0.35}s"
-      href="${esc(it.drawing_url)}" width="300" height="660"><title>${esc(it.name)}</title></image>`).join('');
-    fig.classList.remove('hop'); void fig.getBoundingClientRect(); fig.classList.add('hop');
+    const missing = needIcon(set);
+    if (missing.length) await iconsFor(missing, (i, total) => {
+      btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
+    });
+    // ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა, მერე ცოტას ახტება
+    btn.innerHTML = `<span class="spinner"></span> ${t('dressing')}`;
+    await dressMan(man, set, { stage });
+    man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
     out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: 1 }))}</span>
         <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
       ${lookHtml(set)}${o.reason ? `<p>${esc(o.reason)}</p>` : ''}
