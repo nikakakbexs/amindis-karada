@@ -197,7 +197,7 @@ export async function makeIcon(img, item, info) {
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
   const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts });
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [] }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts });
   if (clean) {
     const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };

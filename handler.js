@@ -323,7 +323,7 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= TEMPLATE_ICON_VER)) {
     const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
     let icon;
-    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category)); }
+    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category), { colors: item.colors || [] }); }
     catch (err) { console.error('template icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
     await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, TEMPLATE_ICON_VER]);
     return { item: rowToItem(await getItem(u.id, item.id)), how: 'template' };

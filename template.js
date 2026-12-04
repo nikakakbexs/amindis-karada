@@ -6,10 +6,11 @@ import { TEMPLATES, templateFor } from './public/garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
 
 export { templateFor };
-export const TEMPLATE_ICON_VER = 5; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+export const TEMPLATE_ICON_VER = 6; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
+const SHADE = 0.6; // შაბლონის ჩრდილების სიძლიერე ქსოვილზე (რბილი, რომ ნივთის ფერი არ გაუმუქდეს)
 
 let sharpMod;
 const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
@@ -51,7 +52,7 @@ function hslToRgb([h, s, l]) {
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
-export async function paintOnTemplate(src, key, texts = []) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [] } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
@@ -102,10 +103,22 @@ export async function paintOnTemplate(src, key, texts = []) {
   const fabricRgb = [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
   const fh = rgbToHsl(fabricRgb);
   // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
-  const isFabric = cents.map(c => {
+  // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
+  const oneColor = colors.length === 1 && colors[0] !== 'multicolor';
+  const dist = c => Math.hypot(c[0] - fabricRgb[0], c[1] - fabricRgb[1], c[2] - fabricRgb[2]);
+  const isFabric = cents.map((c, i) => {
     const h = rgbToHsl(c);
+    // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
+    // ან ღია ზოლისა მუქ ქსოვილზე. დიდ მუქ ადგილებს ჩრდილად ვთვლით (ფოტოს ჩრდილი ნახატზე არ გადმოდის)
+    if (oneColor) {
+      const shade = h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35); // იგივე ფერი ჩრდილში
+      return shade || !(dist(c) > 90 && (count[i] < idx.length * 0.06 || (h[2] > 0.85 && fh[2] < 0.7)));
+    }
     const grey = h[1] < 0.15 && fh[1] < 0.15;
-    return (grey ? Math.abs(h[2] - fh[2]) < 0.2 : hueDist(h[0], fh[0]) < 0.05 && Math.abs(h[1] - fh[1]) < 0.2 && Math.abs(h[2] - fh[2]) < 0.3);
+    if (grey) return Math.abs(h[2] - fh[2]) < 0.25;
+    const sameHue = hueDist(h[0], fh[0]) < 0.08;
+    const shadow = h[2] < fh[2] && (sameHue || h[1] < 0.3) && count[i] > idx.length * 0.02; // იგივე ფერი, ოღონდ ჩრდილში
+    return shadow || (sameHue && Math.abs(h[1] - fh[1]) < 0.25 && Math.abs(h[2] - fh[2]) < 0.3);
   });
   // ნარევი ფერები (მაგ. ვარდისფერი თეთრ წარწერასა და წითელ ქსოვილს შორის) ვაკუთვნებთ უახლოეს „სუფთა“ ფერს
   const owner = cents.map((_, i) => i);
@@ -152,7 +165,7 @@ export async function paintOnTemplate(src, key, texts = []) {
       const { c: [h, s, l], fabric: isFab } = hsl[byT.get(t)];
       const lt = isFab ? Math.min(0.9, Math.max(0.2, l)) : l;
       const kDark = Math.max(0.15, Math.min(1, (lt - 0.05) / (lb - 0.16))), kLight = Math.max(0, Math.min(1, (0.97 - lt) / 0.1));
-      const d = tl - lb, k = isFab ? 1 : 0.7; // წარწერაზე ჩრდილი რბილად, რომ კარგად იკითხებოდეს
+      const d = tl - lb, k = isFab ? SHADE : 0.5; // წარწერაზე ჩრდილი რბილად, რომ კარგად იკითხებოდეს
       const nl = Math.min(0.98, Math.max(0.03, lt + d * k * (d < 0 ? kDark : kLight)));
       // ქრომა (ფერის „სიძლიერე“) იგივე რჩება: თეთრი ქსოვილი ჩრდილში ნაცრისფერი ხდება და არა იისფერი
       const chroma = s * (1 - Math.abs(2 * l - 1)), ns = Math.min(s, chroma / Math.max(0.02, 1 - Math.abs(2 * nl - 1)));
@@ -167,13 +180,13 @@ export async function paintOnTemplate(src, key, texts = []) {
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
-export async function photoOnTemplate(img, key, texts = []) {
+export async function photoOnTemplate(img, key, texts = [], opts = {}) {
   const src = await cutout(img);
-  return { ...(await paintOnTemplate(src, key, texts)), how: src.how };
+  return { ...(await paintOnTemplate(src, key, texts, opts)), how: src.how };
 }
 
 // ძველი პიქსელური ხატულიდან (როცა ინტერნეტის ფოტო აღარ ინახება): ვაშორებთ საკიდს და შავ კონტურს
-export async function iconOnTemplate(iconB64, key, hanger) {
+export async function iconOnTemplate(iconB64, key, hanger, opts = {}) {
   const sharp = await getSharp();
   const { data, info } = await sharp(Buffer.from(iconB64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
@@ -184,5 +197,5 @@ export async function iconOnTemplate(iconB64, key, hanger) {
     const outline = data[i * 4] === 27 && data[i * 4 + 1] === 27 && data[i * 4 + 2] === 27;
     mask[i] = data[i * 4 + 3] > 0 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
-  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key);
+  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], opts);
 }
