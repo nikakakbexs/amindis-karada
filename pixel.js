@@ -6,8 +6,9 @@
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
 import { aiEnabled, garmentBox, drawProduct } from './ai.js';
 import { templateFor, photoOnTemplate } from './template.js';
+import { cleanLabels, gridBoxes } from './cleanup.js';
 
-export const ICON_VERSION = 3; // 3: წარწერები
+export const ICON_VERSION = 4; // 3: წარწერები, 4: ნაგვის მოშორება
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
 const SCALE = 6;        // ერთი „პიქსელი“ = 6x6 ნამდვილი პიქსელი
 const COLORS = 12;
@@ -139,6 +140,22 @@ export async function pixelate(img, info = {}) {
   // პიქსელ-არტის სიმკვეთრე: ფერებს შორის კონტრასტს ოდნავ ვზრდით (ლოგო და ნახატი უკეთ ჩანს)
   const mean = [0, 1, 2].map(c => px.reduce((a, v, i) => (i % 3 === c ? a + v : a), 0) / idx.length);
   cents.forEach((c, i) => { cents[i] = c.map((v, k) => Math.max(0, Math.min(255, Math.round(mean[k] + (v - mean[k]) * 1.3)))); });
+  // ნაგვის მოშორება (cleanup.js): ქსოვილი = ყველაზე დიდი ფერი და მისი ღია/მუქი ვარიანტები
+  {
+    const cnt = cents.map(() => 0); for (const l of lab) cnt[l]++;
+    const fab = cnt.indexOf(Math.max(...cnt));
+    const hsl = cents.map(c => { const [r, g, b] = c.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+      if (mx === mn) return [0, 0, l]; const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h / 6, s, l]; });
+    const hd = (a, b) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+    const fam = (a, b) => { const p = hsl[a], q = hsl[b];
+      if (p[1] < 0.15 && q[1] < 0.15) return Math.abs(p[2] - q[2]) < 0.25;
+      return p[1] >= 0.15 && q[1] >= 0.15 && hd(p[0], q[0]) < 0.08 && Math.abs(p[2] - q[2]) < 0.35; };
+    const shade = cents.map((_, i) => i === fab || fam(i, fab));
+    const grid = new Int32Array(gw * gh).fill(-1); idx.forEach((c, i) => { grid[c] = lab[i]; });
+    cleanLabels(grid, gw, gh, { isFabric: l => shade[l], fabric: fab, boxes: gridBoxes(info.graphics, gw, gh), similar: fam });
+    idx.forEach((c, i) => { lab[i] = grid[c]; });
+  }
   // წარწერის ადგილს ვასუფთავებთ (ბუნდოვანი ასოები): ზემოდან ბრაუზერი წერს მკაფიო ტექსტს, თუ AI-მ ზუსტად ამოიკითხა
   const texts = info.texts || [];
   const labOf = new Map(); idx.forEach((c, i) => labOf.set(c, i));
@@ -190,14 +207,14 @@ export async function makeIcon(img, item, info) {
   const small = { mediaType: 'image/jpeg', base64: (await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(768, 768, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer()).toString('base64') };
   const kind = item.category;
-  let clean = true, texts = [];
+  let clean = true, texts = [], graphics = [];
   if (aiEnabled()) {
-    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; }
+    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; graphics = g.graphics || []; }
     catch (err) { console.error('garment check failed:', err.message); }
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
   const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [] }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts });
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [], graphics }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts, graphics });
   if (clean) {
     const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };

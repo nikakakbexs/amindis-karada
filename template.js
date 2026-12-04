@@ -4,9 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { TEMPLATES, templateFor } from './public/garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
+import { cleanLabels, gridBoxes } from './cleanup.js';
 
 export { templateFor };
-export const TEMPLATE_ICON_VER = 6; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+export const TEMPLATE_ICON_VER = 7; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
@@ -52,7 +53,7 @@ function hslToRgb([h, s, l]) {
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
-export async function paintOnTemplate(src, key, texts = [], { colors = [] } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [] } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
@@ -112,7 +113,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [] } = {}
     // ან ღია ზოლისა მუქ ქსოვილზე. დიდ მუქ ადგილებს ჩრდილად ვთვლით (ფოტოს ჩრდილი ნახატზე არ გადმოდის)
     if (oneColor) {
       const shade = h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35); // იგივე ფერი ჩრდილში
-      return shade || !(dist(c) > 90 && (count[i] < idx.length * 0.06 || (h[2] > 0.85 && fh[2] < 0.7)));
+      return shade || !(dist(c) > 90 && count[i] < idx.length * 0.06);
     }
     const grey = h[1] < 0.15 && fh[1] < 0.15;
     if (grey) return Math.abs(h[2] - fh[2]) < 0.25;
@@ -138,7 +139,19 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [] } = {}
   });
   const hsl = cents.map((c, i) => isFabric[i] ? { c: fh, fabric: true } : { c: rgbToHsl(cents[owner[i]]), fabric: false });
 
-  const byT = new Map(); idx.forEach((t, i) => byT.set(t, lab[i]));
+  hsl.push({ c: fh, fabric: true }); const FABRIC = hsl.length - 1;
+  // ბადე: ქსოვილის ყველა ვარიანტი ერთი ნომერია; შაბლონის კონტური ნივთს არ ეკუთვნის (-1)
+  const grid = new Int32Array(tw * th).fill(-1);
+  idx.forEach((t, i) => {
+    const tl = rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2];
+    if (tl >= OUTLINE_L) grid[t] = isFabric[lab[i]] ? FABRIC : lab[i];
+  });
+  // ნაგვის მოშორება: ეტიკეტები, ფონის ნარჩენები, ცალკეული წერტილები (cleanup.js)
+  const fam = (a, b) => { const p = hsl[a].c, q = hsl[b].c;
+    if (p[1] < 0.15 && q[1] < 0.15) return Math.abs(p[2] - q[2]) < 0.2;
+    return p[1] >= 0.15 && q[1] >= 0.15 && hueDist(p[0], q[0]) < 0.08 && Math.abs(p[2] - q[2]) < 0.35; };
+  cleanLabels(grid, tw, th, { isFabric: l => l === FABRIC, fabric: FABRIC, boxes: gridBoxes(graphics, tw, th), similar: fam });
+  const byT = new Map(); for (let t = 0; t < tw * th; t++) if (grid[t] >= 0) byT.set(t, grid[t]);
   // წარწერის ადგილს ვასუფთავებთ (ფოტოდან ბუნდოვანი ასოები), ზემოდან ბრაუზერი წერს მკაფიო ტექსტს
   for (const tx of texts) {
     const bx0 = Math.max(0, Math.floor(tx.x * tw) - 1), by0 = Math.max(0, Math.floor(tx.y * th) - 1);

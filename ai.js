@@ -304,7 +304,8 @@ const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['fo
   properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
-      properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } } } };
+      properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } },
+    graphics: { type: 'array', items: { type: 'array', items: { type: 'integer' } } } } };
 
 // ნივთის ადგილი ფოტოზე: { found, worn (აცვია ადამიანს), box: [ymin, xmin, ymax, xmax] 0..1000 }
 export async function garmentBox({ image, category, subtype, color }) {
@@ -319,24 +320,32 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"texts": every inscription printed or embroidered on the FRONT of that garment (words, brand name, numbers), `
       + `one entry per line of text: "text" exactly as written (same letters, case, language), "box_2d" its tight box `
       + `[ymin, xmin, ymax, xmax] 0-1000 in the image, "color" the text color as #rrggbb, "sure": true ONLY if every letter is clearly readable in the photo `
-      + `(false if blurry, small, folded, partly hidden or you are guessing; never invent or complete words). Skip care labels, tags and logos without letters. `
-      + `Empty array if none. Reply as JSON {"found": bool, "worn": bool, "complete": bool, "box_2d": [..], "texts": [..]}.`,
+      + `(false if blurry, small, folded, partly hidden or you are guessing; never invent or complete words). Only text that is part of the garment's printed/embroidered design: `
+      + `skip care labels, hang tags, size tags, stickers, sewn-in brand labels and logos without letters. Empty array if none. `
+      + `"graphics": tight boxes [ymin, xmin, ymax, xmax] 0-1000 of every printed or embroidered picture, logo, emblem or pattern area `
+      + `that is part of the garment's design on the FRONT (not tags, labels, stickers, price tags, reflections, wrinkles or shadows). Empty array if none. `
+      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);
   const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
   const valid = b && b[2] > b[0] && b[3] > b[1];
   // წარწერების ადგილი ნივთის ჩარჩოს მიმართ (0..1), რომ ნებისმიერ ნახატზე ზუსტად დაჯდეს
+  const fx = v => Math.min(1, Math.max(0, (v - b[1]) / (b[3] - b[1]))), fy = v => Math.min(1, Math.max(0, (v - b[0]) / (b[2] - b[0])));
+  const rel = tb => (Array.isArray(tb) && tb.length === 4 && tb.every(Number.isFinite) && tb[2] > tb[0] && tb[3] > tb[1])
+    ? { x: fx(tb[1]), y: fy(tb[0]), w: fx(tb[3]) - fx(tb[1]), h: fy(tb[2]) - fy(tb[0]) } : null;
+  // ნახატების/ლოგოების ადგილი: იქ ფოტოს ფერები ნამდვილია, სხვაგან პატარა ლაქები ნაგავია (cleanup.js)
+  const graphics = !valid ? [] : (Array.isArray(r.graphics) ? r.graphics : []).map(g => rel(g?.map?.(Number)))
+    .filter(g => g && g.w > 0.01 && g.h > 0.01 && g.w < 0.95).slice(0, 8);
   const texts = !valid ? [] : (Array.isArray(r.texts) ? r.texts : []).map(t => {
     const tb = Array.isArray(t?.box_2d) && t.box_2d.length === 4 ? t.box_2d.map(Number) : null;
     // ვერ ამოიკითხა ზუსტად: ტექსტი ცარიელია. ადგილი მაინც ვიცით და ბუნდოვან ასოებს ნახატიდან ვშლით
     const text = t?.sure === true ? String(t?.text || '').trim().slice(0, 40) : '';
     if (!tb || !tb.every(Number.isFinite) || tb[2] <= tb[0] || tb[3] <= tb[1]) return null;
-    const fx = v => Math.min(1, Math.max(0, (v - b[1]) / (b[3] - b[1]))), fy = v => Math.min(1, Math.max(0, (v - b[0]) / (b[2] - b[0])));
     const box = { x: fx(tb[1]), y: fy(tb[0]), w: fx(tb[3]) - fx(tb[1]), h: fy(tb[2]) - fy(tb[0]) };
     if (box.w < 0.02 || box.h < 0.01) return null;
     return { text, ...box, color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' };
   }).filter(Boolean).slice(0, 6);
-  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, box: valid ? b : null, texts };
+  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, box: valid ? b : null, texts, graphics };
 }
 
 // ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.
