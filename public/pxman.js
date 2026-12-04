@@ -91,25 +91,36 @@ async function getHeadMask() {
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // კაცუნას ჩაცმა. man: .pxman ელემენტი; stage: ელემენტი, რომლის თავზეც პიქსელები ცვივა (მაგ. სცენა)
+// უკვე ჩაცმული ნივთები (id-ით) რჩება ადგილზე; მოხსნილი იშლება და ძირს ცვივა, ახალი ზემოდან ჩამოდის.
 export async function dressMan(man, items, { stage = man.parentElement, animate = true } = {}) {
-  const arts = (await Promise.all(items.map(it => garmentArt(it).catch(() => null)))).filter(Boolean)
-    .sort((a, b) => ORDER[a.cat] - ORDER[b.cat] || a.warmth - b.warmth);
   const box = man.querySelector('.pm-clothes');
-  const old = [...box.children];
+  const have = new Map([...box.children].filter(i => i.dataset.id).map(i => [i.dataset.id, i]));
+  const keepIds = new Set(items.map(it => String(it.id ?? '')).filter(id => id && have.has(id)));
+  const fresh = items.filter(it => !keepIds.has(String(it.id ?? '')));
+  const arts = (await Promise.all(fresh.map(async it => {
+    const a = await garmentArt(it).catch(() => null);
+    return a && Object.assign(a, { id: String(it.id ?? '') });
+  }))).filter(Boolean);
+  const old = [...box.children].filter(i => !keepIds.has(i.dataset.id));
   const imgs = arts.map(a => {
     const img = document.createElement('img');
-    img.className = 'pm-cloth'; img.alt = ''; img.dataset.cell = a.cell; img.src = a.cv.toDataURL('image/png');
+    img.className = 'pm-cloth'; img.alt = ''; img.dataset.cell = a.cell; img.dataset.id = a.id;
+    img.dataset.cat = a.cat; img.dataset.warmth = a.warmth; img.src = a.cv.toDataURL('image/png');
     place(img, a); return img;
   });
-  man.classList.toggle('dressed', arts.length > 0);
-  if (!animate || reduced() || !stage) {
-    old.forEach(o => o.remove()); imgs.forEach(i => { i.classList.add('on'); box.append(i); });
-    return arts.length;
-  }
+  const order = () => [...box.children].sort((a, b) => ORDER[a.dataset.cat] - ORDER[b.dataset.cat] || a.dataset.warmth - b.dataset.warmth)
+    .forEach(i => box.append(i));
   imgs.forEach(i => box.append(i));
+  man.classList.toggle('dressed', box.children.length - old.length > 0);
+  if (!animate || reduced() || !stage || (!imgs.length && !old.length)) {
+    old.forEach(o => o.remove()); imgs.forEach(i => i.classList.add('on')); order();
+    return box.children.length;
+  }
   await Promise.all(imgs.map(i => i.decode?.().catch(() => {})));
-  await pixelRain(man, stage, arts, imgs, old);
-  return arts.length;
+  order();
+  const sorted = arts.map((a, n) => [a, imgs[n]]).sort((x, y) => ORDER[x[0].cat] - ORDER[y[0].cat] || x[0].warmth - y[0].warmth);
+  await pixelRain(man, stage, sorted.map(x => x[0]), sorted.map(x => x[1]), old);
+  return box.children.length;
 }
 
 // ---------- პიქსელების წვიმა ----------

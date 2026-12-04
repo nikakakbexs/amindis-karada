@@ -290,8 +290,14 @@ img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit
 .item .ph.flip .real { position: absolute; inset: 0; display: none; background: #fff; }
 .item .ph.flip .real img { width: 100%; height: 100%; object-fit: contain; }
 .item .ph.flip.show-real .real { display: block; }
-.item .ph.flip::after { content: '📷'; position: absolute; right: 6px; bottom: 6px; font-size: .8rem; opacity: .55; }
-.item .ph.flip.show-real::after { content: '👾'; }
+.item .ph.wearable { position: relative; cursor: pointer; }
+.item .ph .realbtn { position: absolute; right: 4px; bottom: 4px; z-index: 2; padding: 4px 6px; font-size: .8rem; line-height: 1;
+  background: rgba(255,255,255,.85); border: 1px solid var(--line); border-radius: 8px; color: inherit; min-height: 0; }
+.item .ph.flip.show-real .realbtn::before { content: '👾'; font-size: .8rem; }
+.item .ph.flip.show-real .realbtn { font-size: 0; }
+.item.worn { outline: 3px solid #4f9d5b; outline-offset: -3px; }
+.item.worn .ph::before { content: '✓'; position: absolute; left: 6px; top: 6px; z-index: 2; background: #4f9d5b; color: #fff;
+  border-radius: 999px; width: 22px; height: 22px; display: grid; place-items: center; font-size: .8rem; font-weight: 700; }
 
 /* პიქსელური შაბლონი (garments.js): ჩანს მხოლოდ გაფერადების შემდეგ */
 img[data-tpl] { opacity: 0; transition: opacity .15s; }

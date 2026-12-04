@@ -287,10 +287,38 @@ async function getOutfit(view) {
 }
 
 // ---------- გარდერობი ----------
+// ნივთის სურათი სიაში: პიქსელური ხატულა; 📷 ღილაკი აჩვენებს ნამდვილ ფოტოს
+const phInner = it => `${photo(it)}${hasArt(it) && it.image_url
+  ? `<span class="real">${realPhoto(it)}</span><button type="button" class="realbtn" aria-label="${esc(t('show_photo'))}">📷</button>` : ''}`;
+
+// ნივთზე დაჭერა: კაცუნას ეცმევა (იმავე ადგილის ძველი ნივთი იხსნება); უკვე ჩაცმულზე დაჭერა: იხსნება
+const CLASH = { dress: ['top', 'bottom', 'dress'], top: ['dress', 'top'], bottom: ['dress', 'bottom'], outer: ['outer'], shoes: ['shoes'] };
+function markWorn(view) {
+  const box = $('#scene', view), ids = new Set((box?.worn || []).map(i => i.id));
+  view.querySelectorAll('.item .ph[data-id]').forEach(ph => ph.closest('.item').classList.toggle('worn', ids.has(+ph.dataset.id)));
+}
+function wearItem(view, it) {
+  const box = $('#scene', view), man = box && $('.pxman', box);
+  if (!man) return;
+  if (!CLASH[it.category]) { toast(t('wear_accessory')); return; }
+  box.queue = (box.queue || Promise.resolve()).then(async () => {
+    const worn = box.worn || [];
+    const on = worn.some(i => i.id === it.id);
+    if (!on && needIcon([it]).length) await iconsFor([it]);
+    box.worn = on ? worn.filter(i => i.id !== it.id) : [...worn.filter(i => !CLASH[it.category].includes(i.category)), it];
+    markWorn(view);
+    const r = box.getBoundingClientRect();
+    if (r.top < -r.height / 3 || r.bottom > innerHeight + r.height / 3) {
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      await new Promise(ok => setTimeout(ok, 450));
+    }
+    await dressMan(man, box.worn, { stage: $('.scene', box) });
+  }).catch(() => {});
+}
 async function viewWardrobe(view) {
   view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
+    <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   let filter = 'all';
   const render = () => {
@@ -301,8 +329,7 @@ async function viewWardrobe(view) {
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
     const list = state.items.filter(i => filter === 'all' || i.category === filter);
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
-        <div class="ph${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}">${photo(it)}
-          ${hasArt(it) && it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}</div>
+        <div class="ph wearable${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}" title="${esc(t('wear_hint'))}">${phInner(it)}</div>
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
@@ -312,6 +339,7 @@ async function viewWardrobe(view) {
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
+    markWorn(view);
     const sample = state.items.filter(i => i.source === 'sample');
     const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url && !i.icon_url).length;
     $('#sample', view).innerHTML = !sampleN
@@ -351,9 +379,13 @@ async function viewWardrobe(view) {
   render();
   renderScene(view);
   makeIcons(view, render);
-  // ხატულაზე შეხება: ნამდვილი ფოტოს ჩვენება და დაბრუნება
+  // სურათზე შეხება: კაცუნას ეცმევა; 📷 ღილაკი: ნამდვილი ფოტოს ჩვენება და დაბრუნება
   $('#items', view).addEventListener('click', e => {
-    const ph = e.target.closest('.ph.flip'); if (ph) ph.classList.toggle('show-real');
+    const rb = e.target.closest('.realbtn');
+    if (rb) { rb.closest('.ph').classList.toggle('show-real'); return; }
+    const ph = e.target.closest('.ph.wearable'); if (!ph) return;
+    const it = state.items.find(i => i.id === +ph.dataset.id);
+    if (it) wearItem(view, it);
   });
 }
 
@@ -370,7 +402,7 @@ async function makeIcons(view, render) {
         try {
           Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item);
           const ph = view.isConnected && view.querySelector(`.ph[data-id="${it.id}"]`);
-          if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = `${photo(it)}${it.image_url ? `<span class="real">${realPhoto(it)}</span>` : ''}`; }
+          if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = phInner(it); }
         } catch { /* ფოტო დარჩება */ }
         if (!view.isConnected) return;
       }
@@ -462,7 +494,9 @@ async function dressUp(box) {
     });
     // ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა, მერე ცოტას ახტება
     btn.innerHTML = `<span class="spinner"></span> ${t('dressing')}`;
+    box.worn = set;
     await dressMan(man, set, { stage });
+    markWorn(document);
     man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
     out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: 1 }))}</span>
         <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
