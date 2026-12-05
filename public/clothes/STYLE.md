@@ -60,6 +60,7 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
 - `sweater.png`: warm sweater / jumper / sweatshirt / long-sleeve knit (round ribbed neck with darker inside,
   long straight sleeves with folds, ribbed cuffs/hem). Matched by sweater, sweatshirt, jumper, pullover,
   knit, roll-neck, long-sleeve and the Georgian words (სვიტერი, სვიტშოტი, ჯემპრი...). Hoodies are checked first.
+- `tshirt.png`: short-sleeve T-shirt / polo (drawn by Claude from sweater.png with short sleeves and hem band; approved by the owner 2026-12-05).
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
   never for shorts or skirts (those need their own skeleton). When the item's photo is long (height / width
