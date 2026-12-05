@@ -19,6 +19,15 @@ export const TEMPLATES = {
     chest: { x: 28, y: 18, w: 25, h: 12 },
     match: /sweater|sweatshirt|jumper|pullover|crew.?neck|long.?sleeve|knit|roll.?neck|turtle.?neck|სვიტ[ე]?რ|სვიტშოტ|ჯემპრ|პულოვერ|ნაქსოვ|გრძელსახელო|ბადლონ/i,
   },
+  // მოკლემკლავიანი მაისური (ფუტბოლკა). სვიტერის შემდეგ მოწმდება, ამიტომ „გრძელსახელოიანი“ იქ რჩება
+  tshirt: {
+    src: '/clothes/tshirt.png',
+    base: [219, 198, 171],
+    cats: ['top'],
+    chest: { x: 22, y: 18, w: 25, h: 14 },
+    match: /t.?shirt|tee\b|short.?sleeve|polo|მაისურ|ფუტბოლკ|პოლო/i,
+    not: /long.?sleeve|გრძელსახელო/i,
+  },
   // შარვალი / ჯინსი (ქამრის ადგილი, ღილი, ჯიბეები, ნაკერები). ნახატი მუხლს ქვემოთამდეა; გრძელი შარვლისთვის
   // სერვერი ფეხებს აგრძელებს (stretch: ეს რიგები მეორდება, სანამ სიმაღლე long-მდე მივა). შორტი და ქვედაბოლო არა.
   pants: {
