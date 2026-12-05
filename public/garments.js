@@ -3,7 +3,7 @@
 // სტილის წესები: public/clothes/STYLE.md
 
 // სერვერის template.js-ის TEMPLATE_ICON_VER-ს უნდა ემთხვეოდეს: ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული
-export const TEMPLATE_ICON_VER = 7;
+export const TEMPLATE_ICON_VER = 8;
 
 export const TEMPLATES = {
   hoodie: {

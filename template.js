@@ -7,7 +7,7 @@ import { cutout, maskBox, kmeans } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 
 export { templateFor };
-export const TEMPLATE_ICON_VER = 7; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
+export const TEMPLATE_ICON_VER = 8; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
@@ -112,7 +112,10 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
     // ან ღია ზოლისა მუქ ქსოვილზე. დიდ მუქ ადგილებს ჩრდილად ვთვლით (ფოტოს ჩრდილი ნახატზე არ გადმოდის)
     if (oneColor) {
-      const shade = h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35); // იგივე ფერი ჩრდილში
+      // იგივე ფერი ჩრდილში. თეთრ/ნაცრისფერ ქსოვილს ტონი არ აქვს: ჩრდილი მხოლოდ ღია ნაცრისფერია, ფერადი ან მუქი ლაქა ლოგოა
+      const shade = fh[1] < 0.15
+        ? h[1] < 0.2 && h[2] < fh[2] && h[2] > fh[2] - 0.35
+        : h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35);
       return shade || !(dist(c) > 90 && count[i] < idx.length * 0.06);
     }
     const grey = h[1] < 0.15 && fh[1] < 0.15;
