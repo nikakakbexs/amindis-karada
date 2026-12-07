@@ -339,3 +339,86 @@ for ex in (33, 47):
             bl[Y(y), X(ex + dx), :3] = c; bl[Y(y), X(ex + dx), 3] = 255
 Image.fromarray(bl, 'RGBA').save(os.path.join(OUT, 'blink.png'))
 print('ok', W, H)
+
+# ================= 3D ტრიალისთვის (public/man3d.js) =================
+# body-back.png / head-back.png: კაცუნა ზურგიდან, ოღონდ წინა ხედის კოორდინატებში (არა სარკისებურად):
+# x სვეტი = სხეულის იგივე წერტილი, უბრალოდ უკანა ზედაპირი. ტრიალისას man3d.js თვითონ აბრუნებს.
+# parts.png: სხეულის ნაწილები (R არხი): 1 თავი, 2 კისერი, 3 ტანი, 4/5 ხელი მარცხ./მარჯვ., 6/7 ფეხი, 8/9 ტერფი, 10 ყური
+bk = np.zeros((H, W, 4), np.uint8)
+def bpaint(mask, rgb):
+    bk[mask, :3] = rgb; bk[mask, 3] = 255
+def bpaint_tones(mask, v, pal, lo=.25, hi=.95):
+    idx = tone(v, pal, lo, hi)
+    for i, c in enumerate(pal):
+        bpaint(mask & (idx == i), c)
+def bpx(x, y, c):
+    bk[Y(y), X(x), :3] = c; bk[Y(y), X(x), 3] = 255
+rows = np.arange(H)[:, None]
+# ზურგიდან შუქი სარკისებურად მოდის (მნახველისთვის ისევ მარცხნიდან)
+bl_ = (.55, -.6)
+bpaint_tones(legs, .7 * cyl(legs, light=.45) + .3 * (lit(legl, 3, light=bl_) * legl + lit(legr, 3, light=bl_) * legr), SKIN[1:], .2, .97)
+bpaint_tones(feet, lit(feet, 2, light=bl_, bias=.05), SKIN[1:])
+bpaint_tones(torso, .55 * cyl(torso, light=.45, power=.6) + .45 * lit(torso, 5, light=bl_, flat=1.3), SKIN[1:], .25, .97)
+bpaint_tones(neck, lit(neck, 2, light=bl_) * .85, SKIN[1:])
+bpaint_tones(brief, .6 * cyl(brief, light=.45, power=.6) + .4 * lit(brief, 4, light=bl_, flat=1.2), BRIEF, .3, .95)
+bpaint_tones(band, lit(band, 2, light=bl_, flat=2), BAND, .3, .95)
+for x in range(21, 60): bpx(x, 64, BRIEF[0])
+for side in (arml, armr):
+    bpaint_tones(side, .65 * cyl(side, light=.45) + .35 * lit(side, 3, light=bl_, flat=1.1), SKIN[1:], .2, .97)
+bpaint_tones(hands, lit(hands, 2, light=bl_, bias=.05), SKIN[1:])
+behind_b = (torso | brief) & ~arms & near(arms, 1)
+bk[behind_b, :3] = (bk[behind_b, :3] * .72).astype(np.uint8)
+bpaint_tones(ears, lit(ears, 1, light=bl_, bias=-.05), SKIN[1:])
+bpaint_tones(head, lit(head, 4, light=bl_, flat=1.2, bias=.08), SKIN[1:], .3, .95)
+# თმა ზურგიდან: მთელი თავი კეფამდე, ქვედა კიდე ოდნავ ტალღოვანი
+hair_b = (head | hair) & (rows <= Y(-11))
+for x in range(W):
+    sx = x - OX
+    if 31 <= sx <= 49 and (sx % 4 == 1):
+        hair_b[Y(-10), x] = head[Y(-10), x]
+bpaint_tones(hair_b, lit(hair_b, 4, light=bl_, flat=1.3, bias=.12), HAIR, .2, .95)
+hy, hx = np.where(hair_b)
+rng = np.random.default_rng(11)
+for y, x in zip(hy, hx):
+    c = tuple(bk[y, x, :3])
+    if rng.random() < .07 and y + 1 < H and hair_b[y + 1, x] and c in HAIR:
+        bk[y, x, :3] = HAIR[max(0, HAIR.index(c) - 1)]
+# კეფის ფოსო, ხერხემალი, ბეჭები, მუხლის უკანა ნაოჭი, ხელის მტევნის ზურგი
+for y in range(-9, -5): bpx(40, y, SKIN[2])
+for y in range(8, 56): bpx(40, y, SKIN[2] if y % 6 else SKIN[1])
+for s in (1, -1):
+    for x, y in [(28, 18), (27, 19), (27, 20), (27, 21), (28, 22), (29, 23), (30, 24), (31, 25), (32, 25)]:
+        bpx(x if s == 1 else 80 - x, y, SKIN[2])
+    cx = 26.2 if s == 1 else 80 - 26.2
+    for dx in (-2, -1, 0, 1):
+        bpx(int(round(cx + dx)), 142, SKIN[2])
+for x in range(23, 58): bpx(x, 66, BRIEF[1])          # საცვლის უკანა ნაკერი
+for y in range(66, 84): bpx(40, y, BRIEF[0])
+line_b = lambda m, c: (bk.__setitem__((m, slice(0, 3)), c), bk.__setitem__((m, 3), 255))
+line_b(edge_of(arml) & torso & lowrow, inner); line_b(edge_of(armr) & torso & lowrow, inner)
+line_b(edge_of(legl) & legr, inner); line_b(edge_of(legr) & legl, inner)
+line_b(edge_of(hands) & arms, SKIN[1]); line_b(edge_of(feet) & legs, SKIN[1])
+bk[out, :3] = OUTLINE; bk[out, 3] = 255
+Image.fromarray(bk, 'RGBA').save(os.path.join(OUT, 'body-back.png'))
+topb = bk.copy(); topb[~over] = 0
+Image.fromarray(topb, 'RGBA').save(os.path.join(OUT, 'head-back.png'))
+
+# ნაწილების რუკა (კონტურის პიქსელები უახლოეს ნაწილს ეკუთვნის)
+lab = np.zeros((H, W), np.uint8)
+for m, v in [(feet & footl, 8), (footr, 9), (legl & ~torso, 6), (legr & ~torso, 7), (torso | brief & ~(legl | legr), 3),
+             (neck, 2), (head | ears | hair, 1), (arml | handl, 4), (armr | handr, 5)]:
+    lab[m] = v
+lab[ears & ~head & ~hair] = 10   # ყურები (ცალკე, რომ თავის გარშემო რგოლად არ გაიწელოს)
+lab[(lab == 3) & (legl | legr) & (rows >= Y(80))] = 0
+lab[(lab == 0) & legl & (rows >= Y(70))] = 6
+lab[(lab == 0) & legr & (rows >= Y(70))] = 7
+lab[(lab == 0) & brief] = 3
+for _ in range(2):
+    z = (lab == 0) & (out | brief | body)
+    for dy, dx in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
+        nb = np.roll(np.roll(lab, dy, 0), dx, 1)
+        fill = z & (lab == 0) & (nb > 0)
+        lab[fill] = nb[fill]
+pm = np.zeros((H, W, 4), np.uint8); pm[..., 0] = lab; pm[..., 3] = 255
+Image.fromarray(pm, 'RGBA').save(os.path.join(OUT, 'parts.png'))
+print('3d ok')

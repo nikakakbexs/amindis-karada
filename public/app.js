@@ -1,5 +1,6 @@
 import { templateFor, watchGarments, TEMPLATE_ICON_VER } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
+import { attach3d } from './man3d.js';
 
 // ამინდის კარადა: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
@@ -431,6 +432,7 @@ async function renderScene(view, { choose = false } = {}) {
         <div class="chips">${OCCASIONS.map(o => `<button class="chip" data-o="${o}" aria-pressed="${o === state.occasion}">${t('occ_' + o)}</button>`).join('')}</div></div>
       <button class="big" id="dress">👕 ${t('choose_clothes')}</button>
       <div id="dressed" class="stack"></div></div>` : ''}`;
+  attach3d($('.pxman', box), $('.scene', box)); // თითით/მაუსით ტრიალი (public/man3d.js)
   if (!choose) return;
   box.querySelectorAll('.chip').forEach(b => b.onclick = () => {
     state.occasion = b.dataset.o; box.result = null;

@@ -218,7 +218,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .scene.sky-rain .ground, .scene.sky-drizzle .ground, .scene.sky-storm .ground { background: #6f9e63; }
 .scene.sky-snow .ground { background: #f7fafc; box-shadow: inset 0 6px 0 #e3edf4; }
 .scene.night .ground { background: #2f5240; }
-.scene .figure-wrap { position: absolute; left: 50%; bottom: 3%; height: 88%; aspect-ratio: 87 / 254; transform: translateX(-50%); z-index: 3; }
+.scene .figure-wrap { position: absolute; left: 50%; bottom: 10%; height: 82%; aspect-ratio: 87 / 254; transform: translateX(-50%); z-index: 3; }
 /* პიქსელური კაცუნა (pxman.js) */
 .pxman { position: relative; width: 100%; height: 100%; transform-origin: 50% 98%; }
 .pxman::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: 0; height: 3%; border-radius: 50%; background: rgba(0,0,0,.14); }
@@ -318,3 +318,22 @@ img[data-tpl].ready { opacity: 1; }
 .dress-panel .look-cell .ph, .dress-panel .look-cell.wide .ph { aspect-ratio: 1; }
 .item.focus { outline: 3px solid #2f6fd1; outline-offset: 2px; animation: focus-pulse .8s ease-in-out 3; }
 @keyframes focus-pulse { 50% { outline-color: transparent; } }
+/* 3D ტრიალი (man3d.js): დახატული კადრი და მკრთალი ბარი ქვემოთ */
+.pxman .pm-3d { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: none; pointer-events: none; }
+.pxman.turned .pm-3d { display: block; }
+.pxman.turned > img, .pxman.turned .pm-clothes { visibility: hidden; }
+.scene { cursor: grab; user-select: none; -webkit-user-select: none; }
+.scene:active { cursor: grabbing; }
+.turn-bar { position: absolute; left: 50%; bottom: 4px; transform: translate(-50%, 6px); width: min(78%, 300px); z-index: 7;
+  padding: 2px 14px 2px; border-radius: 12px; background: rgba(255,255,255,.22);
+  opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; touch-action: none; cursor: pointer; }
+.turn-bar.show { opacity: .85; transform: translate(-50%, 0); pointer-events: auto; }
+.tb-track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,.55); margin: 6px 0 5px; }
+.tb-track i { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; background: rgba(40,50,70,.35); border-radius: 1px; }
+.tb-dot { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff;
+  border: 2px solid rgba(40,50,70,.55); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.tb-labels { display: flex; justify-content: space-between; font-size: .62rem; color: rgba(30,40,60,.75); margin: 0 -8px; }
+.tb-labels span { width: 3.4em; text-align: center; }
+.tb-labels span.on { color: rgba(20,28,45,1); font-weight: 700; }
+.scene.night .tb-labels { color: rgba(255,255,255,.8); }
+.scene.night .tb-labels span.on { color: #fff; }

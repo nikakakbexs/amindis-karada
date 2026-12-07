@@ -3,7 +3,7 @@
 // შაბლონის ტანსაცმელი (ჰუდი, სვიტერი, შარვალი) ზუსტად ჯდება. სხვა ნივთები (მაისური, ქურთუკი, შორტი...)
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
-import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER } from './garments.js';
+import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER, TEMPLATES } from './garments.js';
 import { shoeShape, shoeColors, drawShoes, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
@@ -50,24 +50,72 @@ export async function garmentArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
   if (it.category === 'shoes') return shoeArt(it);
   const key = templateFor(it);
-  let cv, cell;
+  let cv, cell, back; // back: იგივე ნივთი ზურგიდან (წარწერის და წინა დეტალების გარეშე), 3D ტრიალისთვის
   if (key && it.icon_url && it.icon_ver >= TEMPLATE_ICON_VER) {
-    const src = it.icon_texts?.length ? await drawTexts(it.icon_url, it.icon_texts) : it.icon_url;
-    cv = toCanvas(await loadImg(src)); cell = 6;
+    const raw = toCanvas(await loadImg(it.icon_url));
+    cv = it.icon_texts?.length ? toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))) : raw; cell = 6;
+    back = backOf(raw, cell, key);
   } else if (key) {
     cv = await paintGarment(key, COLOR[(it.colors || [])[0]] || ''); cell = 1;
+    back = backOf(cv, cell, key);
   } else if (it.icon_url) {
-    const src = it.icon_texts?.length ? await drawTexts(it.icon_url, it.icon_texts) : it.icon_url;
-    cv = trim(toCanvas(await loadImg(src)), HANGER.includes(it.category) ? 60 : 0); cell = 6;
+    const skip = HANGER.includes(it.category) ? 60 : 0;
+    const raw = toCanvas(await loadImg(it.icon_url));
+    cv = it.icon_texts?.length ? trim(toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))), skip) : trim(raw, skip); cell = 6;
     if (!cv) return null;
+    back = it.icon_texts?.length ? trim(raw, skip) : cv;
+    if (!back || back.width !== cv.width || back.height !== cv.height) back = cv;
   } else return null;
   const gw = cv.width / cell, gh = cv.height / cell;
   if (key) {
     const f = TPL_FIT[key](gh);
-    return { cv, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3 };
+    return { cv, back, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3 };
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
-  return { cv, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
+  return { cv, back, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
+}
+// ნივთი ზურგიდან: შაბლონის წინა დეტალები (ლოგოს ადგილი, ჰუდის ზონრები/ჯიბე/კაპიუშონის ღიობი) ქსოვილით ივსება:
+// თითო რიგში მარცხენა და მარჯვენა კიდის ფერებს შორის
+function backOf(src, cell, key) {
+  const tpl = TEMPLATES[key], rects = [...(tpl?.back || []), ...(tpl?.chest ? [[tpl.chest.x, tpl.chest.y, tpl.chest.w, tpl.chest.h, 'v']] : [])];
+  const cv = toCanvas(src, src.width, src.height);
+  if (!rects.length) return cv;
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, im = ctx.getImageData(0, 0, W, H), d = im.data;
+  const at = (x, y) => (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
+  const dark = o => d[o + 3] < 128 || 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2] < 60;
+  for (const [rx, ry, rw, rh, mode] of rects) {
+    if (mode === 'v') { // ზედა რიგის ქსოვილი ქვემოთ მეორდება (სვეტების ჩრდილი რჩება)
+      const sy = Math.max(0, Math.floor((ry - 1.5) * cell));
+      for (let x = Math.floor(rx * cell); x < Math.ceil((rx + rw) * cell) && x < W; x++) {
+        const S = at(x, sy);
+        if (d[S + 3] < 128) continue;
+        for (let y = Math.floor(ry * cell); y < Math.ceil((ry + rh) * cell) && y < H; y++) {
+          const o = at(x, y);
+          if (d[o + 3] >= 128) for (let c = 0; c < 3; c++) d[o + c] = d[S + c];
+        }
+      }
+      continue;
+    }
+    for (let gy = ry; gy < ry + rh; gy++) {
+      const y = Math.floor((gy + 0.5) * cell);
+      // უახლოესი ქსოვილის (არა მუქი, არა გამჭვირვალე) პიქსელი მარცხნივ და მარჯვნივ
+      let l = Math.floor(rx * cell) - 1, r = Math.ceil((rx + rw) * cell);
+      while (l > 0 && dark(at(l, y)) && l > (rx - 8) * cell) l--;
+      while (r < W - 1 && dark(at(r, y)) && r < (rx + rw + 8) * cell) r++;
+      if (dark(at(l, y)) && dark(at(r, y))) continue;
+      if (dark(at(l, y))) l = r; else if (dark(at(r, y))) r = l;
+      const L = at(l, y), R = at(r, y);
+      if (l === r) { l = Math.floor(rx * cell) - 1; r = Math.ceil((rx + rw) * cell); }
+      for (let x = l + 1; x < r; x++) for (let yy = Math.floor(gy * cell); yy < Math.floor((gy + 1) * cell); yy++) {
+        const o = at(x, yy);
+        if (d[o + 3] < 128) continue;
+        const k = Math.round((x - l) / (r - l) * 3) / 3; // 4 ტონი, პიქსელ-არტივით
+        for (let c = 0; c < 3; c++) d[o + c] = Math.round(d[L + c] * (1 - k) + d[R + c] * k);
+      }
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+  return cv;
 }
 // ფეხსაცმელი: ორივე ფეხზე, წინიდან (shoes.js); ფერები ნივთის ხატულიდან. ტერფების ქვედა კიდე ტილოზე: y 251
 // მარცხენა ტერფის ცენტრი x 27, მარჯვენასი 59 (ტილოს პიქსელებში)
@@ -109,6 +157,9 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // კაცუნას ჩაცმა. man: .pxman ელემენტი; stage: ელემენტი, რომლის თავზეც პიქსელები ცვივა (მაგ. სცენა)
 // უკვე ჩაცმული ნივთები (id-ით) რჩება ადგილზე; მოხსნილი იშლება და ძირს ცვივა, ახალი ზემოდან ჩამოდის.
 export async function dressMan(man, items, { stage = man.parentElement, animate = true } = {}) {
+  try { return await dressMan2(man, items, { stage, animate }); } finally { man._3d?.refresh(); }
+}
+async function dressMan2(man, items, { stage, animate }) {
   const box = man.querySelector('.pm-clothes');
   const have = new Map([...box.children].filter(i => i.dataset.id).map(i => [i.dataset.id, i]));
   const keepIds = new Set(items.map(it => String(it.id ?? '')).filter(id => id && have.has(id)));
@@ -118,10 +169,11 @@ export async function dressMan(man, items, { stage = man.parentElement, animate 
     return a && Object.assign(a, { id: String(it.id ?? '') });
   }))).filter(Boolean);
   const old = [...box.children].filter(i => !keepIds.has(i.dataset.id));
+  if (man._3d && (arts.length || old.length)) await man._3d.turnTo(0); // ჩაცმა წინიდან ჩანს
   const imgs = arts.map(a => {
     const img = document.createElement('img');
     img.className = 'pm-cloth'; img.alt = ''; img.dataset.cell = a.cell; img.dataset.id = a.id;
-    img.dataset.cat = a.cat; img.dataset.warmth = a.warmth; img.src = a.cv.toDataURL('image/png');
+    img.dataset.cat = a.cat; img.dataset.warmth = a.warmth; img.src = a.cv.toDataURL('image/png'); img._art = a;
     place(img, a); return img;
   });
   const order = () => [...box.children].sort((a, b) => ORDER[a.dataset.cat] - ORDER[b.dataset.cat] || a.dataset.warmth - b.dataset.warmth)
