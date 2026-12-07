@@ -263,14 +263,17 @@ async function viewWardrobe(view, focusId) {
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
     <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
-  let filter = 'all';
+  // მთავარი გვერდის არჩეული სეტიდან მოვედით: ჯერ მხოლოდ ეს სეტი ჩანს, კაცუნას აცვია
+  const fromSet = !!(focusId && state.outfit?.ids.includes(+focusId));
+  const setIds = new Set(fromSet ? state.outfit.ids : []);
+  let filter = fromSet ? 'set' : 'all';
   const render = () => {
     $('#count', view).textContent = t('items_count', { n: state.items.length });
     const present = CATEGORIES.filter(c => state.items.some(i => i.category === c));
-    $('#filters', view).innerHTML = ['all', ...present].map(c =>
-      `<button class="chip" data-c="${c}" aria-pressed="${c === filter}">${c === 'all' ? t('filter_all') : t('cat_short_' + c)}</button>`).join('');
+    $('#filters', view).innerHTML = [...(setIds.size ? ['set'] : []), 'all', ...present].map(c =>
+      `<button class="chip${c === 'set' ? ' set-chip' : ''}" data-c="${c}" aria-pressed="${c === filter}">${c === 'set' ? `👕 ${t('filter_set')}` : c === 'all' ? t('filter_all') : t('cat_short_' + c)}</button>`).join('');
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
-    const list = state.items.filter(i => filter === 'all' || i.category === filter);
+    const list = state.items.filter(i => filter === 'all' || (filter === 'set' ? setIds.has(i.id) : i.category === filter));
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
         <div class="ph wearable${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}" title="${esc(t('wear_hint'))}">${phInner(it)}</div>
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
@@ -320,7 +323,13 @@ async function viewWardrobe(view, focusId) {
     });
   };
   render();
-  renderScene(view);
+  renderScene(view).then(() => {
+    if (!fromSet || !view.isConnected) return;
+    const box = $('#scene', view), man = $('.pxman', box);
+    box.worn = state.outfit.ids.map(id => state.items.find(i => i.id === id)).filter(Boolean);
+    markWorn(view);
+    if (man) dressMan(man, box.worn, { animate: false });
+  });
   // მთავარი გვერდიდან ნივთზე დაჭერით მოვედით: გადავახვევთ ამ ნივთთან და გამოვყოფთ
   if (focusId) setTimeout(() => {
     const card = $(`.ph[data-id="${+focusId}"]`, view)?.closest('.item');
@@ -474,6 +483,7 @@ async function dressUp(box) {
     btn.innerHTML = `<span class="spinner"></span> ${t('dressing')}`;
     out.innerHTML = '';
     box.worn = set;
+    state.outfit = { ids: set.map(i => i.id), title: o.title || '' }; // გარდერობში გადასვლისას იგივე სეტი გაჰყვება
     if (innerWidth < 820) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await dressMan(man, set, { stage });
     man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
