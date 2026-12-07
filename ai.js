@@ -301,7 +301,7 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
 }
 
 const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'box_2d'],
-  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' },
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
       properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } },
@@ -324,7 +324,8 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `skip care labels, hang tags, size tags, stickers, sewn-in brand labels and logos without letters. Empty array if none. `
       + `"graphics": tight boxes [ymin, xmin, ymax, xmax] 0-1000 of every printed or embroidered picture, logo, emblem or pattern area `
       + `that is part of the garment's design on the FRONT (not tags, labels, stickers, price tags, reflections, wrinkles or shadows). Empty array if none. `
-      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
+      + `"fur": true if the garment has visible fur, faux fur, sherpa or shearling (trim on the hood or collar, fur collar, fluffy lining showing at cuffs or collar), else false. `
+      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);
   const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
@@ -345,7 +346,7 @@ export async function garmentBox({ image, category, subtype, color }) {
     if (box.w < 0.02 || box.h < 0.01) return null;
     return { text, ...box, color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' };
   }).filter(Boolean).slice(0, 6);
-  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, box: valid ? b : null, texts, graphics };
+  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, box: valid ? b : null, texts, graphics };
 }
 
 // ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.

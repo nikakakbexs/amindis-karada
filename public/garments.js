@@ -6,6 +6,43 @@
 export const TEMPLATE_ICON_VER = 8;
 
 export const TEMPLATES = {
+  // ქურთუკები (მხოლოდ outer კატეგორია). რიგი მნიშვნელოვანია: პირველი დამთხვევა იგებს, ბოლოს ზოგადი ბუმბულის ქურთუკი.
+  // ნახატები: tools/draw-coats.py (ბეწვის პიქსელებს alpha 254 აქვს), tools/draw-jacket.py
+  // fur: შაბლონს ბეწვის დეტალი აქვს; furDefault: ბეწვი ჩანს, თუ AI სხვას არ ამბობს. open: გამჭვირვალე ადგილი
+  // (პალტოს V საყელოში), წინიდან ქვედა ტანსაცმელი ჩანს, ზურგიდან ქსოვილით ივსება.
+  parka: { // პარკა ბეწვიანი კაპიუშონით, თეძოს ქვემოთ
+    src: '/clothes/parka.png', base: [219, 198, 171], cats: ['outer'], fur: true, furDefault: true,
+    chest: { x: 50, y: 57, w: 10, h: 7 },
+    back: [[27, 0, 35, 20], [43, 19, 6, 119], [28, 43, 11, 12, 'v'], [50, 43, 11, 12, 'v'], [25, 97, 15, 23, 'v'], [49, 97, 15, 23, 'v']],
+    match: /parka|პარკა|anorak|ანორაკ|fish.?tail|alaska|ალიასკ|fur.?(trim|hood)|ბეწვიანი კაპიუშონ/i,
+    not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hoodie|ჰუდ/i,
+  },
+  sherpa: { // ჯინსის / ქსოვილის ქურთუკი ბეწვის სარჩულით: ბეწვის საყელო, ბეწვი სახელოების ბოლოში
+    src: '/clothes/sherpa.png', base: [219, 198, 171], cats: ['outer'], fur: true,
+    back: [[41, 16, 5, 80], [28, 29, 11, 13], [50, 29, 11, 13]],
+    match: /sherpa|შერპა|shearling|sheepskin|დუბლიონ|trucker|denim|jean|ჯინს|დენიმ|corduroy|ველვეტ|ვილვეტ/i,
+    not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hoodie|ჰუდ|puffer|პუხოვ/i,
+  },
+  bomber: { // ბომბერი: რეზინის საყელო, მანჟეტები და ბოლო, ჯიბე სახელოზე
+    src: '/clothes/bomber.png', base: [219, 198, 171], cats: ['outer'],
+    chest: { x: 50, y: 24, w: 11, h: 9 },
+    back: [[43, 2, 3, 86], [70, 24, 7, 11], [26, 62, 8, 15], [55, 62, 8, 15]],
+    match: /bomber|ბომბერ|flight.?jacket|varsity|baseball.?jacket|კოლეჯის|ma-?1\b/i,
+    not: /vest|gilet|ჟილეტ|hoodie|ჰუდ/i,
+  },
+  leather: { // ტყავის „ბაიკერი“: ირიბი ელვა, ფართო საყელო, ქამარი
+    src: '/clothes/leather.png', base: [219, 198, 171], cats: ['outer'],
+    back: [[25, 5, 39, 32], [46, 50, 3, 41], [26, 58, 8, 15], [55, 58, 8, 15], [55, 30, 8, 7], [24, 82, 6, 7]],
+    match: /leather|ტყავ|biker|moto|perfecto|ბაიკერ|suede|ზამში/i,
+    not: /vest|gilet|ჟილეტ|puffer|პუხოვ|hoodie|ჰუდ/i,
+  },
+  coat: { // პალტო: მუხლამდე, ლაცკანები, ღილები
+    src: '/clothes/coat.png', base: [219, 198, 171], cats: ['outer'],
+    open: [[40, 6, 9, 38]],
+    back: [[26, 4, 37, 41], [39, 44, 9, 102], [24, 100, 14, 7], [51, 100, 14, 7], [53, 40, 9, 3]],
+    match: /over.?coat|pea.?coat|top.?coat|wool|პალტო|trench|ტრენჩ|ლაბადა|duffle|camel.?coat|cashmere|კაშემირ|მატყლ/i,
+    not: /puffer|down|padded|quilted|პუხოვ|ბუმბულ|vest|gilet|ჟილეტ|hoodie|ჰუდ/i,
+  },
   // თბილი ქურთუკი / ბუმბულის კურტკა (მდგომი საყელო, ელვა, ჰორიზონტალური „ბალიშები“, ფუმფულა სახელოები,
   // ირიბი ჯიბეები, რეზინის მანჟეტები და ბოლო). მხოლოდ outer კატეგორიაში; ჯინსის, ტყავის, ბლეიზერის,
   // პალტოს, ქარსაცავის და ჟილეტისთვის არა (მათ თავისი ჩონჩხი სჭირდებათ). ნახატი: tools/draw-jacket.py
@@ -53,6 +90,15 @@ export const TEMPLATES = {
   },
 };
 
+// ბეწვი: AI-მ ფოტოზე ბეწვი დაინახა (aiFur), ან სახელი/ტიპი ამბობს, ან შაბლონისთვის ჩვეულებრივია (furDefault)
+export const FUR_TEXT = /fur|ბეწვ|sherpa|შერპა|shearling|sheepskin|დუბლიონ|teddy|plush|lined|თბილი სარჩულ/i;
+export function furFor(it, aiFur) {
+  const tpl = TEMPLATES[templateFor(it)];
+  if (!tpl?.fur) return false;
+  if (typeof aiFur === 'boolean') return aiFur || FUR_TEXT.test(`${it.subtype || ''} ${it.name || ''}`);
+  return !!tpl.furDefault || FUR_TEXT.test(`${it.subtype || ''} ${it.name || ''}`);
+}
+
 // ნივთისთვის შესაფერისი შაბლონი (ან null)
 export function templateFor(it) {
   const text = `${it.subtype || ''} ${it.name || ''}`;
@@ -94,7 +140,8 @@ function loadImage(src) {
 
 // შაბლონის გადაღებვა: სიკაშკაშე (ჩრდილები) შაბლონიდან, ტონი და გაჯერება ნივთის ფერიდან.
 // logo: არასავალდებულო სურათი (Image/canvas/URL), მკერდზე პატარა პიქსელურად დაჯდება.
-export async function paintGarment(key, color, { logo } = {}) {
+// fur: ბეწვის პიქსელები (alpha 254) ბეწვის ფერად რჩება; თორემ ქსოვილივით იღებება
+export async function paintGarment(key, color, { logo, fur = false } = {}) {
   const tpl = TEMPLATES[key]; if (!tpl) return null;
   const img = await loadImage(tpl.src);
   const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
@@ -110,6 +157,7 @@ export async function paintGarment(key, color, { logo } = {}) {
     const memo = new Map();
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
+      if (px[i + 3] < 255) { px[i + 3] = 255; if (fur) continue; } // ბეწვი
       const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
       let out = memo.get(k);
       if (!out) {
@@ -141,9 +189,9 @@ export async function paintGarment(key, color, { logo } = {}) {
 }
 
 const cache = new Map();
-export function garmentUrl(key, color) {
-  const id = `${key}|${color}`;
-  if (!cache.has(id)) cache.set(id, paintGarment(key, color).then(cv => cv.toDataURL('image/png')));
+export function garmentUrl(key, color, fur = false) {
+  const id = `${key}|${color}|${fur}`;
+  if (!cache.has(id)) cache.set(id, paintGarment(key, color, { fur }).then(cv => cv.toDataURL('image/png')));
   return cache.get(id);
 }
 
@@ -179,7 +227,7 @@ function hydrate(root) {
   });
   root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';
-    garmentUrl(img.dataset.tpl, img.dataset.color).then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
+    garmentUrl(img.dataset.tpl, img.dataset.color, img.dataset.fur === '1').then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
   });
 }
 export function watchGarments(root = document.body) {

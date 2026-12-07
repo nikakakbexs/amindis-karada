@@ -3,7 +3,7 @@
 // შაბლონის ტანსაცმელი (ჰუდი, სვიტერი, შარვალი) ზუსტად ჯდება. სხვა ნივთები (მაისური, ქურთუკი, შორტი...)
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
-import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER, TEMPLATES } from './garments.js';
+import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER, TEMPLATES, furFor } from './garments.js';
 import { shoeShape, shoeColors, drawShoes, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
@@ -13,6 +13,12 @@ const TPL_FIT = {
   sweater: () => ({ x: 0, y: 0, sx: 1, sy: 1 }),
   tshirt: () => ({ x: 6, y: 0, sx: 1, sy: 1 }), // იგივე საყელო, მოკლე სახელოები (ტილო 12 პიქსელით ვიწროა)
   hoodie: () => ({ x: 0, y: 5 - 17 * 83 / 68, sx: 1, sy: 83 / 68 }), // მხრები 17 -> 5, ბოლო 85 -> 88
+  // ქურთუკები: სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო; y = -(საყელოს/კაპიუშონის სიმაღლე) (tools/draw-coats.py PY)
+  parka: () => ({ x: -4, y: -21, sx: 1, sy: 1 }),
+  sherpa: () => ({ x: -4, y: -7, sx: 1, sy: 1 }),
+  bomber: () => ({ x: -4, y: -6, sx: 1, sy: 1 }),
+  leather: () => ({ x: -4, y: -6, sx: 1, sy: 1 }),
+  coat: () => ({ x: -4, y: -8, sx: 1, sy: 1 }),
   jacket: () => ({ x: -4, y: -10, sx: 1, sy: 1 }), // სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო, საყელო 10-ით მაღლა
   pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 138 / h : 1 }), // გრძელი: წელიდან ტერფამდე
 };
@@ -58,7 +64,7 @@ export async function garmentArt(it) {
     cv = it.icon_texts?.length ? toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))) : raw; cell = 6;
     back = backOf(raw, cell, key);
   } else if (key) {
-    cv = await paintGarment(key, COLOR[(it.colors || [])[0]] || ''); cell = 1;
+    cv = await paintGarment(key, COLOR[(it.colors || [])[0]] || '', { fur: furFor(it) }); cell = 1;
     back = backOf(cv, cell, key);
   } else if (it.icon_url) {
     const skip = HANGER.includes(it.category) ? 60 : 0;
@@ -81,7 +87,7 @@ export async function garmentArt(it) {
 function backOf(src, cell, key) {
   const tpl = TEMPLATES[key], rects = [...(tpl?.back || []), ...(tpl?.chest ? [[tpl.chest.x, tpl.chest.y, tpl.chest.w, tpl.chest.h, 'v']] : [])];
   const cv = toCanvas(src, src.width, src.height);
-  if (!rects.length) return cv;
+  if (!rects.length && !tpl?.open) return cv;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, im = ctx.getImageData(0, 0, W, H), d = im.data;
   const at = (x, y) => (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
   const dark = o => d[o + 3] < 128 || 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2] < 60;
@@ -113,6 +119,31 @@ function backOf(src, cell, key) {
         if (d[o + 3] < 128) continue;
         const k = Math.round((x - l) / (r - l) * 3) / 3; // 4 ტონი, პიქსელ-არტივით
         for (let c = 0; c < 3; c++) d[o + c] = Math.round(d[L + c] * (1 - k) + d[R + c] * k);
+      }
+    }
+  }
+  // გამჭვირვალე ადგილი წინ (პალტოს V საყელოში): ზურგიდან ქსოვილია. თითო რიგში ცარიელი მონაკვეთი ივსება
+  // მარცხენა და მარჯვენა ქსოვილის ფერებს შორის
+  for (const [rx, ry, rw, rh] of tpl?.open || []) {
+    for (let y = Math.floor(ry * cell); y < Math.ceil((ry + rh) * cell) && y < H; y++) {
+      let x = Math.floor(rx * cell);
+      const xe = Math.min(W - 1, Math.ceil((rx + rw) * cell));
+      while (x <= xe) {
+        if (d[at(x, y) + 3] >= 128) { x++; continue; }
+        let e = x; while (e + 1 <= xe && d[at(e + 1, y) + 3] < 128) e++;
+        let l = x - 1, r = e + 1;
+        while (l > 0 && dark(at(l, y)) && x - l < 6 * cell) l--;
+        while (r < W - 1 && dark(at(r, y)) && r - e < 6 * cell) r++;
+        if (!dark(at(l, y)) || !dark(at(r, y))) {
+          if (dark(at(l, y))) l = r; else if (dark(at(r, y))) r = l;
+          const L = at(l, y), R = at(r, y);
+          for (let xx = x; xx <= e; xx++) {
+            const o = at(xx, y), k = r === l ? 0 : Math.round((xx - l) / (r - l) * 3) / 3;
+            for (let c = 0; c < 3; c++) d[o + c] = Math.round(d[L + c] * (1 - k) + d[R + c] * k);
+            d[o + 3] = 255;
+          }
+        }
+        x = e + 1;
       }
     }
   }

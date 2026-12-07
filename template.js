@@ -53,7 +53,9 @@ function hslToRgb([h, s, l]) {
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [] } = {}) {
+// fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
+// false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
@@ -88,8 +90,19 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
       }
     }
   }
-  const idx = []; for (let t = 0; t < tw * th; t++) if (has[t]) idx.push(t);
+  const isFur = t => fur && td[t * 4 + 3] === 254;
+  const idx = []; for (let t = 0; t < tw * th; t++) if (has[t] && !isFur(t)) idx.push(t);
   if (idx.length < 50) throw new Error('garment too small');
+  // ბეწვის ფერი: ფოტოს ფერების მედიანა ბეწვის ადგილებში; შაბლონის ბეწვის ტექსტურა (სიკაშკაშე) ზემოდან
+  let furHsl = null, furTplL = 0;
+  if (fur) {
+    const ft = []; for (let t = 0; t < tw * th; t++) if (has[t] && isFur(t)) ft.push(t);
+    if (ft.length) {
+      const med = k => ft.map(t => cell[t * 3 + k]).sort((a, b) => a - b)[ft.length >> 1];
+      furHsl = rgbToHsl([med(0), med(1), med(2)]);
+      furTplL = ft.map(t => rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2]).sort((a, b) => a - b)[ft.length >> 1];
+    }
+  }
 
   // 2) ფერების შემცირება. მთავარი ქსოვილის ფერი = ყველაზე დიდი ჯგუფი; მისი ღია/მუქი ვარიანტები
   //    (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს. სხვა ფერები (წარწერა, ნახატი, ზოლები) რჩება.
@@ -176,7 +189,10 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     if (!td[t * 4 + 3]) continue;
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
     let o;
-    if (tl < OUTLINE_L || !byT.has(t)) o = tc; // კონტური უცვლელი
+    if (isFur(t) && furHsl && tl >= OUTLINE_L) {
+      const [h, sat, l] = furHsl, nl = Math.min(0.97, Math.max(0.04, l + (tl - furTplL) * (l < 0.25 ? 0.6 : 1)));
+      o = hslToRgb([h, Math.min(sat, 0.7), nl]);
+    } else if (tl < OUTLINE_L || !byT.has(t)) o = tc; // კონტური უცვლელი
     else {
       const { c: [h, s, l], fabric: isFab } = hsl[byT.get(t)];
       const lt = isFab ? Math.min(0.9, Math.max(0.2, l)) : l;

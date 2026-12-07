@@ -5,6 +5,7 @@ import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
 import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
+import { furFor } from './public/garments.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -323,7 +324,7 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= TEMPLATE_ICON_VER)) {
     const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
     let icon;
-    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category), { colors: item.colors || [] }); }
+    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category), { colors: item.colors || [], fur: furFor(item) }); }
     catch (err) { console.error('template icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
     await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, TEMPLATE_ICON_VER]);
     return { item: rowToItem(await getItem(u.id, item.id)), how: 'template' };

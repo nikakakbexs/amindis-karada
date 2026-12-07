@@ -166,7 +166,7 @@ function buildModel(B, garments) {
     const pad = 1.3;
     const upd = [];
     for (let y = 0; y < MH; y++) {
-      runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
+      runs(y, i => alpha(g.front[i]) >= 128 || alpha(g.back[i]) >= 128 ? 1 : 0, (x0, x1) => { // წინ გამჭვირვალე ადგილი (V საყელო) ზურგიდან ქსოვილია
         const w = x1 - x0 + 1, a = w / 2, cx = x0 + a;
         // უახლოესი რიგი, სადაც ქვეშ სხეულია (ფართო ბოლოები, კაპიუშონის თავი...)
         let yy = -1;
@@ -194,9 +194,13 @@ function buildModel(B, garments) {
           return blur(blur(m, 2), 2);
         };
         f = drape(fill(f)); k = drape(fill(k));
+        // ფართო ნივთი (პალტო, პარკა) კიდესთან თხელდება, მაგრამ ქვეშ მყოფს (ფეხი, შარვალი) მაინც ფარავს
+        const uf = [], ub = [];
+        for (let x = x0; x <= x1; x++) { uf.push(DF[y * MW + x]); ub.push(DB[y * MW + x]); }
         const poly = [];
         const edge = u => Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(u)), 6)), 1 / 6);
-        const zf = i => (f[i] + pad) * edge((i + 0.5 - a) / a), zb = i => (k[i] + pad) * edge((i + 0.5 - a) / a);
+        const zf = i => Math.max((f[i] + pad) * edge((i + 0.5 - a) / a), uf[i] >= 0 ? uf[i] + 0.7 : 0);
+        const zb = i => Math.max((k[i] + pad) * edge((i + 0.5 - a) / a), ub[i] >= 0 ? ub[i] + 0.7 : 0);
         const mid = (zf(w - 1) - zb(w - 1)) / 2, midL = (zf(0) - zb(0)) / 2;
         poly.push([x1 + 0.99, mid, true]);
         // ზედაპირი სვეტებს შორის გლუვად (საფეხურების გარეშე)

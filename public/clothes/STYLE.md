@@ -65,6 +65,15 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   quilted baffles on body and sleeves (scalloped edge at each stitch line), slanted welt pockets, ribbed cuffs and hem band.
   Built on sweater.png's shape, 4 px wider each side and 10 px taller on top (collar), so it fits over a sweater on the man.
   Only for the `outer` category; not for denim/leather jackets, blazers, wool coats, trench, windbreakers or vests.
+- Coats and jackets drawn by Claude with `tools/draw-coats.py` (all on sweater.png's shape, 4 px wider each side,
+  `outer` category only, first match wins in this order): `parka.png` (fur-trimmed hood, thigh length, zip + snap
+  placket, 4 flap pockets), `sherpa.png` (denim/trucker jacket with fur collar and fur at the cuffs, button front,
+  chest flap pockets), `bomber.png` (rib collar, cuffs and hem, sleeve pocket), `leather.png` (biker: asymmetric zip,
+  wide lapels, belt), `coat.png` (knee-length overcoat, notch lapels, 3 buttons; the V between the lapels is transparent
+  so the top underneath shows, `open` rect fills it on the back view).
+  **Fur:** fur pixels have alpha 254. If the item has fur (AI `fur` flag from the photo, the name, or `furDefault`),
+  the server paints them with the photo's color at that spot and the template's fur texture; otherwise they are normal fabric.
+  Long coats widen quickly below the waist so they cover baggy trousers.
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
   never for shorts or skirts (those need their own skeleton). When the item's photo is long (height / width
