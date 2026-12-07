@@ -302,3 +302,15 @@ img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit
 /* პიქსელური შაბლონი (garments.js): ჩანს მხოლოდ გაფერადების შემდეგ */
 img[data-tpl] { opacity: 0; transition: opacity .15s; }
 img[data-tpl].ready { opacity: 1; }
+
+/* ---------- მთავარი გვერდი: ამინდი -> კაცუნა -> არჩეული ტანსაცმელი ---------- */
+.today .hello { margin: 0; }
+.dress-area { display: grid; gap: 14px; }
+.dress-panel .small-h { font-size: 1rem; margin: 0 0 8px; }
+.dress-panel .outfit { margin: 0; }
+@media (min-width: 820px) {
+  .dress-area { grid-template-columns: minmax(300px, 5fr) 6fr; align-items: start; }
+  .dress-area .scene { position: sticky; top: 80px; }
+}
+.dress-panel .look-main { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.dress-panel .look-cell .ph, .dress-panel .look-cell.wide .ph { aspect-ratio: 1; }

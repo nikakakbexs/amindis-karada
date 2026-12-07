@@ -166,12 +166,13 @@ function getCoords() {
   });
 }
 
+// მთავარი გვერდი: 1) ამინდი 24 საათით; 2) კაცუნა ამინდის სცენაში + „ტანსაცმლის არჩევა“;
+// 3) ქვემოთ მხოლოდ AI-ს არჩეული ნივთები. გარდერობის მართვა ცალკე ჩანართშია.
 async function viewToday(view) {
-  view.innerHTML = `<div class="stack">
-    <h1>${esc(t('hello', { name: state.user.name }))}</h1>
+  view.innerHTML = `<div class="stack today">
+    <p class="hello muted">${esc(t('hello', { name: state.user.name }))}</p>
     <section class="card" id="wx"><span class="spinner"></span> <span class="muted">${t('locating')}</span></section>
-    <section id="pick" hidden class="card stack"></section>
-    <section id="result" class="stack"></section></div>`;
+    <section id="scene" class="dress-area"></section></div>`;
 
   if (!state.coords) {
     const saved = JSON.parse(localStorage.getItem('coords') || 'null');
@@ -200,7 +201,7 @@ async function loadWeather(view) {
     state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`);
   } catch (e) { wx.innerHTML = `<p class="error">${t('weather_failed')}</p>`; return; }
   renderWeather(view);
-  renderPicker(view);
+  renderScene(view, { choose: true });
 }
 
 const COND_ICON = { clear: '☀️', partly_cloudy: '⛅', cloudy: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️',
@@ -224,66 +225,6 @@ function renderWeather(view) {
       <span class="hic">${COND_ICON[h.condition] || ''}</span>
       <b>${Math.round(h.temp)}°</b>
       <span class="small muted">${h.rain_chance >= 20 ? '💧' + h.rain_chance + '%' : '&nbsp;'}</span></div>`).join('')}</div>`;
-}
-
-function renderPicker(view) {
-  const pick = $('#pick', view); pick.hidden = false;
-  const occ = ['everyday', 'smart', 'sport', 'formal'];
-  pick.innerHTML = `<h2>${t('occasion')}</h2>
-    <div class="chips">${occ.map(o => `<button class="chip" data-o="${o}" aria-pressed="${o === state.occasion}">${t('occ_' + o)}</button>`).join('')}</div>
-    <button class="big" id="go">✨ ${t('pick_outfit')}</button>`;
-  pick.querySelectorAll('.chip').forEach(b => b.onclick = () => {
-    state.occasion = b.dataset.o;
-    pick.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === b));
-  });
-  $('#go', pick).onclick = () => getOutfit(view);
-}
-
-async function getOutfit(view) {
-  const out = $('#result', view), go = $('#go', view);
-  go.disabled = true;
-  out.innerHTML = `<div class="card"><span class="spinner"></span> ${t('thinking')}</div>`;
-  try {
-    const [r, items] = await Promise.all([
-      api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion }),
-      api('GET', '/api/items'),
-    ]);
-    const byId = new Map(items.items.map(i => [i.id, i]));
-    if (r.hints?.empty || !r.outfits.length) {
-      out.innerHTML = `<div class="card stack"><p>${t(items.items.length ? 'not_enough' : 'empty_wardrobe')}</p>
-        <a class="btn" href="#/add">${t('nav_add')}</a></div>`;
-      return;
-    }
-    const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip]
-      .filter(Boolean);
-    const sets = r.outfits.map(o => o.item_ids.map(id => byId.get(id)).filter(Boolean));
-    out.innerHTML = r.outfits.map((o, n) => `<article class="card outfit" data-n="${n}">
-        <h3><span>${esc(o.title || t('outfit_n', { n: n + 1 }))}</span>
-          <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
-        <div class="look-wrap">${lookHtml(sets[n])}</div>
-        <button class="secondary mq-toggle">👤 ${t('mq_show')}</button>
-        ${o.reason ? `<p>${esc(o.reason)}</p>` : ''}</article>`).join('') +
-      hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('');
-    out.querySelectorAll('.outfit').forEach(card => {
-      const set = sets[+card.dataset.n], btn = $('.mq-toggle', card), wrap = $('.look-wrap', card);
-      let on = false;
-      btn.onclick = async () => {
-        on = !on;
-        if (!on) { wrap.innerHTML = lookHtml(set); btn.textContent = `👤 ${t('mq_show')}`; return; }
-        const missing = needIcon(set);
-        btn.disabled = true;
-        if (missing.length) await iconsFor(missing, (i, total) => {
-          btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
-        });
-        wrap.innerHTML = `<div class="look mq-look"><div class="mq">${manHtml()}</div></div>`;
-        btn.disabled = false;
-        dressMan($('.pxman', wrap), set, { stage: $('.mq-look', wrap) });
-        btn.textContent = `📷 ${t('mq_photos')}`;
-      };
-    });
-  } catch (e) {
-    out.innerHTML = `<p class="error">${errText(e)}</p>`;
-  } finally { go.disabled = false; }
 }
 
 // ---------- გარდერობი ----------
@@ -454,11 +395,16 @@ async function sceneCoords() {
   return state.coords;
 }
 
-async function renderScene(view) {
+// choose: true -> მთავარ გვერდზე: სცენის ქვეშ „სად მიდიხარ?“ და „ტანსაცმლის არჩევა“, შედეგად მხოლოდ არჩეული ნივთები.
+// choose: false -> გარდერობში: სცენა მხოლოდ საცდელად (ნივთზე დაჭერით ეცმევა).
+const OCCASIONS = ['everyday', 'smart', 'sport', 'formal'];
+async function renderScene(view, { choose = false } = {}) {
   const box = $('#scene', view);
+  if (!box) return;
   box.innerHTML = `<div class="scene sky-cloudy"><div class="scene-msg"><span class="spinner"></span></div></div>`;
   await sceneCoords();
   try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
+  if (!box.isConnected) return;
   const f = state.forecast, cur = f?.current;
   const kind = cur ? sceneKind(cur) : 'partly';
   const windy = (cur?.wind ?? 0) >= 20;
@@ -467,26 +413,47 @@ async function renderScene(view) {
       ${night && (kind === 'clear' || kind === 'partly') ? '<div class="moon"></div>' : ''}
       ${sceneFx(kind, windy, night)}
       <div class="ground"></div>
-      ${cur ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
+      ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
       <div class="figure-wrap">${manHtml()}</div>
     </div>
-    <div class="scene-actions"><button class="big" id="dress">👕 ${t('choose_clothes')}</button></div>
-    <div id="dressed" class="stack"></div>`;
+    ${choose ? `<div class="dress-panel stack">
+      <div><h2 class="small-h">${t('occasion')}</h2>
+        <div class="chips">${OCCASIONS.map(o => `<button class="chip" data-o="${o}" aria-pressed="${o === state.occasion}">${t('occ_' + o)}</button>`).join('')}</div></div>
+      <button class="big" id="dress">👕 ${t('choose_clothes')}</button>
+      <div id="dressed" class="stack"></div></div>` : ''}`;
+  if (!choose) return;
+  box.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    state.occasion = b.dataset.o; box.result = null;
+    box.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('#dress', box).innerHTML = `👕 ${t('choose_clothes')}`;
+  });
   $('#dress', box).onclick = () => dressUp(box);
 }
 
+// AI ირჩევს რამდენიმე ჩაცმულობას; „სხვა ვარიანტი“ ჯერ მათ შორის გადადის, ბოლოს ახლებს სთხოვს
 async function dressUp(box) {
   const btn = $('#dress', box), out = $('#dressed', box), man = $('.pxman', box), stage = $('.scene', box);
   btn.disabled = true;
-  btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
   try {
-    const [r, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, occasion: 'everyday' }), api('GET', '/api/items')]);
-    state.items = all.items;
-    const byId = new Map(all.items.map(i => [i.id, i]));
-    box.pick = ((box.pick ?? -1) + 1) % Math.max(1, r.outfits?.length || 1);
-    const o = r.outfits?.[box.pick];
-    if (!o) { out.innerHTML = `<div class="card"><p>${t(all.items.length ? 'not_enough' : 'empty_wardrobe')}</p></div>`; return; }
+    let r = box.result;
+    if (!r || box.pick + 1 >= r.outfits.length) {
+      btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
+      const [res, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion }), api('GET', '/api/items')]);
+      state.items = all.items;
+      r = box.result = { ...res, outfits: res.outfits || [], total: all.items.length };
+      box.pick = -1;
+    }
+    box.pick += 1;
+    const o = r.outfits[box.pick];
+    const byId = new Map(state.items.map(i => [i.id, i]));
+    if (r.hints?.empty || !o) {
+      box.result = null;
+      out.innerHTML = `<div class="card stack"><p>${t(r.total ? 'not_enough' : 'empty_wardrobe')}</p>
+        <a class="btn" href="#/add">${t('nav_add')}</a></div>`;
+      btn.innerHTML = `👕 ${t('choose_clothes')}`;
+      return;
+    }
     const set = o.item_ids.map(id => byId.get(id)).filter(Boolean);
     const missing = needIcon(set);
     if (missing.length) await iconsFor(missing, (i, total) => {
@@ -494,21 +461,22 @@ async function dressUp(box) {
     });
     // ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა, მერე ცოტას ახტება
     btn.innerHTML = `<span class="spinner"></span> ${t('dressing')}`;
+    out.innerHTML = '';
     box.worn = set;
+    if (innerWidth < 820) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await dressMan(man, set, { stage });
-    markWorn(document);
     man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
-    out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: 1 }))}</span>
+    const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip].filter(Boolean);
+    out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: box.pick + 1 }))}</span>
         <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
       ${lookHtml(set)}${o.reason ? `<p>${esc(o.reason)}</p>` : ''}
-      ${r.tip ? `<div class="tip"><b>${t('tip')}:</b> ${esc(r.tip)}</div>` : ''}</article>`;
+      ${hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('')}</article>`;
     btn.innerHTML = `🔄 ${t('choose_again')}`;
   } catch (e) {
     out.innerHTML = `<p class="error">${errText(e)}</p>`;
     btn.innerHTML = `👕 ${t('choose_clothes')}`;
   } finally { btn.disabled = false; }
 }
-
 
 // ---------- ნივთის ფორმა (დამატებისას და რედაქტირებისას) ----------
 function itemForm(item = {}) {
