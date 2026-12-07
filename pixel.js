@@ -6,7 +6,7 @@
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
 import { aiEnabled, garmentBox, drawProduct } from './ai.js';
 import { templateFor, photoOnTemplate } from './template.js';
-import { furFor } from './public/garments.js';
+import { furFor, subtypeForKind } from './public/garments.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 
 export const ICON_VERSION = 4; // 3: წარწერები, 4: ნაგვის მოშორება
@@ -204,13 +204,20 @@ export async function pixelate(img, info = {}) {
 // მთავარი: ფოტოდან პიქსელური ხატულა. info: { category, subtype, color } (ინგლისურად), item: ჩვენი ნივთი.
 // აბრუნებს { mediaType, base64, how: 'photo' | 'redrawn' | 'full' }
 export async function makeIcon(img, item, info) {
+  const out = { sub: null };
+  const r = await makeIconInner(img, item, info, out);
+  return out.sub ? { ...r, subtype: out.sub } : r;
+}
+async function makeIconInner(img, item, info, out) {
   const sharp = await getSharp();
   const small = { mediaType: 'image/jpeg', base64: (await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
     .resize(768, 768, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer()).toString('base64') };
   const kind = item.category;
   let clean = true, texts = [], graphics = [], aiFur;
   if (aiEnabled()) {
-    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; graphics = g.graphics || []; aiFur = g.fur; }
+    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; graphics = g.graphics || []; aiFur = g.fur;
+      // ქურთუკის სახეობა ფოტოდან: სახელით სხვა შაბლონზე მოხვდა (მაგ. „ზამთრის ქურთუკი“, ფოტოზე კი პარკაა)
+      const sub = subtypeForKind(item, g.kind); if (sub) { item = { ...item, subtype: sub }; out.sub = sub; } }
     catch (err) { console.error('garment check failed:', err.message); }
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)

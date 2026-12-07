@@ -4,6 +4,16 @@
 
 // სერვერის template.js-ის TEMPLATE_ICON_VER-ს უნდა ემთხვეოდეს: ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული
 export const TEMPLATE_ICON_VER = 8;
+// ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
+export const OUTER_ICON_VER = 9;
+export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : TEMPLATE_ICON_VER;
+// AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
+export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
+const KIND_TPL = { puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
+export function subtypeForKind(it, kind) {
+  if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
+  return OUTER_KINDS[kind];
+}
 
 export const TEMPLATES = {
   // ქურთუკები (მხოლოდ outer კატეგორია). რიგი მნიშვნელოვანია: პირველი დამთხვევა იგებს, ბოლოს ზოგადი ბუმბულის ქურთუკი.

@@ -5,7 +5,7 @@ import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
 import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
-import { furFor } from './public/garments.js';
+import { furFor, tplIconVer } from './public/garments.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -321,12 +321,12 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   const item = rowToItem(await getItem(u.id, +p.id));
   const tpl = templateFor(item);
   // ფოტო აღარ გვაქვს, მაგრამ ძველი ხატულა არის: შაბლონის ტიპის ნივთს ხატულიდან გადავხატავთ შაბლონზე
-  if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= TEMPLATE_ICON_VER)) {
+  if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= tplIconVer(item))) {
     const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
     let icon;
     try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category), { colors: item.colors || [], fur: furFor(item) }); }
     catch (err) { console.error('template icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
-    await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, TEMPLATE_ICON_VER]);
+    await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, tplIconVer(item)]);
     return { item: rowToItem(await getItem(u.id, item.id)), how: 'template' };
   }
   if (!item.has_image) throw new HttpError(422, 'no_photo');
@@ -334,9 +334,11 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   let icon;
   try { icon = await makeIcon({ mediaType: img.media_type, base64: img.data }, item, photoInfo(item)); }
   catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
+  // AI-მ ფოტოზე სხვა სახეობის ქურთუკი დაინახა: ვინახავთ, რომ ბრაუზერმაც იგივე შაბლონი აირჩიოს
+  if (icon.subtype) { await q('UPDATE items SET subtype = $2 WHERE id = $1', [item.id, icon.subtype]); item.subtype = icon.subtype; }
   await q(`INSERT INTO item_icons (item_id, data, ver, texts) VALUES ($1, $2, $3, $4)
     ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, texts = EXCLUDED.texts, created_at = now()`,
-    [item.id, icon.base64, icon.tpl ? TEMPLATE_ICON_VER : ICON_VERSION, icon.texts?.length ? JSON.stringify(icon.texts) : null]);
+    [item.id, icon.base64, icon.tpl ? tplIconVer(item) : ICON_VERSION, icon.texts?.length ? JSON.stringify(icon.texts) : null]);
   // ინტერნეტიდან აღებულ ფოტოს აღარ ვინახავთ: რჩება პიქსელური ხატულა და პროდუქტის ბმული.
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
   // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით

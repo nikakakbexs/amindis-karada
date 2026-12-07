@@ -3,7 +3,7 @@
 // შაბლონის ტანსაცმელი (ჰუდი, სვიტერი, შარვალი) ზუსტად ჯდება. სხვა ნივთები (მაისური, ქურთუკი, შორტი...)
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
-import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER, TEMPLATES, furFor } from './garments.js';
+import { templateFor, paintGarment, drawTexts, tplIconVer, TEMPLATES, furFor } from './garments.js';
 import { shoeShape, shoeColors, drawShoes, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
@@ -59,7 +59,7 @@ export async function garmentArt(it) {
   if (it.category === 'shoes') return shoeArt(it);
   const key = templateFor(it);
   let cv, cell, back; // back: იგივე ნივთი ზურგიდან (წარწერის და წინა დეტალების გარეშე), 3D ტრიალისთვის
-  if (key && it.icon_url && it.icon_ver >= TEMPLATE_ICON_VER) {
+  if (key && it.icon_url && it.icon_ver >= tplIconVer(it)) {
     const raw = toCanvas(await loadImg(it.icon_url));
     cv = it.icon_texts?.length ? toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))) : raw; cell = 6;
     back = backOf(raw, cell, key);
