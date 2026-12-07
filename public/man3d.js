@@ -150,7 +150,14 @@ function sideTex(cv) {
   const colH = x => { let n = 0; for (let y = 0; y < h; y++) if (alpha(d[y * w + x]) >= 128) n++; return n; };
   let L = 0, R = 0;
   for (let x = 0; x < w / 4; x++) { L += colH(x); R += colH(w - 1 - x); }
-  return { w, h, d, toeRight: L > R };
+  // თითო რიგის სიგრძე (ქუსლიდან ცხვრამდე): ამით 3D-ში ფეხსაცმელს ზუსტად ნივთის ფორმა აქვს
+  const spans = [];
+  for (let y = 0; y < h; y++) {
+    let l = -1, r = -1;
+    for (let x = 0; x < w; x++) if (alpha(d[y * w + x]) >= 128) { if (l < 0) l = x; r = x; }
+    spans.push(l < 0 ? null : [l, r + 1]);
+  }
+  return { w, h, d, toeRight: L > R, spans };
 }
 function shoeRings(g, gi, DF, DB) {
   const S = g.side;
@@ -167,13 +174,27 @@ function shoeRings(g, gi, DF, DB) {
     runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
       const a = (x1 - x0 + 1) / 2, c = Math.round(x0 + a - 0.5);
       let bot = y; while (bot + 1 < MH && alpha(g.front[(bot + 1) * MW + c]) >= 128) bot++;
-      const A = Math.max(a, 3), sh = shoeProfile(bot - y, A);
-      if (S) { // გვერდზე: ნივთის ნამდვილი გვერდითი ხედი (ქუსლი უკან, ცხვირი წინ)
-        const zMin = -1.25 * A, zMax = 2.45 * A, v = (y - top + 0.5) / Math.max(1, bot - top + 1);
-        const sy = Math.min(S.h - 1, Math.max(0, Math.floor(v * S.h)));
+      const A = Math.max(a, 3);
+      let sh = shoeProfile(bot - y, A);
+      if (S) {
+        // ნივთის გვერდითი ხატულიდან: ამ სიმაღლეზე სად იწყება (ქუსლი) და სად მთავრდება (ცხვირი) ფეხსაცმელი.
+        // სიგრძე ძირის სიგანიდან (ფეხსაცმელი ~3.9-ჯერ გრძელია ნახევარსიგანეზე), ტერფის ღერძი ქუსლიდან 32%-ზე
+        let sl = c, sr = c; while (sl > 0 && alpha(g.front[bot * MW + sl - 1]) >= 128) sl--; while (sr < MW - 1 && alpha(g.front[bot * MW + sr + 1]) >= 128) sr++;
+        const A0 = Math.max(3, (sr - sl + 1) / 2), Lz = 3.9 * A0, H = 0.32 * Lz;
+        const v = (y - top + 0.5) / Math.max(1, bot - top + 1);
+        let sy = Math.min(S.h - 1, Math.max(0, Math.floor(v * S.h)));
+        for (let k = 0; k < S.h && !S.spans[sy]; k++) sy = S.spans[sy + k] ? sy + k : S.spans[sy - k] ? sy - k : sy;
+        const sp = S.spans[sy];
+        const zOf = x => (S.toeRight ? x : S.w - x) / S.w * Lz - H; // x: ხატულის სვეტის კიდე
+        if (sp) {
+          const [l, r] = sp, zs = [zOf(l), zOf(r)];
+          let F = Math.max(...zs), K = -Math.min(...zs);
+          if (F + K < 2) F += 1, K += 1;
+          sh = { b: (F + K) / 2, cz: (F - K) / 2, n: 2.2 };
+        }
+        // გვერდზე: ნივთის ნამდვილი გვერდითი ხედი (ქუსლი უკან, ცხვირი წინ, ლოგო, ძირი)
         sh.side = z => {
-          let u = (z - zMin) / (zMax - zMin); if (!S.toeRight) u = 1 - u;
-          const sx = Math.min(S.w - 1, Math.max(0, Math.floor(u * S.w)));
+          const u = (z + H) / Lz, sx = Math.min(S.w - 1, Math.max(0, Math.floor(S.toeRight ? u * S.w : S.w - u * S.w)));
           for (let k = 0; k < S.h; k++) { // გამჭვირვალეზე: ქვემოთ/ზემოთ უახლოესი ფერი
             for (const yy of [sy + k, sy - k]) { const c = S.d[yy * S.w + sx]; if (yy >= 0 && yy < S.h && alpha(c) >= 128) return c; }
           }
