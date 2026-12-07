@@ -11,7 +11,7 @@ import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
+import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
@@ -222,11 +222,27 @@ route('POST', '/api/images/search-photo', async req => {
       lens_url = `${base}/api/tmp/${token}`;
     } catch (err) { console.error('tmp image failed:', err.message); }
   }
+  let found;
   try {
-    const found = await findGarmentImages({ queries, lens_url, brand: label.brand, brand_domain: label.brand_domain,
-      subtype, color }, category);
-    return { ...found, item: combo, image_search: true };
+    found = await findProductImages({ queries, lens_url, brand: label.brand, brand_domain: label.brand_domain,
+      article_code: label.article_code, subtype, color, limit: 20 });
   } catch (err) { console.error('photo search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+  // მსგავსი არ გვინდა: AI თითოეულს ადარებს მომხმარებლის ფოტოს და ტოვებს მხოლოდ ზუსტად იგივე მოდელს
+  let exact = [], similar = found.candidates.slice(0, 6);
+  if (found.candidates.length && aiEnabled()) {
+    try {
+      const thumbs = await Promise.all(found.candidates.map(c => fetchThumb(c.thumb)));
+      const withImg = found.candidates.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
+      if (withImg.length) {
+        const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype });
+        const order = [...m.packshot, ...m.same.filter(i => !m.packshot.includes(i))];
+        exact = order.map(i => ({ ...withImg[i].c, exact: true, packshot: m.packshot.includes(i) }));
+        similar = withImg.filter((_, i) => !m.same.includes(i)).map(x => x.c).slice(0, 6);
+      }
+    } catch (err) { console.error('exact match failed:', err.message); }
+  }
+  return { candidates: exact.slice(0, 9), similar, queries: found.queries, item: combo, image_search: true,
+    debug: b.debug === true ? found.candidates.map(c => `${c.lens || ''} ${c.source} | ${c.title}`) : undefined };
 });
 
 route('GET', '/api/tmp/:token', async (req, res, p) => {

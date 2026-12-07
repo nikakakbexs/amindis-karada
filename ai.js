@@ -546,3 +546,28 @@ export async function combineLabelPhoto({ photo, label = {}, lang = 'ka' }) {
     model_name: r.model_name ? String(r.model_name).slice(0, 80) : null,
   };
 }
+
+// ზუსტი დამთხვევის შემოწმება: მომხმარებლის ფოტო (პირველი სურათი) vs ნაპოვნი ფოტოები.
+// აბრუნებს { same: [...], packshot: [...] }: same — ზუსტად იგივე მოდელი (არა მსგავსი), packshot — მათგან ნივთი მარტოა.
+const SAME_SCHEMA = { type: 'object', additionalProperties: false, required: ['same', 'packshot'],
+  properties: { same: { type: 'array', items: { type: 'integer' } }, packshot: { type: 'array', items: { type: 'integer' } } } };
+
+export async function matchSameProduct({ photo, images, brand, subtype }) {
+  const text = await generate({
+    images: [photo, ...images],
+    schema: SAME_SCHEMA,
+    effort: 'low',
+    prompt: `The FIRST image is the owner's own photo of their garment${subtype ? ` (${subtype})` : ''}${brand ? `, brand ${brand}` : ''}. `
+      + `The other ${images.length} images (numbered 0 to ${images.length - 1}, in order after the first) are web search results. `
+      + `List in "same" ONLY the results that show exactly the same product model as the owner's garment: same cut and length, same color, `
+      + `same pockets (number, shape, position), same zip/buttons, same hood and fur trim, same quilting/stitching and the same small details. `
+      + `A merely similar garment (another brand's or another model's ${subtype || 'garment'}, even of the same color) must NOT be listed. `
+      + `Ignore lighting, angle, wrinkles and whether it is worn. If unsure, leave it out. `
+      + `Then list in "packshot" the "same" results where the garment is shown alone (no person), on a plain background. `
+      + `Reply as JSON {"same": [indices], "packshot": [indices]}.`,
+  });
+  const r = extractJson(text);
+  const ok = a => (Array.isArray(a) ? [...new Set(a.filter(i => Number.isInteger(i) && i >= 0 && i < images.length))] : []);
+  const same = ok(r.same);
+  return { same, packshot: ok(r.packshot).filter(i => same.includes(i)) };
+}

@@ -51,12 +51,12 @@ async function imageSearch(q) {
 }
 
 // Google Lens (Serper): ფოტოთი ძიება. url უნდა იყოს საჯაროდ ხელმისაწვდომი ფოტოს მისამართი.
-async function lensSearch(url) {
-  const data = await serper('lens', { url });
+async function lensSearch(url, q) {
+  const data = await serper('lens', q ? { url, q } : { url });
   const list = [...(data.organic || []), ...(data.visualMatches || data.visual_matches || []), ...(data.images || [])];
   return list
     .map(x => ({ image: x.imageUrl || x.image || x.thumbnailUrl, thumb: x.thumbnailUrl || x.thumbnail || x.imageUrl || x.image,
-      title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null, lens: true }))
+      title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null, lens: q ? 'q' : true }))
     .filter(x => /^https?:\/\//.test(x.image || '') && /^https?:\/\//.test(x.thumb || '') && !/\.svg(\?|$)/i.test(x.image));
 }
 
@@ -99,7 +99,10 @@ export async function findProductImages(info) {
   const queries = [];
   const add = (kind, q) => { if (q && q.trim()) { queries.push(q.trim()); tasks.push(kind === 'page' ? pagesFor(q.trim(), sites) : imageSearch(q.trim())); } };
 
-  if (info.lens_url) { tasks.push(lensSearch(info.lens_url)); queries.push(''); } // ფოტოთი ძიება (Google Lens)
+  if (info.lens_url) { // ფოტოთი ძიება (Google Lens); ბრენდით ერთად = ისე, როგორც Lens-ში ფოტოს + ტექსტის დამატება
+    tasks.push(lensSearch(info.lens_url)); queries.push('');
+    if (brand) { tasks.push(lensSearch(info.lens_url, [brand, info.article_code].filter(Boolean).join(' '))); queries.push(''); }
+  }
   if (info.queries?.length) { // იარლიყი + ფოტო ერთად (AI-ს მიერ შედგენილი ფრაზები)
     add('page', info.queries[0]);
     info.queries.forEach(q => add('img', q));

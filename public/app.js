@@ -601,7 +601,7 @@ function viewAdd(view) {
     // იარლიყის რეჟიმში იარლიყის ფოტო არ ინახება: ვირჩევთ ინტერნეტში ნაპოვნ ფოტოს ან ნივთის ფოტოს
     const labelMode = mode === 'label';
     let candidates = found.candidates, choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' }, ownPhoto = null;
-    let photoSearched = false; // მე-2 ნაბიჯი (იარლიყი + ნივთის ფოტო) უკვე გაკეთდა
+    let photoSearched = false, similar = [], showSimilar = false; // მე-2 ნაბიჯი (იარლიყი + ნივთის ფოტო) უკვე გაკეთდა
     step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
       ${labelMode ? `<div class="stack" id="pickphoto">
         <h3 style="margin:0">${t('pick_photo_title')}</h3>
@@ -636,7 +636,13 @@ function viewAdd(view) {
           ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
         <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
         <button type="button" class="cand opt" data-none="1" aria-pressed="${choice.kind === 'none'}"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>
-      </div>${candidates.length ? step2box : ''}`;
+      </div>${candidates.length ? step2box : ''}
+      ${photoSearched && similar.length ? (showSimilar ? `<p class="small muted">${t('similar_hint')}</p><div class="cands">
+        ${similar.map((c, i) => `<button type="button" class="cand" data-s="${i}" aria-pressed="${choice.kind === 'sim' && choice.i === i}">
+          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}</div>`
+        : `<button type="button" class="secondary" id="showsim">${t('show_similar')} (${similar.length})</button>`) : ''}`;
+      box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { choice = { kind: 'sim', i: +b.dataset.s }; renderCands(); });
+      const ss = box.querySelector('#showsim'); if (ss) ss.onclick = () => { showSimilar = true; renderCands(); };
       box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { choice = { kind: 'web', i: +b.dataset.i }; renderCands(); });
       box.querySelectorAll('[data-own]').forEach(b => b.onclick = () => $(b.dataset.own === 'cam' ? '#own_cam' : '#own_gal', step2).click());
       box.querySelector('[data-none]').onclick = () => { choice = { kind: 'none' }; renderCands(); };
@@ -663,6 +669,7 @@ function viewAdd(view) {
             category: $('#f_category', step2).value, color: pressed[0] } });
           photoSearched = true;
           candidates = r.candidates || [];
+          similar = r.similar || []; showSimilar = false;
           if (r.queries?.[0] && $('#iq', step2)) $('#iq', step2).value = r.queries[0];
           const it = r.item;
           if (it) {
@@ -712,8 +719,8 @@ function viewAdd(view) {
         const body = { item: data, source: mode };
         if (!labelMode) body.image = image;
         else if (choice.kind === 'own') body.image = ownPhoto;
-        else if (choice.kind === 'web') {
-          const c = candidates[choice.i];
+        else if (choice.kind === 'web' || choice.kind === 'sim') {
+          const c = (choice.kind === 'sim' ? similar : candidates)[choice.i];
           body.image_url = c.image;
           body.image_thumb = c.thumb;
           if (!data.product_url && c.link) data.product_url = c.link;
