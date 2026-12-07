@@ -20,14 +20,14 @@ const TPL_FIT = {
   leather: () => ({ x: -4, y: -6, sx: 1, sy: 1 }),
   coat: () => ({ x: -4, y: -8, sx: 1, sy: 1 }),
   jacket: () => ({ x: -4, y: -10, sx: 1, sy: 1 }), // სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო, საყელო 10-ით მაღლა
-  pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 138 / h : 1 }), // გრძელი: წელიდან ტერფამდე
+  pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 128 / h : 1 }), // გრძელი: წელიდან ტერფის თავამდე (ფეხსაცმელი ჩანს)
 };
 // შაბლონის გარეშე ნივთები: ყუთი, სადაც ხატულა ეტევა (პროპორციის დაცვით)
 const BOX = {
   top: { x: -1, y: -1, w: 83, h: 90, al: 'top' },
   outer: { x: -3, y: -4, w: 87, h: 106, al: 'top' },
   dress: { x: 4, y: -1, w: 72, h: 152, al: 'top' },
-  bottom: { x: 15, y: 62, w: 50, h: 142, al: 'top' },
+  bottom: { x: 15, y: 62, w: 50, h: 130, al: 'top' }, // ფეხსაცმელს არ ფარავს
   shoes: { x: 13, y: 186, w: 54, h: 22, al: 'bottom' },
 };
 const ORDER = { shoes: 1, bottom: 2, dress: 3, top: 3, outer: 4 };
@@ -171,16 +171,16 @@ function backOf(src, cell, key) {
 // ფეხსაცმელი: ორივე ფეხზე, წინიდან (shoes.js); ფერები ნივთის ხატულიდან. ტერფების ქვედა კიდე ტილოზე: y 251
 // მარცხენა ტერფის ცენტრი x 27, მარჯვენასი 59 (ტილოს პიქსელებში)
 async function shoeArt(it) {
-  let colors = null;
+  let colors = null, side = null; // side: ნივთის საკუთარი გვერდითი ხატულა, 3D-ში ფეხსაცმლის გვერდებზე ჩანს
   if (it.icon_url) {
-    try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) colors = shoeColors(cv, 6); } catch { /* ფერი ნივთიდან */ }
+    try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) { colors = shoeColors(cv, 6); side = cv; } } catch { /* ფერი ნივთიდან */ }
   }
   if (!colors) {
     const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));
     colors = { upper: a || [120, 120, 120], sole: [236, 232, 224], accent: b && it.colors[1] !== 'white' ? b : null };
   }
   const shape = shoeShape(it), cv = drawShoes(shape, colors, 11);
-  return { cv, cell: 1, x: 17 - OX, y: 252 - shape.length - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
+  return { cv, side, cell: 1, x: 17 - OX, y: 252 - shape.length - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
 }
 let COLOR = {};
 export function setColors(map) { COLOR = map; }

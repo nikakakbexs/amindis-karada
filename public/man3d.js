@@ -113,7 +113,8 @@ function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null,
       if (alpha(color) < 128) color = front[row + Math.max(lo, Math.min(hi, raw))];
       if (alpha(color) < 128) continue;
       // გვერდიდან ყურებისას (კადრში კუთხე > 15°) გვერდითი კედელი რიგის ტიპურ ფერს იღებს
-      const side = Math.abs(nx) > 0.5 && sideF ? (isFront ? sideF : sideB) : color;
+      let side = Math.abs(nx) > 0.5 && sideF ? (isFront ? sideF : sideB) : color;
+      if (sh.side && Math.abs(nx) > 0.45) side = sh.side(z) || side;
       P.x.push(x - CX); P.z.push(z); P.nx.push(nx); P.nz.push(nz); P.y.push(y);
       P.c.push(color); P.c2.push(side); P.bias.push(isFront ? biasFront : biasBack); P.lid.push(lid);
     }
@@ -127,6 +128,61 @@ function runs(y, key, cb) {
     if (!k) { x++; continue; }
     let e = x; while (e + 1 < MW && key(y * MW + e + 1) === k) e++;
     cb(x, e, k); x = e + 1;
+  }
+}
+
+// ფეხსაცმელი: წინა ხედის ნახატი, გვერდიდან კი ნამდვილი ფორმა — გრძელი ძირი, ცხვირი წინ და დაბლა იხრება,
+// ქუსლი უკან, ზემოთ ყელი (ჩექმაზე მაღალი). d = რამდენი რიგია ძირამდე; ზომები ფეხსაცმლის ნახევარსიგანეზე (a)
+function shoeProfile(d, a) {
+  const TOE = 9; // ცხვრის სიმაღლე რიგებში
+  let F, K;
+  if (d <= 1) F = 2.45 * a, K = 1.25 * a;                       // ძირი: ყველაზე გრძელი
+  else if (d <= TOE) {                                          // ცხვირი: ზემოთ მრგვლად ვიწროვდება
+    const k = (d - 1) / (TOE - 1);
+    F = a * (1.05 + 1.4 * Math.pow(Math.max(0, 1 - Math.pow(k, 2.2)), 0.5));
+    K = a * (1.2 - 0.1 * k);
+  } else F = a * 1.0, K = a * 1.05;                             // ყელი / ტერფის თავი (ჩექმის ყელი)
+  return { b: (F + K) / 2, cz: (F - K) / 2, n: d <= 1 ? 2.6 : 2.2 };
+}
+// ფეხსაცმლის გვერდითი ხატულა: პიქსელები + რომელ მხარესაა ცხვირი (ქუსლის მხარე უფრო მაღალია)
+function sideTex(cv) {
+  const w = cv.width, h = cv.height, d = new Uint32Array(cv.getContext('2d').getImageData(0, 0, w, h).data.buffer);
+  const colH = x => { let n = 0; for (let y = 0; y < h; y++) if (alpha(d[y * w + x]) >= 128) n++; return n; };
+  let L = 0, R = 0;
+  for (let x = 0; x < w / 4; x++) { L += colH(x); R += colH(w - 1 - x); }
+  return { w, h, d, toeRight: L > R };
+}
+function shoeRings(g, gi, DF, DB) {
+  const S = g.side;
+  let top = MH; for (let i = 0; i < g.front.length; i++) if (alpha(g.front[i]) >= 128) { top = Math.floor(i / MW); break; }
+  // ქუსლი (ზურგიდან): თასმები და ენა არ ჩანს — თითო რიგი მისი ტიპური ფერით, კონტური კიდეზე რჩება
+  const back = g.front.slice();
+  for (let y = top; y < MH; y++) runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
+    const cs = []; for (let x = x0; x <= x1; x++) cs.push(g.front[y * MW + x]);
+    cs.sort((p, q) => luma(p) - luma(q)); const m = cs[Math.floor(cs.length * 0.6)];
+    for (let x = x0 + 1; x < x1; x++) back[y * MW + x] = m;
+  });
+  g = { ...g, back };
+  for (let y = 0; y < MH; y++) {
+    runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
+      const a = (x1 - x0 + 1) / 2, c = Math.round(x0 + a - 0.5);
+      let bot = y; while (bot + 1 < MH && alpha(g.front[(bot + 1) * MW + c]) >= 128) bot++;
+      const A = Math.max(a, 3), sh = shoeProfile(bot - y, A);
+      if (S) { // გვერდზე: ნივთის ნამდვილი გვერდითი ხედი (ქუსლი უკან, ცხვირი წინ)
+        const zMin = -1.25 * A, zMax = 2.45 * A, v = (y - top + 0.5) / Math.max(1, bot - top + 1);
+        const sy = Math.min(S.h - 1, Math.max(0, Math.floor(v * S.h)));
+        sh.side = z => {
+          let u = (z - zMin) / (zMax - zMin); if (!S.toeRight) u = 1 - u;
+          const sx = Math.min(S.w - 1, Math.max(0, Math.floor(u * S.w)));
+          for (let k = 0; k < S.h; k++) { // გამჭვირვალეზე: ქვემოთ/ზემოთ უახლოესი ფერი
+            for (const yy of [sy + k, sy - k]) { const c = S.d[yy * S.w + sx]; if (yy >= 0 && yy < S.h && alpha(c) >= 128) return c; }
+          }
+          return 0;
+        };
+      }
+      ring(y, x0, x1, sh, g.front, g.back, 2 + gi, 0.4 * gi, 0.4 * gi);
+      for (let x = x0; x <= x1; x++) { const o = y * MW + x; DF[o] = Math.max(DF[o], sh.cz + sh.b); DB[o] = Math.max(DB[o], sh.b - sh.cz); }
+    });
   }
 }
 
@@ -165,6 +221,7 @@ function buildModel(B, garments) {
   garments.forEach((g, gi) => {
     const pad = 1.3;
     const upd = [];
+    if (g.cat === 'shoes') { shoeRings(g, gi, DF, DB); return; }
     for (let y = 0; y < MH; y++) {
       runs(y, i => alpha(g.front[i]) >= 128 || alpha(g.back[i]) >= 128 ? 1 : 0, (x0, x1) => { // წინ გამჭვირვალე ადგილი (V საყელო) ზურგიდან ქსოვილია
         const w = x1 - x0 + 1, a = w / 2, cx = x0 + a;
@@ -288,7 +345,7 @@ export function attach3d(man, stage) {
       for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
         const a = el._art; if (!a) continue;
         const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
-        gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect) });
+        gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, side: a.side && sideTex(a.side) });
       }
       model = buildModel(B, gs);
       building = null;
