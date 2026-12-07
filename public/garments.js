@@ -6,6 +6,18 @@
 export const TEMPLATE_ICON_VER = 8;
 
 export const TEMPLATES = {
+  // თბილი ქურთუკი / ბუმბულის კურტკა (მდგომი საყელო, ელვა, ჰორიზონტალური „ბალიშები“, ფუმფულა სახელოები,
+  // ირიბი ჯიბეები, რეზინის მანჟეტები და ბოლო). მხოლოდ outer კატეგორიაში; ჯინსის, ტყავის, ბლეიზერის,
+  // პალტოს, ქარსაცავის და ჟილეტისთვის არა (მათ თავისი ჩონჩხი სჭირდებათ). ნახატი: tools/draw-jacket.py
+  jacket: {
+    src: '/clothes/jacket.png',
+    base: [219, 198, 171],
+    cats: ['outer'],
+    chest: { x: 51, y: 28, w: 11, h: 5 },               // პატარა ლოგო მარცხენა მკერდზე
+    back: [[42, 1, 5, 102], [26, 70, 10, 13], [53, 70, 10, 13]], // ზურგიდან: ელვა და ჯიბეები არ ჩანს
+    match: /jacket|coat|puffer|parka|\bdown\b|anorak|padded|quilted|ქურთუკ|კურტკ|პუხოვ|ბუმბულ|პარკა|ანორაკ/i,
+    not: /blazer|suit|denim|jean|leather|trench|rain|wind|vest|gilet|sleeveless|cardigan|shirt|over.?coat|wool|hoodie|პიჯაკ|ბლეიზერ|ჯინს|ტყავ|ტრენჩ|ქარსაცავ|წვიმ|ჟილეტ|უსახელო|პალტო|კარდიგან|ჰუდ/i,
+  },
   hoodie: {
     src: '/clothes/hoodie.png',
     base: [219, 198, 171],                 // შაბლონის მთავარი (ტანის) ფერი
