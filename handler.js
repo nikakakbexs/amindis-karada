@@ -235,6 +235,11 @@ route('POST', '/api/images/search-photo', async req => {
       const withImg = found.candidates.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
       if (withImg.length) {
         const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype });
+        // იარლიყზე ბრენდი წერია: სხვა ბრენდის ნივთი ზუსტი ვერ იქნება
+        const bl = (label.brand || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const ofBrand = c => !bl || bl.length < 2 || `${c.title} ${c.source} ${c.link || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(bl);
+        m.same = m.same.filter(i => ofBrand(withImg[i].c));
+        m.packshot = m.packshot.filter(i => m.same.includes(i));
         const order = [...m.packshot, ...m.same.filter(i => !m.packshot.includes(i))];
         exact = order.map(i => ({ ...withImg[i].c, exact: true, packshot: m.packshot.includes(i) }));
         similar = withImg.filter((_, i) => !m.same.includes(i)).map(x => x.c).slice(0, 6);
@@ -242,7 +247,7 @@ route('POST', '/api/images/search-photo', async req => {
     } catch (err) { console.error('exact match failed:', err.message); }
   }
   return { candidates: exact.slice(0, 9), similar, queries: found.queries, item: combo, image_search: true,
-    debug: b.debug === true ? found.candidates.map(c => `${c.lens || ''} ${c.source} | ${c.title}`) : undefined };
+    debug: b.debug === true ? { all: found.candidates, errors: found.errors } : undefined };
 });
 
 route('GET', '/api/tmp/:token', async (req, res, p) => {

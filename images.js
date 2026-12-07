@@ -117,12 +117,13 @@ export async function findProductImages(info) {
     if (!tasks.length) add('img', [brand, type, color].filter(Boolean).join(' '));
   }
   const results = await Promise.allSettled(tasks);
-  results.filter(r => r.status === 'rejected').forEach(r => console.error('search part failed:', r.reason?.message));
+  const errors = results.filter(r => r.status === 'rejected').map(r => r.reason?.message);
+  errors.forEach(e => console.error('search part failed:', e));
   const all = results.flatMap(r => (r.status === 'fulfilled' ? r.value : []));
   const seen = new Set();
   const brandLc = brand.toLowerCase();
   const score = c => (c.exact ? 4 : 0) + (c.lens ? 2 : 0)
-    + (brandLc.length > 1 && `${c.title} ${c.source}`.toLowerCase().includes(brandLc) ? 2 : 0) + (onSites(c.link || '', sites) || onSites(c.image, sites) ? 2 : 0)
+    + (brandLc.length > 1 && `${c.title} ${c.source} ${c.link || ''}`.toLowerCase().includes(brandLc) ? 3 : 0) + (onSites(c.link || '', sites) || onSites(c.image, sites) ? 2 : 0)
     + (color && (c.title || '').toLowerCase().includes(color.split(' ').pop()) ? 1 : 0);
   const candidates = all
     .filter(c => (seen.has(c.image) ? false : seen.add(c.image)))
@@ -131,7 +132,7 @@ export async function findProductImages(info) {
     .filter(c => !BLOCK_WORDS.test(`${c.title} ${c.source}`))
     .slice(0, info.limit || 14)
     .map(({ _s, _i, ...c }) => c);
-  return { candidates, queries: [...new Set(queries.filter(Boolean))] };
+  return { candidates, queries: [...new Set(queries.filter(Boolean))], errors };
 }
 
 function isPrivateIp(ip) {
