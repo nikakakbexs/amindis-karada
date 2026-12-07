@@ -5,7 +5,7 @@
 // სერვერის template.js-ის TEMPLATE_ICON_VER-ს უნდა ემთხვეოდეს: ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული
 export const TEMPLATE_ICON_VER = 8;
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
-export const OUTER_ICON_VER = 9;
+export const OUTER_ICON_VER = 10; // 10: გახსნილი ქურთუკები
 export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : TEMPLATE_ICON_VER;
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
@@ -23,33 +23,37 @@ export const TEMPLATES = {
   parka: { // პარკა ბეწვიანი კაპიუშონით, თეძოს ქვემოთ
     src: '/clothes/parka.png', base: [219, 198, 171], cats: ['outer'], fur: true, furDefault: true,
     chest: { x: 50, y: 57, w: 10, h: 7 },
-    back: [[27, 0, 35, 20], [43, 19, 6, 119], [28, 43, 11, 12, 'v'], [50, 43, 11, 12, 'v'], [25, 97, 15, 23, 'v'], [49, 97, 15, 23, 'v']],
+    open: [[36, 19, 17, 119]], // ელვა გახსნილია: წინიდან ქვეშ ჩაცმული ჩანს (tools/draw-coats.py open_front)
+    back: [[27, 0, 35, 20], [49, 30, 5, 100], [28, 43, 11, 12, 'v'], [50, 43, 11, 12, 'v'], [25, 97, 15, 23, 'v'], [49, 97, 15, 23, 'v']],
     match: /parka|პარკა|anorak|ანორაკ|fish.?tail|alaska|ალიასკ|fur.?(trim|hood)|ბეწვიანი კაპიუშონ/i,
     not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hoodie|ჰუდ/i,
   },
   sherpa: { // ჯინსის / ქსოვილის ქურთუკი ბეწვის სარჩულით: ბეწვის საყელო, ბეწვი სახელოების ბოლოში
     src: '/clothes/sherpa.png', base: [219, 198, 171], cats: ['outer'], fur: true,
-    back: [[41, 16, 5, 80], [28, 29, 11, 13], [50, 29, 11, 13]],
+    open: [[36, 7, 17, 87]],
+    back: [[28, 29, 11, 13], [50, 29, 11, 13], [50, 25, 5, 60]],
     match: /sherpa|შერპა|shearling|sheepskin|დუბლიონ|trucker|denim|jean|ჯინს|დენიმ|corduroy|ველვეტ|ვილვეტ/i,
     not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hoodie|ჰუდ|puffer|პუხოვ/i,
   },
   bomber: { // ბომბერი: რეზინის საყელო, მანჟეტები და ბოლო, ჯიბე სახელოზე
     src: '/clothes/bomber.png', base: [219, 198, 171], cats: ['outer'],
     chest: { x: 50, y: 24, w: 11, h: 9 },
-    back: [[43, 2, 3, 86], [70, 24, 7, 11], [26, 62, 8, 15], [55, 62, 8, 15]],
+    open: [[36, 4, 17, 88]],
+    back: [[70, 24, 7, 11], [26, 62, 8, 15], [55, 62, 8, 15]],
     match: /bomber|ბომბერ|flight.?jacket|varsity|baseball.?jacket|კოლეჯის|ma-?1\b/i,
     not: /vest|gilet|ჟილეტ|hoodie|ჰუდ/i,
   },
   leather: { // ტყავის „ბაიკერი“: ირიბი ელვა, ფართო საყელო, ქამარი
     src: '/clothes/leather.png', base: [219, 198, 171], cats: ['outer'],
-    back: [[25, 5, 39, 32], [46, 50, 3, 41], [26, 58, 8, 15], [55, 58, 8, 15], [55, 30, 8, 7], [24, 82, 6, 7]],
+    open: [[36, 7, 17, 84]],
+    back: [[25, 5, 39, 32], [26, 58, 8, 15], [55, 58, 8, 15], [55, 30, 8, 7], [24, 82, 6, 7]],
     match: /leather|ტყავ|biker|moto|perfecto|ბაიკერ|suede|ზამში/i,
     not: /vest|gilet|ჟილეტ|puffer|პუხოვ|hoodie|ჰუდ/i,
   },
   coat: { // პალტო: მუხლამდე, ლაცკანები, ღილები
     src: '/clothes/coat.png', base: [219, 198, 171], cats: ['outer'],
-    open: [[40, 6, 9, 38]],
-    back: [[26, 4, 37, 41], [39, 44, 9, 102], [24, 100, 14, 7], [51, 100, 14, 7], [53, 40, 9, 3]],
+    open: [[36, 6, 17, 141]],
+    back: [[26, 4, 37, 41], [32, 50, 6, 40], [24, 100, 14, 7], [51, 100, 14, 7], [53, 40, 9, 3]],
     match: /over.?coat|pea.?coat|top.?coat|wool|პალტო|trench|ტრენჩ|ლაბადა|duffle|camel.?coat|cashmere|კაშემირ|მატყლ/i,
     not: /puffer|down|padded|quilted|პუხოვ|ბუმბულ|vest|gilet|ჟილეტ|hoodie|ჰუდ/i,
   },
@@ -61,7 +65,8 @@ export const TEMPLATES = {
     base: [219, 198, 171],
     cats: ['outer'],
     chest: { x: 51, y: 28, w: 11, h: 5 },               // პატარა ლოგო მარცხენა მკერდზე
-    back: [[42, 1, 5, 102], [26, 70, 10, 13], [53, 70, 10, 13]], // ზურგიდან: ელვა და ჯიბეები არ ჩანს
+    open: [[36, 4, 17, 99]], // ელვა გახსნილია: წინიდან ქვეშ ჩაცმული ჩანს, ზურგიდან დახურულია
+    back: [[26, 70, 10, 13], [53, 70, 10, 13]], // ზურგიდან ჯიბეები არ ჩანს
     match: /jacket|coat|puffer|parka|\bdown\b|anorak|padded|quilted|ქურთუკ|კურტკ|პუხოვ|ბუმბულ|პარკა|ანორაკ/i,
     not: /blazer|suit|denim|jean|leather|trench|rain|wind|vest|gilet|sleeveless|cardigan|shirt|over.?coat|wool|hoodie|პიჯაკ|ბლეიზერ|ჯინს|ტყავ|ტრენჩ|ქარსაცავ|წვიმ|ჟილეტ|უსახელო|პალტო|კარდიგან|ჰუდ/i,
   },

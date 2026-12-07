@@ -232,6 +232,22 @@ class Coat:
         self.fur |= m
         return m
 
+    def open_front(self, ytop):
+        """ელვა/ღილები გახსნილია: წინ შუაში ღიობი (გამჭვირვალე), რომ ქვეშ ჩაცმული ჩანდეს.
+        ზემოთ (საყელოსთან) ფართოა, შუაში ვიწრო, ქვემოთ ოდნავ შორდება. ზურგიდან დახურულია (TEMPLATES.open)."""
+        gap = self.empty()
+        for y in range(ytop, self.hem + 1):
+            t = (y - ytop) / max(1, self.hem - ytop)
+            hw = max(2.5 + 3.0 * t, 6.5 - 0.45 * (y - ytop))
+            for X in range(self.W):
+                if abs(X - self.PX - (CX - 0.5)) <= hw: gap[y + self.PY, X] = True
+        for n in self.parts.values(): n[0] &= ~gap
+        self.fur &= ~gap; self.dark &= ~gap
+        # შიგნითა სარჩულის ჩრდილი კიდესთან (კიდე თვითონ კონტური ხდება)
+        g1 = dilate(gap, 1) & ~gap; g2 = dilate(gap, 2) & ~gap & ~g1; g3 = dilate(gap, 3) & ~gap & ~g1 & ~g2
+        self.dL[g2 & ~self.fur] -= 0.16; self.dL[g3 & ~self.fur] -= 0.05
+        return gap
+
     def render(self, path, edges_extra=None):
         lab, names = self.labels()
         H, W = self.H, self.W
@@ -306,11 +322,7 @@ def parka():
         u = (x - k.PX - CX + 0.5) / 9.5
         k.dL[y, x] = 0.02 - 0.1 * abs(u) ** 3 - 0.03 * u - (0.1 if y - k.PY == 4 else 0)
     # ელვა + ღილებიანი ფარდა
-    k.line([(40, -2), (40, 116)], dark=True)
-    k.line([(44, 4), (44, 116)], v=-0.2)
-    for y in range(4, 116): k.set(43, y, -0.05, add=True); k.set(41, y, 0.04, add=True)
-    for y in range(12, 112, 13): k.button(42, y, 0)
-    k.line([(41, -1), (41, 2)], dark=True)
+    for y in range(12, 112, 13): k.button(47, y, 0)   # ფარდის ღილები (გახსნილი)
     # მკერდის ჯიბეები ფარდით
     for m in (lambda p: p, mirror_pts):
         flap = m([(24, 22), (34, 22), (34, 26), (24, 26)])
@@ -332,6 +344,7 @@ def parka():
     cuff_band(k, 81)
     # ბოლოს ზონარი
     for x in range(8, 74): k.set(x, 113, -0.14, add=True)
+    k.open_front(-2)
     k.render(os.path.join(ROOT, 'parka.png'))
 
 
@@ -376,9 +389,7 @@ def sherpa():
                 k.dL[y, x] = (-0.22 if y == last - 4 else -0.04 + k.dL[y, x] * 0.5)
         k.button(bx - k.PX + (1 if name == 'sl' else -1), last - 2 - k.PY, 0)
     # ღილების ზოლი შუაში
-    k.line([(40, 9), (40, 86)], v=-0.22)
-    k.line([(37, 9), (37, 80)], v=-0.12)
-    for y in (22, 36, 50, 64, 76): k.button(38, y, 1)
+    for y in (22, 36, 50, 64, 76): k.button(48, y, 1)   # ღილები მარჯვენა ფარდაზე (გახსნილი)
     # მხრის ნაკერი (კოკეტა) და ვერტიკალური ნაკერები
     for m in (lambda p: p, mirror_pts):
         k.line(m([(17, 16), (28, 19), (36, 18)]), v=-0.18)
@@ -395,6 +406,7 @@ def sherpa():
     for x in range(10, 72):
         k.set(x, 80, -0.22); k.set(x, 81, 0.03, add=True)
     k.button(25, 83, 0); k.button(55, 83, 0)
+    k.open_front(0)
     k.render(os.path.join(ROOT, 'sherpa.png'))
 
 
@@ -407,11 +419,11 @@ def bomber():
     t = k.parts['torso'][0]
     t[78 + k.PY:] = False
     k.add('band', band, 1.5, True)
-    collar = k.rows(-4, 3, lambda y: 10.5 if y > -4 else 9.5)
+    collar = k.rows(-2, 3, lambda y: 10.5 if y > -2 else 9.5)
     k.add('collar', collar, 3, True)
     k.fabric(elbow=True)
     for y, x in zip(*np.where(band | collar)):
-        k.dL[y, x] = -0.03 - (0.07 if x % 2 else 0) - (0.05 if (y - k.PY) in (-4, 78) else 0)
+        k.dL[y, x] = -0.03 - (0.07 if x % 2 else 0) - (0.05 if (y - k.PY) in (-2, 78) else 0)
     # ტანის ბოლოს „გაბერვა“ რეზინის ზემოთ
     for x in range(14, 67):
         for y, v in ((75, 0.02), (76, -0.06), (77, -0.12)): k.set(x, y, v, add=True)
@@ -425,9 +437,7 @@ def bomber():
     k.parts['sl'][0][78 + k.PY - 1] |= False
     cuff_band(k, 78, rib=True)
     # ელვა
-    k.line([(40, -4), (40, 85)], dark=True)
-    k.line([(41, -3), (41, 1)], dark=True)
-    for y in range(4, 78): k.set(39, y, -0.06, add=True)
+
     # ჯიბე სახელოზე (მარცხენა ხელი)
     k.line([(66, 18), (72, 18), (72, 28), (66, 28), (66, 18)], v=-0.24)
     k.line([(67, 19), (71, 19)], dark=True)
@@ -436,6 +446,7 @@ def bomber():
     for m in (lambda p: p, mirror_pts):
         k.line(m([(22, 70), (28, 56)]), v=-0.3)
         k.line(m([(23, 70), (29, 56)]), v=-0.12)
+    k.open_front(-2)
     k.render(os.path.join(ROOT, 'bomber.png'))
 
 
@@ -458,8 +469,7 @@ def leather():
     # ლაცკანის ღილები
     k.button(25, 13, 0); k.button(55, 13, 0)
     # ირიბი ელვა: მარცხენა მხრიდან წელამდე, მერე სწორად
-    k.line([(48, 18), (43, 44), (43, 84)], dark=True)
-    k.line([(47, 22), (42, 46), (42, 84)], v=-0.06)
+
     # ჯიბეები ელვით
     k.line([(51, 30), (58, 24)], dark=True)
     for m in (lambda p: p, mirror_pts):
@@ -475,6 +485,7 @@ def leather():
     for name, x in (('sl', 4), ('sr', 76)):
         k.line([(x, 78), (x, 85)], dark=True)
     cuff_band(k, 82)
+    k.open_front(1)
     k.render(os.path.join(ROOT, 'leather.png'))
 
 
@@ -496,9 +507,7 @@ def coat():
             u = (x - k.PX - CX) / 20
             k.dL[y, x] = 0.03 - 0.06 * abs(u) - 0.02 * u
     # შესაკრავის კიდე და ღილები
-    k.line([(41, 36), (41, 132), (40, 138)], v=-0.24)
-    for y in range(37, 132): k.set(42, y, -0.06, add=True)
-    for y in (46, 62, 78): k.button(37, y, 1)
+    for y in (46, 62, 78): k.button(31, y, 1)   # ღილები (გახსნილი პალტო)
     # ჯიბის ფარდები და მკერდის ჯიბე
     for m in (lambda p: p, mirror_pts):
         k.line(m([(20, 92), (33, 92), (33, 97), (20, 97), (20, 92)]), v=-0.24)
@@ -513,6 +522,7 @@ def coat():
     for nm in ('torso',):
         k.parts[nm][0] &= ~vee
     # უკანა საყელო V-ში (ზურგის შიგნით) არ ჩანს: V გამჭვირვალეა
+    k.open_front(-2)
     k.render(os.path.join(ROOT, 'coat.png'))
 
 

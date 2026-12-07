@@ -131,11 +131,20 @@ function backOf(src, cell, key) {
       while (x <= xe) {
         if (d[at(x, y) + 3] >= 128) { x++; continue; }
         let e = x; while (e + 1 <= xe && d[at(e + 1, y) + 3] < 128) e++;
-        let l = x - 1, r = e + 1;
-        while (l > 0 && dark(at(l, y)) && x - l < 6 * cell) l--;
-        while (r < W - 1 && dark(at(r, y)) && r - e < 6 * cell) r++;
-        if (!dark(at(l, y)) || !dark(at(r, y))) {
-          if (dark(at(l, y))) l = r; else if (dark(at(r, y))) r = l;
+        // კიდე = გამჭვირვალე ან კონტურის ფერი (მუქი ქსოვილი, მაგ. შავი ბომბერი, კიდე არ არის)
+        const edgeAt = o => d[o + 3] < 128 || Math.abs(d[o] - 26) + Math.abs(d[o + 1] - 22) + Math.abs(d[o + 2] - 37) < 24;
+        const find = (from, step, lim) => {
+          let any = -1;
+          for (let k = from, n = 0; k >= 0 && k < W && n < lim; k += step, n++) {
+            const o = at(k, y);
+            if (d[o + 3] >= 128 && any < 0) any = k;
+            if (!edgeAt(o)) return k;
+          }
+          return any;
+        };
+        let l = find(x - 1, -1, 6 * cell), r = find(e + 1, 1, 6 * cell);
+        if (l >= 0 || r >= 0) {
+          if (l < 0) l = r; else if (r < 0) r = l;
           const L = at(l, y), R = at(r, y);
           for (let xx = x; xx <= e; xx++) {
             const o = at(xx, y), k = r === l ? 0 : Math.round((xx - l) / (r - l) * 3) / 3;

@@ -175,9 +175,6 @@ for y in range(H):
 
 # ელვაშესაკრავის ზოლი: შუაში, ზედა საყელოდან ბოლომდე
 zip_x = sx(CX)
-for y in range(sy(-6), sy(93)):
-    if ALL[y, zip_x - 1]: dL[y, zip_x - 1] -= 0.09   # ფარდის ჩრდილი
-    if ALL[y, zip_x + 1]: dL[y, zip_x + 1] += 0.03
 
 # ჯიბეები: ირიბი ჩაჭრილი ჯიბე ორივე მხარეს (sweater y 60..70)
 pocket = []
@@ -191,6 +188,19 @@ for xs, ys in pocket:
             dL[y, x] = -0.32
             yy = y + 1
             if torso[yy, x]: dL[yy, x] = min(dL[yy, x], -0.15)
+
+# ---------- ელვა გახსნილია: წინ შუაში ღიობი (გამჭვირვალე), ქვეშ ჩაცმული ჩანს ----------
+# (იგივე ფორმა, რაც tools/draw-coats.py open_front-ში; ზურგიდან დახურულია: TEMPLATES.jacket.open)
+gap = np.zeros((H, W), bool)
+for y in range(-6, 93):
+    t = (y + 6) / 98
+    hw = max(2.5 + 3.0 * t, 6.5 - 0.45 * (y + 6))
+    for x in range(W):
+        if abs(x - sx(CX) + 0.5) <= hw: gap[sy(y), x] = True
+for m in (torso, sleeveL, sleeveR, collar, collar_in): m &= ~gap
+ALL &= ~gap
+g1 = dilate(gap, 1) & ~gap; g2 = dilate(gap, 2) & ~gap & ~g1; g3 = dilate(gap, 3) & ~gap & ~g1 & ~g2
+dL[g2] -= 0.16; dL[g3] -= 0.05
 
 # ---------- ფერები ----------
 h0, l0, s0 = colorsys.rgb_to_hls(*[c / 255 for c in BASE])
@@ -217,12 +227,6 @@ for y in range(H):
         if lab[y, x] in (2, 3) and 1 in nb: o(y, x)
         if lab[y, x] == 4 and (1 in nb or 2 in nb or 3 in nb) and nb[3] != 4: o(y, x)
         if lab[y, x] == 5 and 4 in nb[3:]: pass
-for y in range(sy(-6), sy(93)):
-    if ALL[y, zip_x]: o(y, zip_x)
-# ელვის სახელური საყელოზე: მუქი, ერთი ღია ანარეკლით
-for y in range(sy(-4), sy(1)):
-    o(y, zip_x + 1)
-out[sy(-3), zip_x + 1] = (120, 112, 128, 255)
 
 # გამოუყენებელი კიდეების მოჭრა
 ys, xs = np.where(out[..., 3] > 0)

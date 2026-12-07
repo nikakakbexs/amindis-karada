@@ -73,6 +73,8 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   so the top underneath shows, `open` rect fills it on the back view).
   **Fur:** fur pixels have alpha 254. If the item has fur (AI `fur` flag from the photo, the name, or `furDefault`),
   the server paints them with the photo's color at that spot and the template's fur texture; otherwise they are normal fabric.
+  All jackets/coats are drawn OPEN (owner's wish 2026-12-07: you must see what is worn under): a transparent
+  gap down the center front (`open_front`, wide at the collar), lining shadow at the edges; `TEMPLATES[key].open` closes it on the back view.
   Long coats widen quickly below the waist so they cover baggy trousers.
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
