@@ -231,8 +231,10 @@ route('POST', '/api/images/search-photo', async req => {
   let exact = [], similar = found.candidates.slice(0, 6);
   if (found.candidates.length && aiEnabled()) {
     try {
-      const thumbs = await Promise.all(found.candidates.map(c => fetchThumb(c.thumb)));
-      const withImg = found.candidates.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
+      // დეტალების შესადარებლად დიდი ფოტო ჯობია (პატარა ესკიზი თუ ვერ ჩამოვიდა)
+      const top = found.candidates.slice(0, 12);
+      const thumbs = await Promise.all(top.map(async c => (await fetchThumb(c.image)) || fetchThumb(c.thumb)));
+      const withImg = top.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
       if (withImg.length) {
         const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype });
         // იარლიყზე ბრენდი წერია: სხვა ბრენდის ნივთი ზუსტი ვერ იქნება
@@ -242,12 +244,13 @@ route('POST', '/api/images/search-photo', async req => {
         m.packshot = m.packshot.filter(i => m.same.includes(i));
         const order = [...m.packshot, ...m.same.filter(i => !m.packshot.includes(i))];
         exact = order.map(i => ({ ...withImg[i].c, exact: true, packshot: m.packshot.includes(i) }));
-        similar = withImg.filter((_, i) => !m.same.includes(i)).map(x => x.c).slice(0, 6);
+        similar = [...withImg.filter((_, i) => !m.same.includes(i)).map(x => x.c), ...found.candidates.slice(12)].slice(0, 6);
+        if (b.debug === true) found.match = m;
       }
     } catch (err) { console.error('exact match failed:', err.message); }
   }
   return { candidates: exact.slice(0, 9), similar, queries: found.queries, item: combo, image_search: true,
-    debug: b.debug === true ? { all: found.candidates, errors: found.errors } : undefined };
+    debug: b.debug === true ? { all: found.candidates, errors: found.errors, match: found.match } : undefined };
 });
 
 route('GET', '/api/tmp/:token', async (req, res, p) => {

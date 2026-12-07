@@ -549,25 +549,28 @@ export async function combineLabelPhoto({ photo, label = {}, lang = 'ka' }) {
 
 // ზუსტი დამთხვევის შემოწმება: მომხმარებლის ფოტო (პირველი სურათი) vs ნაპოვნი ფოტოები.
 // აბრუნებს { same: [...], packshot: [...] }: same — ზუსტად იგივე მოდელი (არა მსგავსი), packshot — მათგან ნივთი მარტოა.
-const SAME_SCHEMA = { type: 'object', additionalProperties: false, required: ['same', 'packshot'],
-  properties: { same: { type: 'array', items: { type: 'integer' } }, packshot: { type: 'array', items: { type: 'integer' } } } };
+const SAME_SCHEMA = { type: 'object', additionalProperties: false, required: ['results'],
+  properties: { results: { type: 'array', items: { type: 'object', additionalProperties: false,
+    required: ['i', 'differences', 'same', 'alone'],
+    properties: { i: { type: 'integer' }, differences: { type: 'string' }, same: { type: 'boolean' }, alone: { type: 'boolean' } } } } } };
 
 export async function matchSameProduct({ photo, images, brand, subtype }) {
   const text = await generate({
     images: [photo, ...images],
     schema: SAME_SCHEMA,
-    effort: 'low',
+    effort: 'medium',
+    model: aiProvider() === 'gemini' ? GEMINI_FALLBACK : null, // უფრო ძლიერი მოდელი: დეტალების შედარება რთულია
     prompt: `The FIRST image is the owner's own photo of their garment${subtype ? ` (${subtype})` : ''}${brand ? `, brand ${brand}` : ''}. `
       + `The other ${images.length} images (numbered 0 to ${images.length - 1}, in order after the first) are web search results. `
-      + `List in "same" ONLY the results that show exactly the same product model as the owner's garment: same cut and length, same color, `
-      + `same pockets (number, shape, position), same zip/buttons, same hood and fur trim, same quilting/stitching and the same small details. `
-      + `A merely similar garment (another brand's or another model's ${subtype || 'garment'}, even of the same color) must NOT be listed. `
-      + `Ignore lighting, angle, wrinkles and whether it is worn. If unsure, leave it out. `
-      + `Then list in "packshot" the "same" results where the garment is shown alone (no person), on a plain background. `
-      + `Reply as JSON {"same": [indices], "packshot": [indices]}.`,
+      + `For EACH result decide if it is exactly the same product model as the owner's garment, not just a similar one. `
+      + `First write in "differences" every visible difference: color shade, length (cropped/hip/thigh), men's vs women's vs kids' cut, `
+      + `number/shape/position of pockets and flaps, zip vs buttons, placket, collar, hood and fur trim, quilting pattern, logo/patch, cuffs, hem. `
+      + `Set "same" true ONLY if there is no real difference in design (lighting, angle, wrinkles, being worn or not do not count). `
+      + `If the result is too small or unclear to compare the details, "same" is false. Set "alone" true if the garment is shown without a person on a plain background. `
+      + `Reply as JSON {"results": [{"i": 0, "differences": "...", "same": false, "alone": true}, ...]} with one entry per result.`,
   });
   const r = extractJson(text);
-  const ok = a => (Array.isArray(a) ? [...new Set(a.filter(i => Number.isInteger(i) && i >= 0 && i < images.length))] : []);
-  const same = ok(r.same);
-  return { same, packshot: ok(r.packshot).filter(i => same.includes(i)) };
+  const list = (Array.isArray(r.results) ? r.results : []).filter(x => Number.isInteger(x.i) && x.i >= 0 && x.i < images.length);
+  const same = [...new Set(list.filter(x => x.same === true).map(x => x.i))];
+  return { same, packshot: [...new Set(list.filter(x => x.same === true && x.alone === true).map(x => x.i))], list };
 }
