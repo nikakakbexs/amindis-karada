@@ -1,6 +1,7 @@
 // ამინდის კარადა: API (/api/...). ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
+import { randomBytes } from 'node:crypto';
 import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
@@ -10,7 +11,7 @@ import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
+import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
@@ -181,6 +182,59 @@ route('POST', '/api/images/search', async req => {
       article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) }, str(b.category, 20));
     return { ...found, image_search: true };
   } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+});
+
+// ორეტაპიანი ძიების მე-2 ნაბიჯი: იარლიყით ვერ მოიძებნა -> ნივთის ფოტო + იარლიყის ინფორმაცია ერთად.
+// 1) AI ფოტოსა და იარლიყს აერთიანებს და ადგენს ახალ საძიებო ფრაზებს; 2) Google Lens ეძებს თვითონ ფოტოთი.
+const publicBase = req => {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (!host || /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(host) || !/^[\w.-]+(:\d+)?$/.test(host)) return null;
+  return `https://${host}`;
+};
+
+route('POST', '/api/images/search-photo', async req => {
+  const u = await requireUser(req);
+  const b = await readJson(req);
+  const img = parseImage(b.image);
+  const lab = b.label || {};
+  const str = (v, n = 80) => (v ? String(v).slice(0, n) : null);
+  const label = { brand: str(lab.brand), article_code: str(lab.article_code), subtype: str(lab.subtype), material: str(lab.material),
+    name: str(lab.name), brand_domain: str(lab.brand_domain), barcode: /^\d{8,14}$/.test(String(lab.barcode || '')) ? String(lab.barcode) : null };
+  let combo = null;
+  if (aiEnabled()) {
+    try { combo = await combineLabelPhoto({ photo: img, label, lang: u.lang }); }
+    catch (err) { console.error('combine failed:', err.message); }
+  }
+  if (!imageSearchEnabled()) return { candidates: [], queries: [], item: combo, image_search: false };
+  const subtype = combo?.subtype || label.subtype;
+  const color = combo?.colors?.[0] || str(lab.color, 20);
+  const category = combo?.category || str(lab.category, 20);
+  const queries = combo?.queries?.length ? combo.queries
+    : [[label.brand, colorEn(color), subtype].filter(Boolean).join(' ')].filter(Boolean);
+  // Lens-ს საჯარო ფოტოს მისამართი სჭირდება: დროებით ვინახავთ ბაზაში
+  let lens_url = null;
+  const base = publicBase(req);
+  if (base && process.env.LENS !== '0') {
+    try {
+      await q(`DELETE FROM tmp_images WHERE created_at < now() - interval '1 hour'`);
+      const token = randomBytes(24).toString('hex');
+      await q('INSERT INTO tmp_images (token, media_type, data) VALUES ($1, $2, $3)', [token, img.mediaType, img.base64]);
+      lens_url = `${base}/api/tmp/${token}`;
+    } catch (err) { console.error('tmp image failed:', err.message); }
+  }
+  try {
+    const found = await findGarmentImages({ queries, lens_url, brand: label.brand, brand_domain: label.brand_domain,
+      subtype, color }, category);
+    return { ...found, item: combo, image_search: true };
+  } catch (err) { console.error('photo search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+});
+
+route('GET', '/api/tmp/:token', async (req, res, p) => {
+  if (!/^[a-f0-9]{48}$/.test(p.token)) throw new HttpError(404, 'not_found');
+  const img = await one(`SELECT media_type, data FROM tmp_images WHERE token = $1 AND created_at > now() - interval '1 hour'`, [p.token]);
+  if (!img) throw new HttpError(404, 'not_found');
+  res.writeHead(200, { 'Content-Type': img.media_type, 'Cache-Control': 'no-store' });
+  res.end(Buffer.from(img.data, 'base64'));
 });
 
 // სატესტო ნივთები: ერთი ღილაკით შევსება (ნამდვილი ფოტოებით, ინტერნეტიდან) და ერთად წაშლა

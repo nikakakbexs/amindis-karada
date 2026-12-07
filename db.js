@@ -75,6 +75,12 @@ const SCHEMA = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // წარწერები ნივთზე (JSON [{text, x, y, w, h, color}], ადგილი ხატულის 0..1 ნაწილებში): ბრაუზერი წერს ხატულაზე
   `ALTER TABLE item_icons ADD COLUMN IF NOT EXISTS texts TEXT`,
+  // დროებითი ფოტო Google Lens-ით ძიებისთვის (საჯარო მისამართი შემთხვევითი ტოკენით, 1 საათში იშლება)
+  `CREATE TABLE IF NOT EXISTS tmp_images (
+    token TEXT PRIMARY KEY,
+    media_type TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს

@@ -601,6 +601,7 @@ function viewAdd(view) {
     // იარლიყის რეჟიმში იარლიყის ფოტო არ ინახება: ვირჩევთ ინტერნეტში ნაპოვნ ფოტოს ან ნივთის ფოტოს
     const labelMode = mode === 'label';
     let candidates = found.candidates, choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' }, ownPhoto = null;
+    let photoSearched = false; // მე-2 ნაბიჯი (იარლიყი + ნივთის ფოტო) უკვე გაკეთდა
     step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
       ${labelMode ? `<div class="stack" id="pickphoto">
         <h3 style="margin:0">${t('pick_photo_title')}</h3>
@@ -620,15 +621,22 @@ function viewAdd(view) {
     form.bind(step2);
     const renderCands = () => {
       const box = $('#cands', step2); if (!box) return;
-      const note = !state.config.image_search ? t('photo_search_off') : (!candidates.length ? t('photo_not_found') : t('pick_photo_hint'));
-      box.innerHTML = `<p class="small muted">${esc(note)}</p><div class="cands">
+      const note = !state.config.image_search ? t('photo_search_off')
+        : (!candidates.length ? t(photoSearched ? 'step2_none' : 'photo_not_found') : t(photoSearched ? 'step2_found' : 'pick_photo_hint'));
+      // მე-2 ნაბიჯი: იარლიყით ვერ ვიპოვეთ (ან სხვა ნივთები გამოჩნდა) -> ნივთის ფოტოს დამატება და ერთობლივი ძიება
+      const step2box = state.config.image_search && !photoSearched ? `<div class="notice step2 stack" style="gap:8px">
+          <b style="display:block">${t(candidates.length ? 'step2_title_maybe' : 'step2_title')}</b>
+          <span class="small" style="display:block">${t('step2_desc')}</span>
+          <div class="row"><button type="button" class="secondary" data-own="cam">📷 ${t('take_photo')}</button>
+            <button type="button" class="secondary" data-own="gal">🖼️ ${t('from_gallery')}</button></div></div>` : '';
+      box.innerHTML = `${candidates.length ? '' : step2box}${!candidates.length && step2box ? '' : `<p class="small muted">${esc(note)}</p>`}<div class="cands">
         ${candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
           <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}
         <button type="button" class="cand opt" data-own="cam" aria-pressed="${choice.kind === 'own'}">
           ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
         <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
         <button type="button" class="cand opt" data-none="1" aria-pressed="${choice.kind === 'none'}"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>
-      </div>`;
+      </div>${candidates.length ? step2box : ''}`;
       box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { choice = { kind: 'web', i: +b.dataset.i }; renderCands(); });
       box.querySelectorAll('[data-own]').forEach(b => b.onclick = () => $(b.dataset.own === 'cam' ? '#own_cam' : '#own_gal', step2).click());
       box.querySelector('[data-none]').onclick = () => { choice = { kind: 'none' }; renderCands(); };
@@ -638,8 +646,40 @@ function viewAdd(view) {
       renderCands();
       const ownChange = async e => {
         const f = e.target.files[0]; if (!f) return;
+        e.target.value = '';
         try { ownPhoto = await resizeImage(f); choice = { kind: 'own' }; renderCands(); }
-        catch { $('#err2', step2).textContent = t('err_bad_image'); }
+        catch { $('#err2', step2).textContent = t('err_bad_image'); return; }
+        if (state.config.image_search) photoSearch();
+      };
+      // იარლიყის ინფორმაცია + ნივთის ფოტო ერთად: AI ადგენს ახალ ძიებას და Google Lens ეძებს ფოტოთი
+      const photoSearch = async () => {
+        $('#cands', step2).innerHTML = `<p><span class="spinner"></span> ${t('searching_photo')}</p>`;
+        $('#cands', step2).scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const pressed = [...step2.querySelectorAll('.itemform [data-color][aria-pressed="true"]')].map(x => x.dataset.color);
+        try {
+          const r = await api('POST', '/api/images/search-photo', { image: ownPhoto, label: {
+            brand: $('#f_brand', step2).value, name: $('#f_name', step2).value, material: $('#f_material', step2).value,
+            article_code: item.article_code, barcode: item.barcode, brand_domain: item.brand_domain, subtype: item.subtype,
+            category: $('#f_category', step2).value, color: pressed[0] } });
+          photoSearched = true;
+          candidates = r.candidates || [];
+          if (r.queries?.[0] && $('#iq', step2)) $('#iq', step2).value = r.queries[0];
+          const it = r.item;
+          if (it) {
+            // ფოტოზე ჩანს ტიპი და ფერი: ფორმაში ვაზუსტებთ
+            if (it.subtype) item.subtype = it.subtype;
+            if (it.category && $('#f_category', step2)) $('#f_category', step2).value = it.category;
+            if (it.colors?.length) {
+              item.color_visible = true;
+              step2.querySelectorAll('.itemform [data-color]').forEach(x => x.setAttribute('aria-pressed', it.colors.includes(x.dataset.color)));
+              step2.querySelectorAll('[data-qc]').forEach(x => x.setAttribute('aria-pressed', x.dataset.qc === it.colors[0]));
+            }
+            if (it.name && !$('#f_name', step2).value.trim()) $('#f_name', step2).value = it.name;
+          }
+          // ვიპოვეთ -> ნაპოვნი ფოტო; ვერა -> ნივთის საკუთარი ფოტო (მისგან დაიხატება)
+          choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'own' };
+        } catch (e) { photoSearched = true; choice = { kind: 'own' }; $('#err2', step2).textContent = errText(e); }
+        renderCands();
       };
       $('#own_cam', step2).onchange = $('#own_gal', step2).onchange = ownChange;
       const search = async (body, btn) => {

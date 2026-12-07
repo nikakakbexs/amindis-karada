@@ -50,6 +50,16 @@ async function imageSearch(q) {
     .map(x => ({ image: x.imageUrl, thumb: x.thumbnailUrl || x.imageUrl, title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null }));
 }
 
+// Google Lens (Serper): ფოტოთი ძიება. url უნდა იყოს საჯაროდ ხელმისაწვდომი ფოტოს მისამართი.
+async function lensSearch(url) {
+  const data = await serper('lens', { url });
+  const list = [...(data.organic || []), ...(data.visualMatches || data.visual_matches || []), ...(data.images || [])];
+  return list
+    .map(x => ({ image: x.imageUrl || x.image || x.thumbnailUrl, thumb: x.thumbnailUrl || x.thumbnail || x.imageUrl || x.image,
+      title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null, lens: true }))
+    .filter(x => /^https?:\/\//.test(x.image || '') && /^https?:\/\//.test(x.thumb || '') && !/\.svg(\?|$)/i.test(x.image));
+}
+
 // პროდუქტის გვერდის მთავარი ფოტო (og:image): ყველაზე ზუსტი, როცა გვერდი შტრიხკოდით ან კოდით მოიძებნა
 async function pageImage(link) {
   try {
@@ -89,7 +99,11 @@ export async function findProductImages(info) {
   const queries = [];
   const add = (kind, q) => { if (q && q.trim()) { queries.push(q.trim()); tasks.push(kind === 'page' ? pagesFor(q.trim(), sites) : imageSearch(q.trim())); } };
 
-  if (info.query) add('img', info.query); // მომხმარებლის ტექსტი
+  if (info.lens_url) { tasks.push(lensSearch(info.lens_url)); queries.push(''); } // ფოტოთი ძიება (Google Lens)
+  if (info.queries?.length) { // იარლიყი + ფოტო ერთად (AI-ს მიერ შედგენილი ფრაზები)
+    add('page', info.queries[0]);
+    info.queries.forEach(q => add('img', q));
+  } else if (info.query) add('img', info.query); // მომხმარებლის ტექსტი
   else {
     if (info.barcode) { add('page', info.barcode); add('img', info.barcode); }
     if (code || digits) {
@@ -103,7 +117,7 @@ export async function findProductImages(info) {
   results.filter(r => r.status === 'rejected').forEach(r => console.error('search part failed:', r.reason?.message));
   const all = results.flatMap(r => (r.status === 'fulfilled' ? r.value : []));
   const seen = new Set();
-  const score = c => (c.exact ? 4 : 0) + (onSites(c.link || '', sites) || onSites(c.image, sites) ? 2 : 0)
+  const score = c => (c.exact ? 4 : 0) + (c.lens ? 3 : 0) + (onSites(c.link || '', sites) || onSites(c.image, sites) ? 2 : 0)
     + (color && (c.title || '').toLowerCase().includes(color.split(' ').pop()) ? 1 : 0);
   const candidates = all
     .filter(c => (seen.has(c.image) ? false : seen.add(c.image)))
@@ -112,7 +126,7 @@ export async function findProductImages(info) {
     .filter(c => !BLOCK_WORDS.test(`${c.title} ${c.source}`))
     .slice(0, info.limit || 14)
     .map(({ _s, _i, ...c }) => c);
-  return { candidates, queries };
+  return { candidates, queries: queries.filter(Boolean) };
 }
 
 function isPrivateIp(ip) {

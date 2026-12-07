@@ -500,3 +500,49 @@ export function sanitizeSvg(raw, viewBox = '0 0 300 660') {
   return /<(path|rect|circle|ellipse|polygon|polyline)/.test(svg) && svg.length < 200000 ? svg : null;
 }
 
+
+// ორეტაპიანი ძიების მე-2 ნაბიჯი: იარლიყით ვერ მოიძებნა, მომხმარებელმა ნივთის ფოტოც დაამატა.
+// AI აერთიანებს იარლიყის ინფორმაციას (ბრენდი, კოდი, მასალა) და ფოტოზე ხილულს (ტიპი, ფერი, ლოგო, წარწერები, დეტალები)
+// და აბრუნებს უკეთეს საძიებო ფრაზებს + ფოტოდან დაზუსტებულ ველებს.
+const COMBINE_SCHEMA = { type: 'object', additionalProperties: false,
+  required: ['queries', 'category', 'subtype', 'colors'],
+  properties: {
+    queries: { type: 'array', items: { type: 'string' } },
+    category: { type: 'string', enum: CATEGORIES },
+    subtype: { type: 'string' },
+    colors: { type: 'array', items: { type: 'string', enum: COLORS } },
+    name: { type: 'string' },
+    model_name: { type: 'string' },
+  } };
+
+export async function combineLabelPhoto({ photo, label = {}, lang = 'ka' }) {
+  const L = LANG_NAMES[lang] || 'Georgian';
+  const known = Object.entries({ brand: label.brand, article_code: label.article_code, barcode: label.barcode,
+    type_from_label: label.subtype, material: label.material, name: label.name })
+    .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('; ') || 'nothing readable';
+  const text = await generate({
+    image: photo,
+    schema: COMBINE_SCHEMA,
+    effort: 'low',
+    prompt: `We are trying to find the exact online product photo of a clothing item. Searching by its care label alone found nothing `
+      + `(the item is probably older or discontinued). From the label we know: ${known}.\n`
+      + `This photo shows the garment itself. Combine both sources. From the photo take: garment type, exact color(s), cut, `
+      + `and every distinctive detail (visible logo or brand text, print, pattern, hood, fur, zips, pockets, quilting, collar). `
+      + `If you recognise the product line or model name, give it in model_name.\n`
+      + `Write 2-3 short English Google Images queries (4-8 words each) that would find this exact product, from most specific to broader, `
+      + `e.g. "LC Waikiki black hooded puffer jacket fur hood", "LC Waikiki 2019 men quilted puffer coat black". `
+      + `Use the brand and article code from the label where they help; do not invent codes. `
+      + `Also give category, subtype (English, e.g. "puffer jacket"), colors, and a short item name in ${L}.\n`
+      + `Reply as JSON: {"queries": [..], "category": .., "subtype": .., "colors": [..], "name": .., "model_name": ..}`,
+  });
+  const r = extractJson(text);
+  const queries = (Array.isArray(r.queries) ? r.queries : []).map(s => String(s).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, 3);
+  return {
+    queries,
+    category: CATEGORIES.includes(r.category) ? r.category : null,
+    subtype: r.subtype ? String(r.subtype).slice(0, 40) : null,
+    colors: (Array.isArray(r.colors) ? r.colors : []).filter(c => COLORS.includes(c)).slice(0, 3),
+    name: r.name ? String(r.name).slice(0, 80) : null,
+    model_name: r.model_name ? String(r.model_name).slice(0, 80) : null,
+  };
+}
