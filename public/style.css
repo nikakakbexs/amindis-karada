@@ -337,3 +337,11 @@ img[data-tpl].ready { opacity: 1; }
 .tb-labels span.on { color: rgba(20,28,45,1); font-weight: 700; }
 .scene.night .tb-labels { color: rgba(255,255,255,.8); }
 .scene.night .tb-labels span.on { color: #fff; }
+
+/* დამატების ბოლოს: ნივთი პიქსელურად იხატება და აქვე ჩანს */
+.drawn { display: grid; justify-items: center; gap: 10px; text-align: center; margin: 6px 0 12px; }
+.drawn .ph { width: min(260px, 70vw); aspect-ratio: 1; display: grid; place-items: center; background: var(--line); border-radius: 14px; overflow: hidden; }
+.drawn .ph { background: #fff; }
+.drawn .ph img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.drawn .ph.drawing img { filter: blur(3px) saturate(.6); opacity: .55; animation: drawpulse 1.4s ease-in-out infinite; }
+@keyframes drawpulse { 50% { opacity: .9; filter: blur(1px) saturate(.8); } }

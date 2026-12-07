@@ -725,11 +725,34 @@ function viewAdd(view) {
           body.image_thumb = c.thumb;
           if (!data.product_url && c.link) data.product_url = c.link;
         }
-        await api('POST', '/api/items', body);
-        toast(t('added')); location.hash = '#/wardrobe';
+        const saved = (await api('POST', '/api/items', body)).item;
+        // ფოტო აქვს: მაშინვე ვიწყებთ პიქსელურ გადახატვას და შედეგს აქვე ვაჩვენებთ
+        if (saved?.image_url || (saved && needsTplIcon(saved) && saved.icon_url)) drawNow(saved);
+        else { toast(t('added')); location.hash = '#/wardrobe'; }
       } catch (e) { $('#err2', step2).textContent = errText(e); $('#save', step2).disabled = false; }
     };
     step2.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // დამატების ბოლო ნაბიჯი: ნივთი შენახულია, ვხატავთ პიქსელურად და ვაჩვენებთ
+  async function drawNow(it) {
+    const step2 = $('#step2', view);
+    $('#step1', view).hidden = true;
+    view.querySelector('.modes')?.setAttribute('hidden', '');
+    const done = (ok) => {
+      step2.innerHTML = `<div class="notice ${ok ? 'ok' : ''}">${t(ok ? 'drawn_ready' : 'drawn_failed')}</div>
+        ${ok ? `<div class="drawn"><div class="ph" data-id="${it.id}">${photo(it)}</div><b>${esc(it.name)}</b></div>` : ''}
+        <div class="row"><a href="#/wardrobe" class="btn">${t('to_wardrobe')}</a>
+          <button class="secondary" id="addmore">${t('add_another')}</button></div>`;
+      $('#addmore', step2).onclick = () => viewAdd(view);
+    };
+    step2.innerHTML = `<div class="drawn"><div class="ph drawing">${it.image_url ? `<img src="${esc(it.image_url)}" alt="">` : ''}</div>
+      <p><span class="spinner"></span> ${t('drawing_now')}</p></div>`;
+    step2.scrollIntoView({ behavior: 'smooth' });
+    try {
+      Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item);
+      done(true);
+    } catch { done(false); }
   }
 }
 
