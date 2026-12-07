@@ -64,6 +64,33 @@ def rnd(x, y, s=0):  # განმეორებადი „შემთხ�
     return ((h ^ (h >> 16)) & 0xFFFF) / 65535
 
 
+def lining_of(gap, occ):
+    """ღიობის ის ნაწილი, რომელიც ქურთუკის შიგნითაა (მარცხნივაც და მარჯვნივაც ქსოვილია): აქ ჩანს
+    ქურთუკის შიგნითა (უკანა) მხარე. alpha 250: კაცუნაზე ჩაცმისას ეს პიქსელები ქრება (ქვეშ ჩაცმული ჩანს)."""
+    lin = np.zeros_like(gap)
+    for y in range(gap.shape[0]):
+        xs = np.where(gap[y])[0]
+        if not len(xs): continue
+        l, r = occ[y, :xs.min()].any(), occ[y, xs.max() + 1:].any()
+        if l and r: lin[y, xs] = True
+    return lin
+
+def paint_lining(out, lin, base=BASE):
+    h0, l0, s0 = colorsys.rgb_to_hls(*[c / 255 for c in base])
+    ys = np.where(lin.any(1))[0]
+    if not len(ys): return
+    y0, y1 = ys.min(), ys.max()
+    for y, x in zip(*np.where(lin)):
+        xs = np.where(lin[y])[0]
+        u = (x - (xs.min() + xs.max()) / 2) / max(1, (xs.max() - xs.min()) / 2)
+        t = (y - y0) / max(1, y1 - y0)
+        l = l0 - 0.2 - 0.06 * abs(u) ** 2 - 0.05 * (1 - t) ** 3   # ჩრდილში: კიდეებთან და კისერთან მუქი
+        r, g, b = colorsys.hls_to_rgb(h0, max(0.2, l), s0 * 0.85)
+        out[y, x] = (round(r * 255), round(g * 255), round(b * 255), 250)
+    for x in np.where(lin[y1])[0]: out[y1, x] = (*OUTLINE, 255)   # ქვედა კიდე
+    for x in np.where(lin[y0])[0]: out[y0, x] = (*OUTLINE, 255)
+
+
 class Coat:
     def __init__(self, PY, hem, PX=4):
         self.PX, self.PY, self.hem = PX, PY, hem
@@ -241,7 +268,10 @@ class Coat:
             hw = max(2.5 + 3.0 * t, 6.5 - 0.45 * (y - ytop))
             for X in range(self.W):
                 if abs(X - self.PX - (CX - 0.5)) <= hw: gap[y + self.PY, X] = True
+        occ = self.empty()
+        for n in self.parts.values(): occ |= n[0]
         for n in self.parts.values(): n[0] &= ~gap
+        self.lining = lining_of(gap, occ & ~gap)
         self.fur &= ~gap; self.dark &= ~gap
         # შიგნითა სარჩულის ჩრდილი კიდესთან (კიდე თვითონ კონტური ხდება)
         g1 = dilate(gap, 1) & ~gap; g2 = dilate(gap, 2) & ~gap & ~g1; g3 = dilate(gap, 3) & ~gap & ~g1 & ~g2
@@ -278,6 +308,7 @@ class Coat:
         for (y, x), v in self.hi.items():
             if lab[y, x] >= 0 and self.dark[y, x]:
                 out[y, x] = (118, 110, 126, 255)   # ღილის / ლითონის ანარეკლი
+        if getattr(self, 'lining', None) is not None: paint_lining(out, self.lining & (lab < 0))
         Image.fromarray(out).save(path)
         print(os.path.basename(path), W, H, 'PX', self.PX, 'PY', self.PY)
         return out

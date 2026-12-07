@@ -197,6 +197,10 @@ for y in range(-6, 93):
     hw = max(2.5 + 3.0 * t, 6.5 - 0.45 * (y + 6))
     for x in range(W):
         if abs(x - sx(CX) + 0.5) <= hw: gap[sy(y), x] = True
+lining = np.zeros((H, W), bool)
+for y in range(H):
+    xs = np.where(gap[y])[0]
+    if len(xs) and ALL[y, :xs.min()].any() and ALL[y, xs.max() + 1:].any(): lining[y, xs] = True
 for m in (torso, sleeveL, sleeveR, collar, collar_in): m &= ~gap
 ALL &= ~gap
 g1 = dilate(gap, 1) & ~gap; g2 = dilate(gap, 2) & ~gap & ~g1; g3 = dilate(gap, 3) & ~gap & ~g1 & ~g2
@@ -227,6 +231,18 @@ for y in range(H):
         if lab[y, x] in (2, 3) and 1 in nb: o(y, x)
         if lab[y, x] == 4 and (1 in nb or 2 in nb or 3 in nb) and nb[3] != 4: o(y, x)
         if lab[y, x] == 5 and 4 in nb[3:]: pass
+
+# ღიობში ქურთუკის შიგნითა (უკანა) მხარე, alpha 250: კაცუნაზე ჩაცმისას ქრება (tools/draw-coats.py paint_lining)
+ys_ = np.where(lining.any(1))[0]
+for y, x in zip(*np.where(lining)):
+    xs_ = np.where(lining[y])[0]
+    u = (x - (xs_.min() + xs_.max()) / 2) / max(1, (xs_.max() - xs_.min()) / 2)
+    t = (y - ys_.min()) / max(1, ys_.max() - ys_.min())
+    l = l0 - 0.2 - 0.06 * abs(u) ** 2 - 0.05 * (1 - t) ** 3
+    r, g, b = colorsys.hls_to_rgb(h0, max(0.2, l), s0 * 0.85)
+    out[y, x] = (round(r * 255), round(g * 255), round(b * 255), 250)
+for yy in (ys_.min(), ys_.max()):
+    for x in np.where(lining[yy])[0]: o(yy, x)
 
 # გამოუყენებელი კიდეების მოჭრა
 ys, xs = np.where(out[..., 3] > 0)

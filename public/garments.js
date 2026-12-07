@@ -5,7 +5,7 @@
 // სერვერის template.js-ის TEMPLATE_ICON_VER-ს უნდა ემთხვეოდეს: ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული
 export const TEMPLATE_ICON_VER = 8;
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
-export const OUTER_ICON_VER = 10; // 10: გახსნილი ქურთუკები
+export const OUTER_ICON_VER = 11; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე
 export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : TEMPLATE_ICON_VER;
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
@@ -172,7 +172,7 @@ export async function paintGarment(key, color, { logo, fur = false } = {}) {
     const memo = new Map();
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
-      if (px[i + 3] < 255) { px[i + 3] = 255; if (fur) continue; } // ბეწვი
+      if (px[i + 3] === 254) { px[i + 3] = 255; if (fur) continue; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
       const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
       let out = memo.get(k);
       if (!out) {

@@ -91,7 +91,8 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     }
   }
   const isFur = t => fur && td[t * 4 + 3] === 254;
-  const idx = []; for (let t = 0; t < tw * th; t++) if (has[t] && !isFur(t)) idx.push(t);
+  const isLining = t => td[t * 4 + 3] === 250; // გახსნილი ქურთუკის შიგნითა მხარე: ქსოვილის ფერი, ჩრდილში
+  const idx = []; for (let t = 0; t < tw * th; t++) if (has[t] && !isFur(t) && !isLining(t)) idx.push(t);
   if (idx.length < 50) throw new Error('garment too small');
   // ბეწვის ფერი: ფოტოს ფერების მედიანა ბეწვის ადგილებში; შაბლონის ბეწვის ტექსტურა (სიკაშკაშე) ზემოდან
   let furHsl = null, furTplL = 0;
@@ -189,7 +190,12 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     if (!td[t * 4 + 3]) continue;
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
     let o;
-    if (isFur(t) && furHsl && tl >= OUTLINE_L) {
+    if (isLining(t)) {
+      const [h, sat, l] = fh, nl = Math.min(0.9, Math.max(0.05, Math.min(0.9, Math.max(0.2, l)) + (tl - lb) * 0.8));
+      o = hslToRgb([h, sat * 0.85, nl]);
+      out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 250;
+      continue;
+    } else if (isFur(t) && furHsl && tl >= OUTLINE_L) {
       const [h, sat, l] = furHsl, nl = Math.min(0.97, Math.max(0.04, l + (tl - furTplL) * (l < 0.25 ? 0.6 : 1)));
       o = hslToRgb([h, Math.min(sat, 0.7), nl]);
     } else if (tl < OUTLINE_L || !byT.has(t)) o = tc; // კონტური უცვლელი

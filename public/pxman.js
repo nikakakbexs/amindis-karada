@@ -53,6 +53,15 @@ function trim(cv, skipTop = 0) {
   return out;
 }
 
+// გახსნილი ქურთუკის ღიობში დახატული შიგნითა მხარე (alpha ~250, tools/draw-coats.py) სიაში ჩანს, კაცუნაზე კი
+// ქრება, რომ ქვეშ ჩაცმული გამოჩნდეს (ზურგიდან backOf ისევ ავსებს)
+function noLining(cv) {
+  const ctx = cv.getContext('2d'), im = ctx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] >= 240 && d[i] <= 252) { d[i] = 0; n++; }
+  if (n) ctx.putImageData(im, 0, 0);
+  return cv;
+}
 // ნივთის პიქსელური სურათი + ადგილი კაცუნაზე. აბრუნებს { cv, cell, x, y, w, h } (x..h sweater-ის პიქსელებში) ან null
 export async function garmentArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
@@ -60,11 +69,11 @@ export async function garmentArt(it) {
   const key = templateFor(it);
   let cv, cell, back; // back: იგივე ნივთი ზურგიდან (წარწერის და წინა დეტალების გარეშე), 3D ტრიალისთვის
   if (key && it.icon_url && it.icon_ver >= tplIconVer(it)) {
-    const raw = toCanvas(await loadImg(it.icon_url));
-    cv = it.icon_texts?.length ? toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))) : raw; cell = 6;
+    const raw = noLining(toCanvas(await loadImg(it.icon_url)));
+    cv = it.icon_texts?.length ? noLining(toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts)))) : raw; cell = 6;
     back = backOf(raw, cell, key);
   } else if (key) {
-    cv = await paintGarment(key, COLOR[(it.colors || [])[0]] || '', { fur: furFor(it) }); cell = 1;
+    cv = noLining(await paintGarment(key, COLOR[(it.colors || [])[0]] || '', { fur: furFor(it) })); cell = 1;
     back = backOf(cv, cell, key);
   } else if (it.icon_url) {
     const skip = HANGER.includes(it.category) ? 60 : 0;
