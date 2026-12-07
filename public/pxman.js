@@ -4,6 +4,7 @@
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
 import { templateFor, paintGarment, drawTexts, TEMPLATE_ICON_VER } from './garments.js';
+import { shoeShape, shoeColors, drawShoes, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
 
@@ -47,6 +48,7 @@ function trim(cv, skipTop = 0) {
 // ნივთის პიქსელური სურათი + ადგილი კაცუნაზე. აბრუნებს { cv, cell, x, y, w, h } (x..h sweater-ის პიქსელებში) ან null
 export async function garmentArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
+  if (it.category === 'shoes') return shoeArt(it);
   const key = templateFor(it);
   let cv, cell;
   if (key && it.icon_url && it.icon_ver >= TEMPLATE_ICON_VER) {
@@ -66,6 +68,20 @@ export async function garmentArt(it) {
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
   return { cv, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
+}
+// ფეხსაცმელი: ორივე ფეხზე, წინიდან (shoes.js); ფერები ნივთის ხატულიდან. ტერფების ქვედა კიდე ტილოზე: y 251
+// მარცხენა ტერფის ცენტრი x 27, მარჯვენასი 59 (ტილოს პიქსელებში)
+async function shoeArt(it) {
+  let colors = null;
+  if (it.icon_url) {
+    try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) colors = shoeColors(cv, 6); } catch { /* ფერი ნივთიდან */ }
+  }
+  if (!colors) {
+    const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));
+    colors = { upper: a || [120, 120, 120], sole: [236, 232, 224], accent: b && it.colors[1] !== 'white' ? b : null };
+  }
+  const shape = shoeShape(it), cv = drawShoes(shape, colors, 11);
+  return { cv, cell: 1, x: 17 - OX, y: 252 - shape.length - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
 }
 let COLOR = {};
 export function setColors(map) { COLOR = map; }
