@@ -4,7 +4,7 @@
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
 import { templateFor, paintGarment, drawTexts, tplIconVer, TEMPLATES, furFor } from './garments.js';
-import { shoeShape, shoeColors, drawShoes, colorOf } from './shoes.js';
+import { shoeShape, shoeColors, drawShoes, drawShoesFromSide, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
 
@@ -179,7 +179,7 @@ async function shoeArt(it) {
     const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));
     colors = { upper: a || [120, 120, 120], sole: [236, 232, 224], accent: b && it.colors[1] !== 'white' ? b : null };
   }
-  const shape = shoeShape(it), cv = drawShoes(shape, colors, 11);
+  const shape = shoeShape(it), cv = side ? drawShoesFromSide(shape, side, colors, 11) : drawShoes(shape, colors, 11);
   return { cv, side, cell: 1, x: 17 - OX, y: 252 - shape.length - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
 }
 let COLOR = {};

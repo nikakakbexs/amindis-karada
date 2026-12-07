@@ -169,6 +169,20 @@ function shoeRings(g, gi, DF, DB) {
     cs.sort((p, q) => luma(p) - luma(q)); const m = cs[Math.floor(cs.length * 0.6)];
     for (let x = x0 + 1; x < x1; x++) back[y * MW + x] = m;
   });
+  // თუ ნივთის გვერდითი ხატულა გვაქვს, ზურგიდან ქუსლის ნამდვილი ფერები ჩანს (ხატულის ქუსლის მხარე, იმავე სიმაღლეზე)
+  if (S) {
+    let bot = MH - 1; while (bot > top && !back.slice(bot * MW, bot * MW + MW).some(c => alpha(c) >= 128)) bot--;
+    for (let y = top; y <= bot; y++) {
+      const v = (y - top + 0.5) / (bot - top + 1);
+      let sy = Math.min(S.h - 1, Math.floor(v * S.h));
+      for (let k = 0; k < S.h && !S.spans[sy]; k++) sy = S.spans[sy + k] ? sy + k : S.spans[sy - k] ? sy - k : sy;
+      const sp = S.spans[sy]; if (!sp) continue;
+      let hx = S.toeRight ? sp[0] : sp[1] - 1, c = 0;
+      for (let k = 0; k < 12 && !c; k++) { const t = S.d[sy * S.w + Math.min(S.w - 1, Math.max(0, hx + (S.toeRight ? k : -k)))]; if (alpha(t) >= 128 && luma(t) >= 30) c = t; }
+      if (!c) continue;
+      runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => { for (let x = x0 + 1; x < x1; x++) back[y * MW + x] = c; });
+    }
+  }
   g = { ...g, back };
   for (let y = 0; y < MH; y++) {
     runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
