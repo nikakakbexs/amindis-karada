@@ -63,8 +63,9 @@ function lookHtml(items) {
   const main = items.filter(i => i.category !== 'accessory')
     .sort((a, b) => LOOK_ORDER.indexOf(a.category) - LOOK_ORDER.indexOf(b.category));
   const acc = items.filter(i => i.category === 'accessory');
-  const cell = (it, wide) => `<figure class="look-cell c-${it.category}${wide ? ' wide' : ''}"><div class="ph">${photo(it)}</div>
-    <figcaption>${esc(it.name)}${it.brand ? ` <span class="muted">· ${esc(it.brand)}</span>` : ''}</figcaption></figure>`;
+  // ნივთზე დაჭერა: გადავდივართ გარდერობში, ამ ნივთთან
+  const cell = (it, wide) => `<a class="look-cell c-${it.category}${wide ? ' wide' : ''}" href="#/wardrobe/${it.id}"><div class="ph">${photo(it)}</div>
+    <span class="cap">${esc(it.name)}${it.brand ? ` <span class="muted">· ${esc(it.brand)}</span>` : ''}</span></a>`;
   return `<div class="look"><div class="look-main">${main.map((it, i) => cell(it, main.length % 2 === 1 && i === main.length - 1)).join('')}</div>
     ${acc.length ? `<div class="look-acc">${acc.map(it => cell(it)).join('')}</div>` : ''}</div>`;
 }
@@ -256,7 +257,7 @@ function wearItem(view, it) {
     await dressMan(man, box.worn, { stage: $('.scene', box) });
   }).catch(() => {});
 }
-async function viewWardrobe(view) {
+async function viewWardrobe(view, focusId) {
   view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
     <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
@@ -319,6 +320,14 @@ async function viewWardrobe(view) {
   };
   render();
   renderScene(view);
+  // მთავარი გვერდიდან ნივთზე დაჭერით მოვედით: გადავახვევთ ამ ნივთთან და გამოვყოფთ
+  if (focusId) setTimeout(() => {
+    const card = $(`.ph[data-id="${+focusId}"]`, view)?.closest('.item');
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.add('focus');
+    setTimeout(() => card.classList.remove('focus'), 2600);
+  }, 150);
   makeIcons(view, render);
   // სურათზე შეხება: კაცუნას ეცმევა; 📷 ღილაკი: ნამდვილი ფოტოს ჩვენება და დაბრუნება
   $('#items', view).addEventListener('click', e => {
