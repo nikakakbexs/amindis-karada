@@ -16,6 +16,8 @@ HAIR = [(30, 20, 18), (52, 34, 26), (78, 52, 36), (106, 74, 50), (134, 98, 66)]
 BRIEF = [(24, 30, 58), (36, 48, 92), (52, 70, 128), (72, 96, 160)]
 BAND = [(150, 156, 170), (196, 202, 214), (232, 236, 242)]
 EYE_W, IRIS, PUPIL = (246, 244, 240), (86, 62, 44), (20, 16, 24)
+SKIN_F, HAIR_F = SKIN[3], HAIR[2]   # ერთფეროვანი კანი და თმა
+FLAT = (SKIN_F, HAIR_F)
 LIP = [(150, 78, 70), (192, 112, 98)]
 
 def canvas():
@@ -177,6 +179,8 @@ img = np.zeros((H, W, 4), np.uint8)
 def paint(mask, rgb):
     img[mask, :3] = rgb; img[mask, 3] = 255
 def paint_tones(mask, v, pal, lo=.25, hi=.95):
+    # კანი და თმა ერთი ფერისაა (მომხმარებელი 2026-12-10: კანზე ჩრდილი არ უნდა)
+    if pal in (SKIN[1:], HAIR): return paint(mask, FLAT[id(pal) == id(HAIR)])
     idx = tone(v, pal, lo, hi)
     for i, c in enumerate(pal):
         paint(mask & (idx == i), c)
@@ -234,8 +238,6 @@ for side in (arml, armr):
     paint_tones(side, .65 * cyl(side) + .35 * lit(side, 3, flat=1.1), SKIN[1:], .2, .97)
 paint_tones(hands, lit(hands, 2, bias=.05), SKIN[1:])
 # ხელის გასწვრივ ტანზე ჩრდილი (ტანი ხელის უკანაა)
-behind = (torso | brief) & ~arms & near(arms, 1)
-img[behind, :3] = (img[behind, :3] * .72).astype(np.uint8)
 # 5) თავი, ყურები, თმა
 paint_tones(ears, lit(ears, 1, bias=-.05), SKIN[1:])
 paint_tones(head, lit(head, 4, flat=1.2, bias=.08), SKIN[1:], .3, .95)
@@ -246,14 +248,9 @@ def line_in(mask, c):
     img[mask, :3] = c; img[mask, 3] = 255
 inner = SKIN[0]
 lowrow = np.arange(H)[:, None] >= Y(18)
-line_in(edge_of(arml) & torso & lowrow, inner); line_in(edge_of(armr) & torso & lowrow, inner)
-line_in(edge_of(arml) & torso & ~lowrow, SKIN[2]); line_in(edge_of(armr) & torso & ~lowrow, SKIN[2])
 line_in(edge_of(legl) & legr, inner); line_in(edge_of(legr) & legl, inner)
 chin = neck & np.roll(head, 1, 0) & ~head
 line_in(chin, SKIN[1])
-line_in(neck & np.roll(head, 2, 0) & ~head & ~chin, SKIN[2])
-line_in(edge_of(hands) & arms, SKIN[1])
-line_in(edge_of(feet) & legs, SKIN[1])
 
 # ---------- დეტალები ----------
 # ლავიწები, მკერდი, მუცელი, ჭიპი
@@ -262,9 +259,6 @@ for x, y in [(30, 7), (31, 7), (32, 8), (33, 8), (34, 8)]:
 for x in range(22, 38):
     y = 27 + round(((x - 30) / 8) ** 2 * 2)
     px(x, y, SKIN[2]); px(80 - x, y, SKIN[2])
-for y in range(31, 54): px(40, y, SKIN[3])
-for yy in (37, 44):
-    for x in (37, 38, 42, 43): px(x, yy, SKIN[3])
 px(40, 55, SKIN[1]); px(40, 56, SKIN[2])
 # მუხლები
 for s in (1, -1):
@@ -280,7 +274,7 @@ for fx in (20, 22, 24, 26, 28):
     for yy in (204, 205):
         px(fx, yy, SKIN[2]); px(80 - fx, yy, SKIN[2])
 for fx in (19, 20):
-    px(fx, 200, SKIN[5])
+    pass
 
 # სახე: წარბები, თვალები, ცხვირი, პირი, ლოყები
 for x, y in [(30, -28), (31, -29), (32, -29), (33, -29), (34, -29), (35, -28), (32, -28), (33, -28)]:
@@ -295,13 +289,11 @@ for ex, s_ in ((33, 1), (47, -1)):
 px(34, -24, (255, 255, 255)); px(48, -24, (255, 255, 255))   # სინათლე თვალში
 for y in range(-23, -18): px(41, y, SKIN[3])
 px(41, -18, SKIN[2]); px(42, -17, SKIN[3]); px(38, -17, SKIN[3]); px(39, -17, SKIN[2]); px(41, -17, SKIN[2]); px(40, -17, SKIN[3])
-px(40, -19, SKIN[5]); px(40, -20, SKIN[4]); px(40, -16, SKIN[2])
+px(40, -16, SKIN[2])
 for x in range(37, 44): px(x, -13, LIP[0])
 px(36, -14, SKIN[2]); px(44, -14, SKIN[2])
 for x in range(38, 43): px(x, -12, LIP[1])
 for x in range(38, 43): px(x, -10, SKIN[3])
-for cx in (31, 32, 48, 49):
-    px(cx, -17, (236, 150, 128))
 # ყურის შიგნით
 for s in (26.6, 80 - 26.6):
     px(int(round(s)), -23, SKIN[1]); px(int(round(s)), -21, SKIN[1])
@@ -348,6 +340,7 @@ bk = np.zeros((H, W, 4), np.uint8)
 def bpaint(mask, rgb):
     bk[mask, :3] = rgb; bk[mask, 3] = 255
 def bpaint_tones(mask, v, pal, lo=.25, hi=.95):
+    if pal in (SKIN[1:], HAIR): return bpaint(mask, FLAT[id(pal) == id(HAIR)])
     idx = tone(v, pal, lo, hi)
     for i, c in enumerate(pal):
         bpaint(mask & (idx == i), c)
@@ -366,8 +359,6 @@ for x in range(21, 60): bpx(x, 64, BRIEF[0])
 for side in (arml, armr):
     bpaint_tones(side, .65 * cyl(side, light=.45) + .35 * lit(side, 3, light=bl_, flat=1.1), SKIN[1:], .2, .97)
 bpaint_tones(hands, lit(hands, 2, light=bl_, bias=.05), SKIN[1:])
-behind_b = (torso | brief) & ~arms & near(arms, 1)
-bk[behind_b, :3] = (bk[behind_b, :3] * .72).astype(np.uint8)
 bpaint_tones(ears, lit(ears, 1, light=bl_, bias=-.05), SKIN[1:])
 bpaint_tones(head, lit(head, 4, light=bl_, flat=1.2, bias=.08), SKIN[1:], .3, .95)
 # თმა ზურგიდან: მთელი თავი კეფამდე, ქვედა კიდე ოდნავ ტალღოვანი
@@ -385,19 +376,15 @@ for y, x in zip(hy, hx):
         bk[y, x, :3] = HAIR[max(0, HAIR.index(c) - 1)]
 # კეფის ფოსო, ხერხემალი, ბეჭები, მუხლის უკანა ნაოჭი, ხელის მტევნის ზურგი
 for y in range(-9, -5): bpx(40, y, SKIN[2])
-for y in range(8, 56): bpx(40, y, SKIN[2] if y % 6 else SKIN[1])
+for y in range(10, 54): bpx(40, y, SKIN[2])
 for s in (1, -1):
-    for x, y in [(28, 18), (27, 19), (27, 20), (27, 21), (28, 22), (29, 23), (30, 24), (31, 25), (32, 25)]:
-        bpx(x if s == 1 else 80 - x, y, SKIN[2])
     cx = 26.2 if s == 1 else 80 - 26.2
     for dx in (-2, -1, 0, 1):
         bpx(int(round(cx + dx)), 142, SKIN[2])
 for x in range(23, 58): bpx(x, 66, BRIEF[1])          # საცვლის უკანა ნაკერი
 for y in range(66, 84): bpx(40, y, BRIEF[0])
 line_b = lambda m, c: (bk.__setitem__((m, slice(0, 3)), c), bk.__setitem__((m, 3), 255))
-line_b(edge_of(arml) & torso & lowrow, inner); line_b(edge_of(armr) & torso & lowrow, inner)
 line_b(edge_of(legl) & legr, inner); line_b(edge_of(legr) & legl, inner)
-line_b(edge_of(hands) & arms, SKIN[1]); line_b(edge_of(feet) & legs, SKIN[1])
 bk[out, :3] = OUTLINE; bk[out, 3] = 255
 Image.fromarray(bk, 'RGBA').save(os.path.join(OUT, 'body-back.png'))
 topb = bk.copy(); topb[~over] = 0
@@ -420,5 +407,7 @@ for _ in range(2):
         fill = z & (lab == 0) & (nb > 0)
         lab[fill] = nb[fill]
 pm = np.zeros((H, W, 4), np.uint8); pm[..., 0] = lab; pm[..., 3] = 255
+# G არხი: ხელის ქვეშ მყოფი ტანი (3D-ში ხელი სხეულს შორდება, ქვეშ კი ტანი უნდა დარჩეს)
+pm[..., 1] = np.where(((lab == 4) | (lab == 5)) & (torso | brief), 3, 0)
 Image.fromarray(pm, 'RGBA').save(os.path.join(OUT, 'parts.png'))
 print('3d ok')
