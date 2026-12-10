@@ -239,7 +239,6 @@ async function dressMan2(man, items, { stage, animate }) {
   await Promise.all(imgs.map(i => i.decode?.().catch(() => {})));
   order();
   const sorted = arts.map((a, n) => [a, imgs[n]]).sort((x, y) => ORDER[x[0].cat] - ORDER[y[0].cat] || x[0].warmth - y[0].warmth);
-  man._3d?.hold?.(); // ჩაცმისას ჩანს წინა ნახატი, მერე ისევ 3D (ხელები ნელა შორდება სხეულს)
   await pixelRain(man, stage, sorted.map(x => x[0]), sorted.map(x => x[1]), old);
   return box.children.length;
 }

@@ -7,8 +7,7 @@ from PIL import Image, ImageDraw
 import json, sys, os
 
 OX, OY = 3, 44          # sweater.png-ის (0,0) კაცუნას ტილოზე
-S = 2                   # დეტალიზაცია: 1 sweater-ის პიქსელი = S×S კაცუნას პიქსელი
-W, H = 87 * S, 254 * S
+W, H = 87, 254
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'man')
 
 OUTLINE = (26, 22, 37)
@@ -17,15 +16,13 @@ HAIR = [(30, 20, 18), (52, 34, 26), (78, 52, 36), (106, 74, 50), (134, 98, 66)]
 BRIEF = [(24, 30, 58), (36, 48, 92), (52, 70, 128), (72, 96, 160)]
 BAND = [(150, 156, 170), (196, 202, 214), (232, 236, 242)]
 EYE_W, IRIS, PUPIL = (246, 244, 240), (86, 62, 44), (20, 16, 24)
-SKIN_F, HAIR_F = SKIN[3], HAIR[2]   # ერთფეროვანი კანი და თმა
-FLAT = (SKIN_F, HAIR_F)
 LIP = [(150, 78, 70), (192, 112, 98)]
 
 def canvas():
     return Image.new('L', (W, H), 0)
 
 def P(pts):  # sweater-ის კოორდინატები -> ტილო
-    return [((x + OX) * S, (y + OY) * S) for x, y in pts]
+    return [(x + OX, y + OY) for x, y in pts]
 
 def mirror(pts):
     return [(80 - x, y) for x, y in pts]
@@ -34,7 +31,7 @@ def poly(img, pts):
     ImageDraw.Draw(img).polygon(P(pts), fill=255)
 
 def ell(img, cx, cy, rx, ry):
-    ImageDraw.Draw(img).ellipse([(cx - rx + OX) * S, (cy - ry + OY) * S, (cx + rx + OX) * S, (cy + ry + OY) * S], fill=255)
+    ImageDraw.Draw(img).ellipse([cx - rx + OX, cy - ry + OY, cx + rx + OX, cy + ry + OY], fill=255)
 
 def limb(img, pts):
     # pts: [(x, y, width)] — მრგვალი სახსრებით
@@ -57,7 +54,7 @@ def head_mask():
     im = canvas()
     # თავი: ზემოთ მრგვალი, ქვემოთ ყბა ვიწროვდება ნიკაპამდე
     rows = {}
-    for y in np.arange(-41, -4, 1 / S):
+    for y in range(-41, -4):
         if y <= -24:
             t = (y + 24) / 17.0
             hw = 13.2 * (1 - t * t) ** .5
@@ -128,12 +125,12 @@ def hair_mask(head):
     # ქვედა ზღვარი: შუბლი ჩანს (ღია), ქოჩორი ოდნავ ჩამოდის მარცხნიდან მარჯვნივ
     out = m.copy()
     for x in range(W):
-        sx = x / S - OX
+        sx = x - OX
         if 29 <= sx <= 51:
             # შუბლის ზედა ზღვარი: მარცხნივ მაღლა, მარჯვნივ ოდნავ დაბლა (თმის ტალღა)
-            edge = -32 + (sx - 29) * 0.1 + [0, 1, 2, 1, 0, 1, 2, 3, 2, 1, 2, 3, 2, 1, 0, 1, 2, 1, 0, 1, 0, 0, 0][int(sx) - 29]
-            out[int(round((edge + OY) * S)):, x] = False
-    out[:, :] &= ~(np.arange(H)[:, None] > (-20 + OY) * S)
+            edge = -32 + (sx - 29) * 0.1 + [0, 1, 2, 1, 0, 1, 2, 3, 2, 1, 2, 3, 2, 1, 0, 1, 2, 1, 0, 1, 0, 0, 0][sx - 29]
+            out[int(round(edge + OY)):, x] = False
+    out[:, :] &= ~(np.arange(H)[:, None] > -20 + OY)
     return out
 
 # ---------- ჩრდილები ----------
@@ -147,9 +144,9 @@ def blur(a, r):
 
 def lit(mask, r=3, light=(-.55, -.6), flat=1.0, bias=0.0):
     """ტონი 0..1 ფორმის მიხედვით: შუქი ზემოდან მარცხნიდან."""
-    b = blur(mask, r * S)
+    b = blur(mask, r)
     gy, gx = np.gradient(b)
-    nx, ny = -gx * 6 * S, -gy * 6 * S
+    nx, ny = -gx * 6, -gy * 6
     nz = np.clip(b * flat, .2, 1)
     n = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
     L = np.array([light[0], light[1], .58]); L = L / np.linalg.norm(L)
@@ -180,8 +177,6 @@ img = np.zeros((H, W, 4), np.uint8)
 def paint(mask, rgb):
     img[mask, :3] = rgb; img[mask, 3] = 255
 def paint_tones(mask, v, pal, lo=.25, hi=.95):
-    # კანი და თმა ერთი ფერისაა (მომხმარებელი 2026-12-10: კანზე ჩრდილი არ უნდა)
-    if pal in (SKIN[1:], HAIR): return paint(mask, FLAT[id(pal) == id(HAIR)])
     idx = tone(v, pal, lo, hi)
     for i, c in enumerate(pal):
         paint(mask & (idx == i), c)
@@ -203,11 +198,9 @@ def near(mask, d=1, dirs='all'):
             out |= np.roll(np.roll(mask, dy, 0), dx, 1)
     return out
 
-def Y(y): return int(round((y + OY) * S))
-def X(x): return int(round((x + OX) * S))
-def px(x, y, c):  # sweater-ის ერთი პიქსელი (S×S)
-    img[Y(y):Y(y) + S, X(x):X(x) + S, :3] = c; img[Y(y):Y(y) + S, X(x):X(x) + S, 3] = 255
-def fpx(x, y, c):  # წვრილი პიქსელი (sweater-ის კოორდინატები, ნაბიჯი 1/S)
+def Y(y): return y + OY
+def X(x): return x + OX
+def px(x, y, c):
     img[Y(y), X(x), :3] = c; img[Y(y), X(x), 3] = 255
 
 head = head_mask(); ears = ears_mask(); neck = neck_mask(); torso = torso_mask()
@@ -241,6 +234,8 @@ for side in (arml, armr):
     paint_tones(side, .65 * cyl(side) + .35 * lit(side, 3, flat=1.1), SKIN[1:], .2, .97)
 paint_tones(hands, lit(hands, 2, bias=.05), SKIN[1:])
 # ხელის გასწვრივ ტანზე ჩრდილი (ტანი ხელის უკანაა)
+behind = (torso | brief) & ~arms & near(arms, 1)
+img[behind, :3] = (img[behind, :3] * .72).astype(np.uint8)
 # 5) თავი, ყურები, თმა
 paint_tones(ears, lit(ears, 1, bias=-.05), SKIN[1:])
 paint_tones(head, lit(head, 4, flat=1.2, bias=.08), SKIN[1:], .3, .95)
@@ -251,89 +246,71 @@ def line_in(mask, c):
     img[mask, :3] = c; img[mask, 3] = 255
 inner = SKIN[0]
 lowrow = np.arange(H)[:, None] >= Y(18)
+line_in(edge_of(arml) & torso & lowrow, inner); line_in(edge_of(armr) & torso & lowrow, inner)
+line_in(edge_of(arml) & torso & ~lowrow, SKIN[2]); line_in(edge_of(armr) & torso & ~lowrow, SKIN[2])
 line_in(edge_of(legl) & legr, inner); line_in(edge_of(legr) & legl, inner)
 chin = neck & np.roll(head, 1, 0) & ~head
 line_in(chin, SKIN[1])
+line_in(neck & np.roll(head, 2, 0) & ~head & ~chin, SKIN[2])
+line_in(edge_of(hands) & arms, SKIN[1])
+line_in(edge_of(feet) & legs, SKIN[1])
 
 # ---------- დეტალები ----------
-# წვრილი ხაზი (sweater-ის კოორდინატებში), მხოლოდ mask-ის შიგნით
-def fline(pts, c, mask=None, w=1):
-    im = canvas(); ImageDraw.Draw(im).line(P(pts), fill=255, width=w)
-    m = arr(im)
-    if mask is not None: m &= mask
-    paint(m, c)
-LINE = SKIN[2]          # კანის დეტალის ხაზი (არა ჩრდილი)
-LINE2 = SKIN[1]
-skin_all = torso | neck | legs | feet | arms | hands | head
-# ლავიწები, მკერდი, ჭიპი, იდაყვი
-for m_ in (lambda x: x, lambda x: 80 - x):
-    fline([(m_(29), 6.5), (m_(32), 7.5), (m_(35.5), 8.2)], LINE, torso)
-    fline([(m_(23), 26), (m_(27), 27.6), (m_(31), 28.2), (m_(35), 27.8), (m_(37.5), 26.8)], LINE, torso)
-    fline([(m_(37), 30), (m_(37.5), 40)], (214, 150, 113), torso)          # მკერდის/მუცლის ნაზი ხაზი
-fpx(40, 55, LINE2); fpx(40, 55.5, LINE); fpx(39.5, 55, LINE)             # ჭიპი
-# მუხლები: პატარა რკალი
-for m_ in (lambda x: x, lambda x: 80 - x):
-    fline([(m_(24.2), 140.5), (m_(25.4), 141.5), (m_(27.2), 141.5), (m_(28.2), 140.5)], LINE, legs)
-    fline([(m_(25), 136.5), (m_(27.5), 136.5)], (214, 150, 113), legs)
-# თითები: ოთხი თითი (წვრილი ხაზები) და ცერი
-for m_ in (lambda x: x, lambda x: 80 - x):
-    for hx in (4.5, 6.2, 7.9):
-        fline([(m_(hx), 91.5), (m_(hx), 95.5)], LINE, hands)
-    fline([(m_(9.2), 85), (m_(8.4), 88.5)], LINE, hands)                  # ცერის კიდე
-    fline([(m_(4), 85), (m_(8.6), 85)], (214, 150, 113), hands)           # მაჯა
-    for fx in (19.5, 21.8, 24, 26.2, 28.4):
-        fline([(m_(fx), 203.5), (m_(fx), 205.5)], LINE, feet)
-    fline([(m_(20), 199.5), (m_(24), 199)], (214, 150, 113), feet)
+# ლავიწები, მკერდი, მუცელი, ჭიპი
+for x, y in [(30, 7), (31, 7), (32, 8), (33, 8), (34, 8)]:
+    px(x, y, SKIN[2]); px(80 - x, y, SKIN[3])
+for x in range(22, 38):
+    y = 27 + round(((x - 30) / 8) ** 2 * 2)
+    px(x, y, SKIN[2]); px(80 - x, y, SKIN[2])
+for y in range(31, 54): px(40, y, SKIN[3])
+for yy in (37, 44):
+    for x in (37, 38, 42, 43): px(x, yy, SKIN[3])
+px(40, 55, SKIN[1]); px(40, 56, SKIN[2])
+# მუხლები
+for s in (1, -1):
+    cx = 26.2 if s == 1 else 80 - 26.2
+    for dx in (-2, -1, 0, 1):
+        px(int(round(cx + dx)), 141, SKIN[2])
+    px(int(round(cx - 2)), 139, SKIN[3]); px(int(round(cx + 1)), 139, SKIN[3])
+# თითები და ფეხის თითები
+for hx in (4, 6, 8):
+    for yy in (93, 94, 95):
+        px(hx, yy, SKIN[2]); px(80 - hx, yy, SKIN[2])
+for fx in (20, 22, 24, 26, 28):
+    for yy in (204, 205):
+        px(fx, yy, SKIN[2]); px(80 - fx, yy, SKIN[2])
+for fx in (19, 20):
+    px(fx, 200, SKIN[5])
 
-# ---------- სახე (წვრილი პიქსელებით) ----------
-def F(x0, y0):
-    return lambda dx, dy, c: fpx(x0 + dx / S, y0 + dy / S, c)
-# წარბები: შიგნით სქელი, გარეთ წვრილდება
+# სახე: წარბები, თვალები, ცხვირი, პირი, ლოყები
+for x, y in [(30, -28), (31, -29), (32, -29), (33, -29), (34, -29), (35, -28), (32, -28), (33, -28)]:
+    px(x, y, HAIR[1]); px(80 - x, y, HAIR[1])
 for ex, s_ in ((33, 1), (47, -1)):
-    f = F(ex, -24)
-    for dx in range(-5, 5): f(dx * s_, -7 + (1 if abs(dx + 1) > 3 else 0), HAIR[1])
-    for dx in range(0, 5): f(dx * s_, -6, HAIR[1])
-    for dx in range(2, 5): f(dx * s_, -5 + (0 if dx < 4 else 0), HAIR[0])
-# თვალები
-for ex, s_ in ((33, 1), (47, -1)):
-    f = F(ex, -24)
-    for dx in range(-3, 4): f(dx, -2, HAIR[0])                      # ზედა ქუთუთო / წამწამები
-    f(-4 * s_, -1, HAIR[0])                                          # გარე კუთხე
-    for dx, c in zip(range(-3, 4), [EYE_W, EYE_W, IRIS, IRIS, IRIS, EYE_W, EYE_W]): f(dx, -1, c)
-    for dx, c in zip(range(-3, 4), [SKIN_F, EYE_W, IRIS, PUPIL, IRIS, EYE_W, SKIN_F]): f(dx, 0, c)
-    f(1, -1, (255, 255, 255))                                         # სინათლე
-    for dx, c in zip(range(-2, 3), [EYE_W, IRIS, IRIS, IRIS, EYE_W]): f(dx, 1, c)
-    for dx in range(-2, 3): f(dx, 2, (214, 150, 113))                # ქვედა ქუთუთო
-    for dx in range(-3, 3): f(dx * s_ + s_, -4, (214, 150, 113))     # ქუთუთოს ნაკეცი
-# ცხვირი: ერთი გვერდითი ხაზი, წვერი, ნესტოები
-fn = F(40, -24)
-for dy in range(3, 12): fn(2 + (1 if dy > 8 else 0), dy, (214, 150, 113))
-for dx, dy, c in [(-3, 13, LINE), (-2, 14, LINE2), (-1, 14, LINE), (0, 14, LINE), (1, 14, LINE), (2, 14, LINE2), (3, 13, LINE), (4, 12, LINE)]:
-    fn(dx, dy, c)
-# პირი
-fm = F(40, -13)
-for dx in range(-5, 6): fm(dx, 0, LIP[0])
-fm(-6, -1, LINE); fm(6, -1, LINE)
-for dx in range(-4, 5): fm(dx, -1, LIP[1] if abs(dx) > 1 else LIP[0])
-for dx in range(-4, 5): fm(dx, 1, LIP[1])
-for dx in range(-3, 4): fm(dx, 2, LIP[1])
-for dx in range(-2, 3): fm(dx, 4, (214, 150, 113))                # ნიკაპის ფოსო
-# ყურის შიგნით: C ფორმის რკალი
-for cx, s_ in ((26.6, 1), (80 - 26.6, -1)):
-    fline([(cx + .4 * s_, -24.5), (cx - .3 * s_, -23.5), (cx - .3 * s_, -20.5), (cx + .5 * s_, -19.6)], LINE, ears)
-    fpx(cx + .5 * s_, -22, LINE2)
+    for dx in (-1, 0, 1): px(ex + dx, -25, HAIR[0])                      # წამწამები
+    px(ex - 2 * s_, -24, HAIR[1])
+    px(ex - s_, -24, EYE_W); px(ex, -24, IRIS); px(ex + s_, -24, IRIS)
+    px(ex - s_, -23, EYE_W); px(ex, -23, PUPIL); px(ex + s_, -23, IRIS)
+    px(ex + 2 * s_, -24, EYE_W if s_ < 0 else SKIN[3]); px(ex + 2 * s_, -23, SKIN[3])
+    for dx in (-1, 0, 1): px(ex + dx, -22, SKIN[3])
+px(34, -24, (255, 255, 255)); px(48, -24, (255, 255, 255))   # სინათლე თვალში
+for y in range(-23, -18): px(41, y, SKIN[3])
+px(41, -18, SKIN[2]); px(42, -17, SKIN[3]); px(38, -17, SKIN[3]); px(39, -17, SKIN[2]); px(41, -17, SKIN[2]); px(40, -17, SKIN[3])
+px(40, -19, SKIN[5]); px(40, -20, SKIN[4]); px(40, -16, SKIN[2])
+for x in range(37, 44): px(x, -13, LIP[0])
+px(36, -14, SKIN[2]); px(44, -14, SKIN[2])
+for x in range(38, 43): px(x, -12, LIP[1])
+for x in range(38, 43): px(x, -10, SKIN[3])
+for cx in (31, 32, 48, 49):
+    px(cx, -17, (236, 150, 128))
+# ყურის შიგნით
+for s in (26.6, 80 - 26.6):
+    px(int(round(s)), -23, SKIN[1]); px(int(round(s)), -21, SKIN[1])
 # თმის ღერები
-# თმის ღერები: მოკლე მოხრილი შტრიხები (თმა ზემოდან შუბლისკენ და გვერდებზე ჩამოდის)
-def strands(target, mask, seed, n, cx=X(40)):
-    r = np.random.default_rng(seed); ys, xs = np.where(mask)
-    for _ in range(n):
-        k = r.integers(len(ys)); y, x = ys[k], xs[k]
-        dx = np.sign(x - cx) * (1 if r.random() < .7 else 0) or (1 if r.random() < .5 else -1)
-        c = HAIR[1] if r.random() < .75 else HAIR[3]
-        for t in range(int(r.integers(3, 7))):
-            yy, xx = y + t, x + (dx if t % 2 else 0) * (t // 2 % 2 + (t > 3))
-            if 0 <= yy < H and 0 <= xx < W and mask[yy, xx]: target[yy, xx, :3] = c
-strands(img, hair, 7, 70)
+rng = np.random.default_rng(7)
+hy, hx = np.where(hair)
+for y, x in zip(hy, hx):
+    if rng.random() < .16 and hair[y + 1, x]:
+        img[y, x, :3] = HAIR[max(0, list(map(tuple, HAIR)).index(tuple(img[y, x, :3])) - 1)] if tuple(img[y, x, :3]) in HAIR else img[y, x, :3]
 
 # ---------- გარე კონტური ----------
 body = skin_back | arms | hands | head | ears | hair | brief
@@ -357,10 +334,9 @@ Image.fromarray(top, 'RGBA').save(os.path.join(OUT, 'head.png'))
 # თვალის დახუჭვა (ცალკე ფენა, CSS-ით ციმციმებს)
 bl = np.zeros_like(img)
 for ex in (33, 47):
-    for dx in range(-4, 5):
-        for dy, c in ((-3, SKIN_F), (-2, SKIN_F), (-1, SKIN_F), (0, HAIR[0]), (1, SKIN_F), (2, SKIN_F)):
-            yy, xx = Y(-24 + dy / S), X(ex + dx / S)
-            bl[yy, xx, :3] = c; bl[yy, xx, 3] = 255
+    for dx in (-1, 0, 1):
+        for y, c in ((-24, SKIN[3]), (-23, SKIN[2])):
+            bl[Y(y), X(ex + dx), :3] = c; bl[Y(y), X(ex + dx), 3] = 255
 Image.fromarray(bl, 'RGBA').save(os.path.join(OUT, 'blink.png'))
 print('ok', W, H)
 
@@ -372,12 +348,11 @@ bk = np.zeros((H, W, 4), np.uint8)
 def bpaint(mask, rgb):
     bk[mask, :3] = rgb; bk[mask, 3] = 255
 def bpaint_tones(mask, v, pal, lo=.25, hi=.95):
-    if pal in (SKIN[1:], HAIR): return bpaint(mask, FLAT[id(pal) == id(HAIR)])
     idx = tone(v, pal, lo, hi)
     for i, c in enumerate(pal):
         bpaint(mask & (idx == i), c)
 def bpx(x, y, c):
-    bk[Y(y):Y(y) + S, X(x):X(x) + S, :3] = c; bk[Y(y):Y(y) + S, X(x):X(x) + S, 3] = 255
+    bk[Y(y), X(x), :3] = c; bk[Y(y), X(x), 3] = 255
 rows = np.arange(H)[:, None]
 # ზურგიდან შუქი სარკისებურად მოდის (მნახველისთვის ისევ მარცხნიდან)
 bl_ = (.55, -.6)
@@ -391,27 +366,38 @@ for x in range(21, 60): bpx(x, 64, BRIEF[0])
 for side in (arml, armr):
     bpaint_tones(side, .65 * cyl(side, light=.45) + .35 * lit(side, 3, light=bl_, flat=1.1), SKIN[1:], .2, .97)
 bpaint_tones(hands, lit(hands, 2, light=bl_, bias=.05), SKIN[1:])
+behind_b = (torso | brief) & ~arms & near(arms, 1)
+bk[behind_b, :3] = (bk[behind_b, :3] * .72).astype(np.uint8)
 bpaint_tones(ears, lit(ears, 1, light=bl_, bias=-.05), SKIN[1:])
 bpaint_tones(head, lit(head, 4, light=bl_, flat=1.2, bias=.08), SKIN[1:], .3, .95)
 # თმა ზურგიდან: მთელი თავი კეფამდე, ქვედა კიდე ოდნავ ტალღოვანი
 hair_b = (head | hair) & (rows <= Y(-11))
 for x in range(W):
-    sx = x / S - OX
-    if 31 <= sx <= 49 and (int(sx) % 4 == 1):
-        hair_b[Y(-10):Y(-10) + S, x] = head[Y(-10):Y(-10) + S, x]
+    sx = x - OX
+    if 31 <= sx <= 49 and (sx % 4 == 1):
+        hair_b[Y(-10), x] = head[Y(-10), x]
 bpaint_tones(hair_b, lit(hair_b, 4, light=bl_, flat=1.3, bias=.12), HAIR, .2, .95)
-strands(bk, hair_b, 11, 110)
+hy, hx = np.where(hair_b)
+rng = np.random.default_rng(11)
+for y, x in zip(hy, hx):
+    c = tuple(bk[y, x, :3])
+    if rng.random() < .07 and y + 1 < H and hair_b[y + 1, x] and c in HAIR:
+        bk[y, x, :3] = HAIR[max(0, HAIR.index(c) - 1)]
 # კეფის ფოსო, ხერხემალი, ბეჭები, მუხლის უკანა ნაოჭი, ხელის მტევნის ზურგი
-
-for y in np.arange(10, 54, 1 / S): bk[Y(y), X(40), :3] = (214, 150, 113)   # ხერხემალი (წვრილი ხაზი)
+for y in range(-9, -5): bpx(40, y, SKIN[2])
+for y in range(8, 56): bpx(40, y, SKIN[2] if y % 6 else SKIN[1])
 for s in (1, -1):
+    for x, y in [(28, 18), (27, 19), (27, 20), (27, 21), (28, 22), (29, 23), (30, 24), (31, 25), (32, 25)]:
+        bpx(x if s == 1 else 80 - x, y, SKIN[2])
     cx = 26.2 if s == 1 else 80 - 26.2
     for dx in (-2, -1, 0, 1):
         bpx(int(round(cx + dx)), 142, SKIN[2])
 for x in range(23, 58): bpx(x, 66, BRIEF[1])          # საცვლის უკანა ნაკერი
 for y in range(66, 84): bpx(40, y, BRIEF[0])
 line_b = lambda m, c: (bk.__setitem__((m, slice(0, 3)), c), bk.__setitem__((m, 3), 255))
+line_b(edge_of(arml) & torso & lowrow, inner); line_b(edge_of(armr) & torso & lowrow, inner)
 line_b(edge_of(legl) & legr, inner); line_b(edge_of(legr) & legl, inner)
+line_b(edge_of(hands) & arms, SKIN[1]); line_b(edge_of(feet) & legs, SKIN[1])
 bk[out, :3] = OUTLINE; bk[out, 3] = 255
 Image.fromarray(bk, 'RGBA').save(os.path.join(OUT, 'body-back.png'))
 topb = bk.copy(); topb[~over] = 0
@@ -434,7 +420,5 @@ for _ in range(2):
         fill = z & (lab == 0) & (nb > 0)
         lab[fill] = nb[fill]
 pm = np.zeros((H, W, 4), np.uint8); pm[..., 0] = lab; pm[..., 3] = 255
-# G არხი: ხელის ქვეშ მყოფი ტანი (3D-ში ხელი სხეულს შორდება, ქვეშ კი ტანი უნდა დარჩეს)
-pm[..., 1] = np.where(((lab == 4) | (lab == 5)) & (torso | brief), 3, 0)
 Image.fromarray(pm, 'RGBA').save(os.path.join(OUT, 'parts.png'))
 print('3d ok')
