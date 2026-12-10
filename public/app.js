@@ -261,7 +261,7 @@ function wearItem(view, it) {
 async function viewWardrobe(view, focusId) {
   view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div><div id="sample"></div></div>`;
+    <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   // მთავარი გვერდის არჩეული სეტიდან მოვედით: ჯერ მხოლოდ ეს სეტი ჩანს, კაცუნას აცვია
   const fromSet = !!(focusId && state.outfit?.ids.includes(+focusId));
@@ -286,34 +286,6 @@ async function viewWardrobe(view, focusId) {
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
     markWorn(view);
-    const sample = state.items.filter(i => i.source === 'sample');
-    const sampleN = sample.length, noPhoto = sample.filter(i => !i.image_url && !i.icon_url).length;
-    $('#sample', view).innerHTML = !sampleN
-      ? `<div class="card stack"><p class="small muted">${t('sample_hint')}</p><button class="btn" id="sampleAdd">${t('sample_add')}</button></div>`
-      : `<div class="row" style="flex-wrap:wrap;gap:8px">${noPhoto ? `<button class="btn" id="sampleAdd">${t('sample_photos', { n: noPhoto })}</button>` : ''}
-          <button class="danger" id="sampleDel">${t('sample_remove', { n: sampleN })}</button></div>`;
-    const sa = $('#sampleAdd', view), sd = $('#sampleDel', view);
-    if (sa) sa.onclick = async () => {
-      sa.disabled = true; sa.innerHTML = `<span class="spinner"></span> ${t('sample_working')}`;
-      try {
-        // სერვერი ერთ ჯერზე რამდენიმე ფოტოს პოულობს; ვიმეორებთ, სანამ ყველას არ ექნება
-        for (let round = 0; round < 10; round++) {
-          const r = await api('POST', '/api/items/sample');
-          if (!r.left || !r.photos) break;
-          sa.innerHTML = `<span class="spinner"></span> ${t('sample_progress', { n: r.left })}`;
-        }
-        toast(t('sample_added'));
-      } finally {
-        state.items = (await api('GET', '/api/items')).items;
-        render();
-      }
-    };
-    if (sd) sd.onclick = async () => {
-      if (!confirm(t('sample_confirm'))) return;
-      await api('DELETE', '/api/items/sample');
-      state.items = state.items.filter(i => i.source !== 'sample');
-      toast(t('deleted')); render();
-    };
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
       if (!confirm(t('confirm_delete', { name: it.name }))) return;

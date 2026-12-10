@@ -2,7 +2,6 @@
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
 import { randomBytes } from 'node:crypto';
-import { SAMPLE_ITEMS } from './sample.js';
 import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
 import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
@@ -261,66 +260,7 @@ route('GET', '/api/tmp/:token', async (req, res, p) => {
   res.end(Buffer.from(img.data, 'base64'));
 });
 
-// სატესტო ნივთები: ერთი ღილაკით შევსება (ნამდვილი ფოტოებით, ინტერნეტიდან) და ერთად წაშლა
 const photoInfo = it => ({ category: CATEGORY_EN[it.category] || 'clothing', subtype: it.subtype, color: colorEn(it.colors?.[0]) });
-
-async function samplePhoto(it) {
-  const query = [it.brand, colorEn(it.colors[0]), it.subtype, 'product photo'].filter(Boolean).join(' ');
-  const { candidates } = await findGarmentImages({ query, subtype: it.subtype, color: it.colors[0] }, it.category);
-  for (const c of candidates.slice(0, 4)) {
-    const img = await downloadImage(c.image).catch(() => null) || await downloadImage(c.thumb).catch(() => null);
-    if (!img) continue;
-    return c.packshot ? { mediaType: img.mediaType, base64: img.base64, packshot: true } : img;
-  }
-  return null;
-}
-
-route('POST', '/api/items/sample', async req => {
-  const u = await requireUser(req);
-  const has = await one(`SELECT count(*)::int AS n FROM items WHERE user_id = $1 AND source = 'sample'`, [u.id]);
-  let added = 0;
-  if (!has.n) {
-    for (const x of [...SAMPLE_ITEMS].reverse()) { // სიაში ზედა ნივთები პირველი ჩანდეს
-      const it = normalizeItem(x);
-      await q(`INSERT INTO items (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style)
-        VALUES ($1, 'sample', $2, $10, $3, $4, $5, $6, $7, $8, $9)`,
-      [u.id, it.name, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.brand]);
-      added++;
-    }
-  }
-  // ფოტოები: ვეძებთ იმ სატესტო ნივთებისთვის, რომლებსაც ჯერ არ აქვთ. ერთ მოთხოვნაზე ~60 წამი;
-  // ბრაუზერი თავიდან იძახებს, სანამ ყველას არ ექნება (AI-ს უფასო ლიმიტი წუთში რამდენიმე მოთხოვნაა)
-  let photos = 0, left = 0;
-  if (imageSearchEnabled()) {
-    const rows = (await q(`${ITEM_SELECT} WHERE i.user_id = $1 AND i.source = 'sample' ORDER BY i.id DESC`, [u.id]))
-      .map(rowToItem).filter(i => !i.has_image && !i.icon_at);
-    const deadline = Date.now() + 60000;
-    const queue = [...rows];
-    await Promise.all(Array.from({ length: 3 }, async () => {
-      while (queue.length && Date.now() < deadline) {
-        const it = queue.shift();
-        try {
-          let img = await samplePhoto(it);
-          if (img && !img.packshot) img = (await cleanGarmentPhoto(img, photoInfo(it))).img;
-          else if (img) img = (await cleanGarmentPhoto(img, { ...photoInfo(it), skipAi: true })).img;
-          if (img) {
-            await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3) ON CONFLICT (item_id) DO NOTHING',
-              [it.id, img.mediaType, img.base64]);
-            photos++;
-          }
-        } catch (err) { console.error('sample photo failed:', it.name, err.message); }
-      }
-    }));
-    left = rows.length - photos;
-  }
-  return { added, photos, left };
-});
-
-route('DELETE', '/api/items/sample', async req => {
-  const u = await requireUser(req);
-  const rows = await q(`DELETE FROM items WHERE user_id = $1 AND source = 'sample' RETURNING id`, [u.id]);
-  return { removed: rows.length };
-});
 
 route('POST', '/api/items', async req => {
   const u = await requireUser(req);
@@ -421,7 +361,7 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
   // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით
   const good = icon.how === 'photo' || icon.how === 'redrawn';
-  if (good && (item.source === 'label' || item.source === 'sample')) await q('DELETE FROM item_images WHERE item_id = $1', [item.id]);
+  if (good && item.source === 'label') await q('DELETE FROM item_images WHERE item_id = $1', [item.id]);
   else if (!good) await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [item.id]); // შემდეგ ჯერზე თავიდან ვცდით
   return { item: rowToItem(await getItem(u.id, item.id)), how: icon.how };
 });

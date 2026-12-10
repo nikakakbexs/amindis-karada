@@ -81,6 +81,8 @@ const SCHEMA = [
     media_type TEXT NOT NULL,
     data TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // სატესტო გარდერობი მოიხსნა (2026-12-10): ძველი სატესტო ნივთები იშლება, მომხმარებლის ნივთები რჩება
+  `DELETE FROM items WHERE source = 'sample'`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
