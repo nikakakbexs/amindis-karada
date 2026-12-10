@@ -102,7 +102,7 @@ const ITEM_SCHEMA_TEXT = `{
   "name": string,                     // short item name, in ${'{LANG}'}, e.g. "თეთრი ბამბის მაისური"
   "brand": string | null,
   "category": one of ${JSON.stringify(CATEGORIES)},
-  "subtype": string,                  // e.g. "t-shirt", "jeans", "hoodie", "sneakers"
+  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "sweater", "jeans", "hoodie", "sneakers"
   "colors": array of 1-3 from ${JSON.stringify(COLORS)},
   "material": string | null,          // e.g. "100% cotton"
   "warmth": integer 1-5,              // 1 = very light summer, 3 = mid-season, 5 = heavy winter

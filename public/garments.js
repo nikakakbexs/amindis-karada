@@ -6,7 +6,9 @@
 export const TEMPLATE_ICON_VER = 8;
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
 export const OUTER_ICON_VER = 11; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე
-export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : TEMPLATE_ICON_VER;
+// ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
+export const TURTLE_ICON_VER = 9;
+export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
 const KIND_TPL = { puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
@@ -77,12 +79,22 @@ export const TEMPLATES = {
     back: [[27, 3, 27, 15], [34, 17, 14, 28], [20, 52, 41, 21, 'v']], // ზურგიდან არ ჩანს: კაპიუშონის ღიობი, ზონრები, ჯიბე
     match: /hood|ჰუდ|კაპიუშონ/i,
   },
+  // გრძელმკლავიანი ყელიანი მაისური / ბადლონი: მაღალი, ორად გადაკეცილი რეზინის ყელი, სვიტერის ფორმა.
+  // ყელი სვიტერის ტილოს ზემოთ 8 პიქსელითაა (tools/draw-turtleneck.py). სვიტერამდე მოწმდება.
+  turtleneck: {
+    src: '/clothes/turtleneck.png',
+    base: [219, 198, 171],
+    cats: ['top'],
+    chest: { x: 28, y: 26, w: 25, h: 12 },
+    match: /turtle.?neck|roll.?neck|polo.?neck|mock.?neck|funnel.?neck|high.?neck|ყელიან|ბადლონ|გოლფ|водолазк/i,
+    not: /short.?sleeve|sleeveless|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ|zip|ელვ/i,
+  },
   // თბილი სვიტერი / ჯემპრი / გრძელსახელოიანი (მრგვალი საყელო, სწორი სახელოები). ჰუდი ზემოთაა, ამიტომ ჯერ ის მოწმდება.
   sweater: {
     src: '/clothes/sweater.png',
     base: [219, 198, 171],
     chest: { x: 28, y: 18, w: 25, h: 12 },
-    match: /sweater|sweatshirt|jumper|pullover|crew.?neck|long.?sleeve|knit|roll.?neck|turtle.?neck|სვიტ[ე]?რ|სვიტშოტ|ჯემპრ|პულოვერ|ნაქსოვ|გრძელსახელო|ბადლონ/i,
+    match: /sweater|sweatshirt|jumper|pullover|crew.?neck|long.?sleeve|knit|სვიტ[ე]?რ|სვიტშოტ|ჯემპრ|პულოვერ|ნაქსოვ|გრძელსახელო|გრძელმკლავ/i,
   },
   // მოკლემკლავიანი მაისური (ფუტბოლკა). სვიტერის შემდეგ მოწმდება, ამიტომ „გრძელსახელოიანი“ იქ რჩება
   tshirt: {

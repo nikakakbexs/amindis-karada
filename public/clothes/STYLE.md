@@ -60,6 +60,10 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
 - `sweater.png`: warm sweater / jumper / sweatshirt / long-sleeve knit (round ribbed neck with darker inside,
   long straight sleeves with folds, ribbed cuffs/hem). Matched by sweater, sweatshirt, jumper, pullover,
   knit, roll-neck, long-sleeve and the Georgian words (სვიტერი, სვიტშოტი, ჯემპრი...). Hoodies are checked first.
+- `turtleneck.png`: long-sleeve turtleneck / roll-neck / mock-neck (drawn by Claude, `tools/draw-turtleneck.py`, on sweater.png's
+  shape): tall ribbed collar folded over once, 8 px above the sweater canvas (on the man `TPL_FIT.turtleneck` y = -8, covers the neck).
+  Checked before the sweater; matched by turtleneck, roll-neck, polo-neck, mock-neck and Georgian ყელიანი / ბადლონი / გოლფი.
+  Its icons use `TURTLE_ICON_VER` (9), so turtlenecks drawn earlier on the sweater skeleton are redrawn.
 - `tshirt.png`: short-sleeve T-shirt / polo (drawn by Claude from sweater.png with short sleeves and hem band; approved by the owner 2026-12-05).
 - `jacket.png`: warm puffer / down jacket (drawn by Claude, `tools/draw-jacket.py`): stand-up collar, full zip, horizontal
   quilted baffles on body and sleeves (scalloped edge at each stitch line), slanted welt pockets, ribbed cuffs and hem band.
