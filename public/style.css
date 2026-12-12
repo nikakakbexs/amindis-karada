@@ -213,11 +213,11 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .scene.sky-storm { background: linear-gradient(#3e4859, #8692a1 75%); }
 .scene.sky-snow { background: linear-gradient(#b6c8d8, #eef4f8 75%); }
 .scene.night { background: linear-gradient(#0f1b3a, #34466e 75%); }
-.scene .ground { position: absolute; left: -5%; right: -5%; bottom: 0; height: 17%; border-radius: 50% 50% 0 0 / 40% 40% 0 0;
-  background: #8cc46f; z-index: 1; }
-.scene.sky-rain .ground, .scene.sky-drizzle .ground, .scene.sky-storm .ground { background: #6f9e63; }
-.scene.sky-snow .ground { background: #f7fafc; box-shadow: inset 0 6px 0 #e3edf4; }
-.scene.night .ground { background: #2f5240; }
+/* კაცუნა სცენის შუქზე: ღამით ჩაბნელებული, დაისზე და განთიადზე თბილი */
+.scene.night .figure-wrap { filter: brightness(.72) saturate(.8) hue-rotate(-8deg); }
+.scene.dusk .figure-wrap, .scene.dawn .figure-wrap { filter: sepia(.18) saturate(1.1); }
+.scene .landscape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+  image-rendering: pixelated; image-rendering: crisp-edges; }
 .scene .figure-wrap { position: absolute; left: 50%; bottom: 10%; height: 82%; aspect-ratio: 87 / 254; transform: translateX(-50%); z-index: 3; }
 /* პიქსელური კაცუნა (pxman.js) */
 .pxman { position: relative; width: 100%; height: 100%; transform-origin: 50% 98%; }
@@ -241,49 +241,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .wx-badge b { font-size: 1.1rem; }
 .scene-msg { position: absolute; inset: 0; display: grid; place-items: center; }
 .scene-actions { display: flex; gap: 8px; }
-/* მზე, მთვარე, ვარსკვლავები */
-.sun { position: absolute; top: 7%; right: 10%; width: 74px; height: 74px; border-radius: 50%; background: #ffd34d;
-  box-shadow: 0 0 0 10px rgba(255,211,77,.25), 0 0 50px rgba(255,200,60,.8); z-index: 0; animation: glow 4s ease-in-out infinite; }
-.sun i { position: absolute; inset: -26px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,214,90,.55) 0 8deg, transparent 8deg 30deg);
-  z-index: -1; animation: spin 24s linear infinite; mask: radial-gradient(circle, transparent 45%, #000 46%); -webkit-mask: radial-gradient(circle, transparent 45%, #000 46%); }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes glow { 50% { box-shadow: 0 0 0 14px rgba(255,211,77,.2), 0 0 70px rgba(255,200,60,.9); } }
-.moon { position: absolute; top: 8%; right: 12%; width: 56px; height: 56px; border-radius: 50%; box-shadow: -14px 6px 0 0 #f4e9b8; transform: rotate(-20deg); }
-.star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 3s ease-in-out infinite; }
-@keyframes twinkle { 50% { opacity: .2; } }
-/* ღრუბლები */
-.cloud { position: absolute; width: 120px; height: 38px; background: #fff; border-radius: 40px; opacity: .92; z-index: 2;
-  transform: scale(var(--s, 1)); animation: drift 26s linear infinite; }
-.cloud::before, .cloud::after { content: ''; position: absolute; background: inherit; border-radius: 50%; }
-.cloud::before { width: 54px; height: 54px; top: -26px; left: 18px; }
-.cloud::after { width: 42px; height: 42px; top: -18px; left: 58px; }
-.sky-rain .cloud, .sky-drizzle .cloud { background: #d7dde3; }
-.sky-storm .cloud { background: #8d97a6; }
-.night .cloud { background: #5a6886; }
-@keyframes drift { from { translate: -30px 0; } 50% { translate: 30px 0; } to { translate: -30px 0; } }
-.windy .cloud { animation-duration: 9s; }
-/* წვიმა, თოვლი, ელვა, ნისლი */
-.raindrop { position: absolute; top: -12%; width: 2px; height: 18px; border-radius: 2px; background: linear-gradient(transparent, rgba(225,240,255,.95));
-  z-index: 4; animation: fall .8s linear infinite; }
-.windy .raindrop { rotate: 14deg; }
-@keyframes fall { to { transform: translateY(620px); } }
-.flake { position: absolute; top: -5%; width: 7px; height: 7px; border-radius: 50%; background: #fff; z-index: 4;
-  box-shadow: 0 0 3px rgba(0,0,0,.08); animation: snow 6s linear infinite; }
-@keyframes snow { to { transform: translate(var(--d, 0), 560px); } }
-.flash { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 4; animation: flash 7s infinite; pointer-events: none; }
-@keyframes flash { 0%, 90%, 94%, 100% { opacity: 0; } 91%, 93% { opacity: .7; } }
-.fogband { position: absolute; left: -20%; right: -20%; top: 45%; height: 70px; background: rgba(255,255,255,.55); filter: blur(14px);
-  z-index: 4; animation: drift 14s ease-in-out infinite; }
-.fogband.b2 { top: 65%; animation-duration: 18s; }
-/* ქარი */
-.gust { position: absolute; left: -30%; height: 2px; border-radius: 2px; background: rgba(255,255,255,.85); z-index: 4;
-  animation: gust 2.4s linear infinite; }
-@keyframes gust { from { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } to { transform: translateX(160vw); opacity: 0; } }
-.leaf { position: absolute; left: -10%; width: 12px; height: 7px; border-radius: 0 100% 0 100%; background: #c98a2e; z-index: 4;
-  animation: leaf 3s linear infinite; }
-@keyframes leaf { from { transform: translate(0, 0) rotate(0); } 50% { transform: translate(60vw, -30px) rotate(300deg); } to { transform: translate(120vw, 20px) rotate(720deg); } }
 @media (prefers-reduced-motion: reduce) { .scene *, .pxman, .pxman * { animation: none !important; } }
-.scene.sky-snow.night .ground { background: #dfe7ee; }
 
 /* პიქსელური ხატულები */
 img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; padding: 6%; background: #fff; }

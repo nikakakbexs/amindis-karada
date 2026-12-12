@@ -1,6 +1,7 @@
 import { templateFor, watchGarments, tplIconVer, furFor } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
+import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
 
 // ამინდის გარდერობი: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
@@ -351,33 +352,6 @@ function sceneKind(cur) {
   return { storm: 'storm', heavy_rain: 'rain', rain: 'rain', drizzle: 'drizzle', snow: 'snow', fog: 'fog',
     cloudy: 'cloudy', partly_cloudy: 'partly', clear: 'clear' }[c] || 'cloudy';
 }
-// ღამეა? (ადგილობრივი საათი ამინდის მონაცემებიდან)
-function isNight(f) {
-  const h = +(f.hours?.[0]?.time || '').slice(11, 13);
-  return Number.isFinite(h) && (h >= 20 || h < 6);
-}
-function sceneFx(kind, windy, night) {
-  const n = (count, cls, fn) => Array.from({ length: count }, (_, i) => `<i class="${cls}" style="${fn(i)}"></i>`).join('');
-  const rnd = (i, k) => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1; // სტაბილური „შემთხვევითი“
-  let fx = '';
-  if (night) fx += n(28, 'star', i => `top:${rnd(i, 17) * 45}%;left:${rnd(i, 18) * 100}%;animation-delay:-${rnd(i, 19) * 3}s`);
-  else if (kind === 'clear' || kind === 'partly') fx += '<div class="sun"><i></i></div>';
-  if (kind !== 'clear') {
-    const clouds = { partly: 2, cloudy: 4, fog: 3, drizzle: 4, rain: 5, storm: 5, snow: 4 }[kind] || 3;
-    fx += n(clouds, 'cloud', i => `top:${4 + rnd(i, 1) * 18}%;left:${-10 + i * (100 / clouds) + rnd(i, 2) * 10}%;--s:${0.7 + rnd(i, 3) * 0.6};animation-delay:-${rnd(i, 4) * 20}s`);
-  }
-  if (['drizzle', 'rain', 'storm'].includes(kind)) {
-    const drops = kind === 'drizzle' ? 26 : 60;
-    fx += n(drops, 'raindrop', i => `left:${rnd(i, 5) * 100}%;animation-delay:-${rnd(i, 6) * 1.2}s;animation-duration:${0.55 + rnd(i, 7) * 0.4}s`);
-  }
-  if (kind === 'storm') fx += '<div class="flash"></div>';
-  if (kind === 'snow') fx += n(45, 'flake', i => `left:${rnd(i, 8) * 100}%;animation-delay:-${rnd(i, 9) * 6}s;animation-duration:${4 + rnd(i, 10) * 4}s;--d:${rnd(i, 11) * 40 - 20}px`);
-  if (kind === 'fog') fx += '<div class="fogband"></div><div class="fogband b2"></div>';
-  if (windy) fx += n(7, 'gust', i => `top:${20 + rnd(i, 12) * 55}%;animation-delay:-${rnd(i, 13) * 2.4}s;width:${50 + rnd(i, 14) * 60}px`)
-    + n(4, 'leaf', i => `top:${30 + rnd(i, 15) * 45}%;animation-delay:-${rnd(i, 16) * 3}s`);
-  return fx;
-}
-
 async function sceneCoords() {
   if (state.coords) return state.coords;
   const saved = JSON.parse(localStorage.getItem('coords') || 'null');
@@ -399,11 +373,8 @@ async function renderScene(view, { choose = false } = {}) {
   const f = state.forecast, cur = f?.current;
   const kind = cur ? sceneKind(cur) : 'partly';
   const windy = (cur?.wind ?? 0) >= 20;
-  const night = f ? isNight(f) : false;
-  box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${windy ? ' windy' : ''}${cur && cur.temp < 8 ? ' cold' : ''}">
-      ${night && (kind === 'clear' || kind === 'partly') ? '<div class="moon"></div>' : ''}
-      ${sceneFx(kind, windy, night)}
-      <div class="ground"></div>
+  const phase = f ? dayPhase(f) : 'day', night = phase === 'night';
+  box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${phase === 'dusk' || phase === 'dawn' ? ' ' + phase : ''}${windy ? ' windy' : ''}${cur && cur.temp < 8 ? ' cold' : ''}">
       ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
       <div class="figure-wrap">${manHtml()}</div>
@@ -413,6 +384,8 @@ async function renderScene(view, { choose = false } = {}) {
         <div class="chips">${OCCASIONS.map(o => `<button class="chip" data-o="${o}" aria-pressed="${o === state.occasion}">${t('occ_' + o)}</button>`).join('')}</div></div>
       <button class="big" id="dress">👕 ${t('choose_clothes')}</button>
       <div id="dressed" class="stack"></div></div>` : ''}`;
+  // ცოცხალი ბუნება კაცუნას უკან: ამინდის, დღე-ღამის და სეზონის მიხედვით (public/landscape.js)
+  mountLandscape($('.scene', box), { kind, phase, season: seasonOf(f, state.coords?.lat), wind: cur?.wind ?? 8, temp: cur?.temp ?? 15 });
   attach3d($('.pxman', box), $('.scene', box)); // თითით/მაუსით ტრიალი (public/man3d.js)
   if (!choose) return;
   box.querySelectorAll('.chip').forEach(b => b.onclick = () => {

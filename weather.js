@@ -27,6 +27,7 @@ export async function getForecast(lat, lon) {
       latitude: lat, longitude: lon, timezone: 'auto', forecast_hours: '24',
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m',
       hourly: 'temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m',
+      daily: 'sunrise,sunset', forecast_days: '2',
     });
     const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error(`weather ${res.status}`);
@@ -62,7 +63,10 @@ export function normalize(raw) {
       condition: CODES[raw.current.weather_code] || 'cloudy',
       wind: raw.current.wind_speed_10m,
       humidity: raw.current.relative_humidity_2m,
+      time: raw.current.time, // ადგილობრივი დრო (სცენის დღე/ღამისთვის)
     },
+    // მზის ამოსვლა/ჩასვლა დღეს (ადგილობრივი დრო): სცენაში განთიადი, დაისი და ღამე
+    sun: raw.daily ? { rise: raw.daily.sunrise?.[0], set: raw.daily.sunset?.[0] } : null,
     next24: {
       from: hours[0]?.time, to: hours.at(-1)?.time, condition,
       t_min: min('temp'), t_max: max('temp'),
@@ -87,7 +91,8 @@ function mockRaw() {
   }
   return {
     timezone: 'Asia/Tbilisi',
-    current: { temperature_2m: temp[0], apparent_temperature: temp[0] - 2.5, weather_code: 3, wind_speed_10m: 14, relative_humidity_2m: 81 },
+    daily: { sunrise: [time[0].slice(0, 11) + '07:40'], sunset: [time[0].slice(0, 11) + '17:10'] },
+    current: { time: time[0], temperature_2m: temp[0], apparent_temperature: temp[0] - 2.5, weather_code: 3, wind_speed_10m: 14, relative_humidity_2m: 81 },
     hourly: { time, temperature_2m: temp, apparent_temperature: temp.map(t => t - 2.5),
       precipitation_probability: rain, weather_code: code, wind_speed_10m: temp.map(() => 12) },
   };
