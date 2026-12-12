@@ -1,7 +1,7 @@
 {
   "name": "amindis-karada",
   "version": "1.0.0",
-  "description": "ამინდის კარადა",
+  "description": "ამინდის გარდერობი",
   "main": "server.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js"

@@ -2,7 +2,7 @@ import { templateFor, watchGarments, tplIconVer, furFor } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
 
-// ამინდის კარადა: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
+// ამინდის გარდერობი: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
 
 const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];

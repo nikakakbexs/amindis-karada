@@ -25,5 +25,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`ამინდის კარადა: http://localhost:${PORT}  (AI: ${aiProvider() || 'გამორთულია, .env-ში გასაღები არ არის'})`);
+  console.log(`ამინდის გარდერობი: http://localhost:${PORT}  (AI: ${aiProvider() || 'გამორთულია, .env-ში გასაღები არ არის'})`);
 });
