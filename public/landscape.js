@@ -37,6 +37,7 @@ const SEASONS = {
 };
 const PINE = ['#2f6b47', '#4a8a5c', '#1d4a33'];
 const SNOW = ['#f5f8fc', '#dbe6f0', '#bccbdc'];
+const SNOWC = SNOW.map(hex);
 
 // ---------- პატარა ტილო, რომელზეც პიქსელებს ვხატავთ ----------
 class Bmp {
@@ -86,7 +87,7 @@ function shader(m) {
 
 // ---------- სპრაიტები ----------
 // ხის ვარჯი: რამდენიმე წრის გაერთიანება, განათება ზემოდან-მარცხნიდან, ფოთლების „გროვები“ და შავი კონტური ახლოს.
-function crownSprite(r, cols, { outline = true, sparse = false, blossom = false, snow = false, seed = 1 } = {}) {
+function crownSprite(r, cols, { outline = true, sparse = false, blossom = false, bcol = ['#f7bfd2', '#fde9f0'].map(hex), snow = false, seed = 1 } = {}) {
   const R = rng(seed), pad = 2, w = Math.ceil(r * 2.6) + pad * 2, h = Math.ceil(r * 2.2) + pad * 2;
   const cx = w / 2, cy = h / 2 + r * .1;
   const blobs = [[0, 0, r], [-r * .62, r * .22, r * .62], [r * .6, r * .18, r * .66], [-r * .2, -r * .42, r * .7], [r * .32, -r * .3, r * .55]]
@@ -102,19 +103,19 @@ function crownSprite(r, cols, { outline = true, sparse = false, blossom = false,
     const clump = hash(x >> 1, y >> 1, seed + 3) - .5;
     const l = (-(x - cx) * .45 - (y - cy) * .85) / r + clump * .7;
     let c = l > .38 ? light : l < -.3 ? dark : mid;
-    if (blossom && l > -.1 && hash(x, y, seed + 9) > .55) c = hash(x, y, seed + 2) > .4 ? hex('#f7bfd2') : hex('#fde9f0');
+    if (blossom && l > -.1 && hash(x, y, seed + 9) > .55) c = bcol[hash(x, y, seed + 2) > .4 ? 0 : 1];
     b.set(x, y, c);
   }
   if (snow) for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
     if (!b.has(x, y)) continue;
-    if (!b.has(x, y - 1) || (y > 1 && !b.has(x, y - 2) && hash(x, y, 5) > .4)) b.set(x, y, SNOW[!b.has(x - 1, y) ? 0 : hash(x, y) > .5 ? 0 : 1]);
+    if (!b.has(x, y - 1) || (y > 1 && !b.has(x, y - 2) && hash(x, y, 5) > .4)) b.set(x, y, SNOWC[!b.has(x - 1, y) ? 0 : hash(x, y) > .5 ? 0 : 1]);
   }
   return { cv: b.canvas(), w, h };
 }
 // ნაძვი: იარუსებად, მარცხენა მხარე ნათელი
 function pineSprite(hgt, { outline = true, snow = false, cols = PINE } = {}) {
   const w = Math.ceil(hgt * .7) | 1, h = hgt + 2, b = new Bmp(w, h), cx = (w - 1) / 2;
-  const tiers = Math.max(2, Math.round(hgt / 5)), tl = hgt / tiers;
+  const tiers = clamp(Math.round(hgt / 9), 2, 8), tl = hgt / tiers;
   const [mid, light, dark] = cols, ol = mix(dark, [15, 20, 25], .45);
   for (let y = 0; y < hgt; y++) {
     const k = (y % tl) / tl, d = y / hgt;
@@ -122,11 +123,11 @@ function pineSprite(hgt, { outline = true, snow = false, cols = PINE } = {}) {
     for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
       const edge = x === Math.round(cx - hw) || x === Math.round(cx + hw);
       const c = edge && outline ? ol : x < cx - hw * .3 ? light : x > cx + hw * .35 ? dark : mid;
-      b.set(x, y, snow && k < .3 && !edge ? SNOW[x < cx ? 0 : 1] : c);
+      b.set(x, y, snow && k < (tl > 8 ? .18 : .3) && !edge ? SNOWC[x < cx ? 0 : 1] : c);
     }
   }
   b.set(cx, hgt, hex('#5a3b24')); b.set(cx, hgt + 1, hex('#5a3b24'));
-  if (snow) b.set(cx, 0, SNOW[0]);
+  if (snow) b.set(cx, 0, SNOWC[0]);
   return { cv: b.canvas(), w, h };
 }
 // ღრუბელი: ბრტყელი ძირით, სამი ტონი
@@ -168,155 +169,155 @@ function build(W, H, o) {
   }
   sc.sky = sky.canvas();
 
-  // შორეული მთები, ახლო ქედი, გორები, მდელო: ერთი უძრავი ფენა
+  // პერსპექტივა: ჰორიზონტი კამერის სიმაღლეზეა (~1 მ). კაცუნა (1.75 მ) დგას ქვემოთ, ფეხები ~0.9H-ზე.
+  // ნებისმიერი საგანი, რომლის ძირიც y-ზეა, 1 მეტრზე იღებს pm(y) პიქსელს, ასე რომ ხეები, ბუჩქები, ბალახი
+  // და ბილიკი კაცუნასთან შედარებით ნამდვილ ზომაშია (შორს პატარა, ახლოს დიდი).
   const bk = new Bmp(W, H);
+  // კაცუნა 0.1H..0.9H = 1.75 მ; კამერა 1 მ სიმაღლეზე => ჰორიზონტი 0.9H - 0.8H/1.75, pm(y) = (y - yh) / 1 მ
+  const yh = Math.round(H * .9 - H * .8 / 1.75), pm = y => Math.max(0, y - yh);
   const p1 = R(), p2 = R(), p3 = R(), p4 = R(), p5 = R();
-  const mtn = x => { const u = x / W; return H * .47 - H * .2 * (.55 * tri(u * 1.6 + p1) + .3 * tri(u * 3.7 + p2) + .15 * tri(u * 8.3 + p3)); };
-  const ridge = x => { const u = x / W; return H * .53 - H * .07 * (.6 * tri(u * 2.4 + p4) + .4 * tri(u * 6.1 + p5)); };
-  const hills = x => { const u = x / W; return H * .575 - H * .025 * Math.sin(u * 7 + p2 * 6) - H * .012 * Math.sin(u * 17 + p3 * 6); };
-  const mid = x => { const u = x / W; return H * .625 - H * .03 * Math.sin(u * 3.2 + 1.3) - H * .008 * Math.sin(u * 11 + p1 * 6); };
-  const meadow = x => { const u = x / W; return H * .685 - H * .012 * Math.sin(u * 5 + p4 * 6); };
-  sc.meadow = meadow;
-
+  const mtn = x => { const u = x / W; return H * .41 - H * .19 * (.55 * tri(u * 1.6 + p1) + .3 * tri(u * 3.7 + p2) + .15 * tri(u * 8.3 + p3)); };
+  const ridge = x => { const u = x / W; return H * .435 - H * .05 * (.6 * tri(u * 2.4 + p4) + .4 * tri(u * 6.1 + p5)); };
+  const hills = x => { const u = x / W; return yh - H * .008 - H * .01 * (1 + Math.sin(u * 7 + p2 * 6)) - H * .005 * Math.sin(u * 17 + p3 * 6); };
+  sc.meadow = () => yh; sc.yh = yh;
   const mtnS = x => { const u = x / W; return -(.55 * tri(u * 1.6 + p1) + .3 * tri(u * 3.7 + p2)); };
   const ridgeS = x => { const u = x / W; return -(.6 * tri(u * 2.4 + p4) + .4 * tri(u * 6.1 + p5)); };
   const rockL = S('#8e9bb4', .5), rockD = S('#6c7a96', .55), snowL = S(SNOW[0], .35), snowD = S('#c6d3e6', .4);
   for (let x = 0; x < W; x++) {
-    const top = Math.round(mtn(x));
-    const snowLine = H * .36 + (hash(x, 1) - .5) * 3;
-    for (let y = top; y < H; y++) {
+    const top = Math.round(mtn(x)), snowLine = H * .3 + (hash(x, 1) - .5) * 3;
+    for (let y = top; y < yh + 1; y++) {
       const xs = x + (y - top) * .7, lit = mtnS(xs + 1) < mtnS(xs - 1);
-      const isSnow = y < snowLine + (snowy ? H * .08 : 0) || (o.season === 'winter' && y < snowLine + H * .04);
+      const isSnow = y < snowLine + (snowy ? H * .06 : 0) || (o.season === 'winter' && y < snowLine + H * .03);
       bk.set(x, y, isSnow ? (lit ? snowL : snowD) : (lit ? rockL : rockD));
     }
   }
   const rgL = S(snowy ? SNOW[1] : '#5f7f86', .38), rgD = S(snowy ? SNOW[2] : '#4b6971', .42);
   for (let x = 0; x < W; x++) {
     const top = Math.round(ridge(x));
-    for (let y = top; y < H; y++) { const xs = x + (y - top) * .7; bk.set(x, y, ridgeS(xs + 1) < ridgeS(xs - 1) ? rgL : rgD); }
+    for (let y = top; y < yh + 1; y++) { const xs = x + (y - top) * .7; bk.set(x, y, ridgeS(xs + 1) < ridgeS(xs - 1) ? rgL : rgD); }
   }
-  // გორები ნაძვების მწკრივით
-  const hillC = S(snowy ? SNOW[1] : season.grass[1], .3), hillT = S(snowy ? '#3f5c58' : PINE[2], .3);
-  for (let x = 0; x < W; x++) { const top = Math.round(hills(x)); for (let y = top; y < H; y++) bk.set(x, y, hillC); }
-  for (let x = 1; x < W; x += 2 + Math.floor(R() * 3)) {
-    const top = Math.round(hills(x)), th = 2 + Math.floor(R() * 4);
-    for (let i = 0; i < th; i++) { bk.set(x, top - i, hillT); if (i < th - 1 && i > 0) { bk.set(x - 1, top - i + 1, hillT); bk.set(x + 1, top - i + 1, hillT); } }
-  }
-  // შუა გორა (აქ დგას სახლი)
-  const midC = S(snowy ? SNOW[0] : season.grass[0], .14), midD = S(snowy ? SNOW[1] : season.grass[1], .14);
+  // შორეული გორები ტყით ჰორიზონტზე
+  const hillC = S(snowy ? SNOW[1] : season.grass[1], .3), hillT = S(snowy ? '#46625d' : PINE[2], .28), hillT2 = S(snowy ? '#5b7671' : PINE[0], .28);
+  for (let x = 0; x < W; x++) { const top = Math.round(hills(x)); for (let y = top; y < yh + 1; y++) bk.set(x, y, hillC); }
   for (let x = 0; x < W; x++) {
-    const top = Math.round(mid(x));
-    for (let y = top; y < H; y++) bk.set(x, y, hash(x >> 1, y, 4) > .82 ? midD : midC);
-  }
-  // მდელო
-  const g = season.grass.map(c => S(c));
-  const gSnow = SNOW.map(c => S(c));
-  for (let x = 0; x < W; x++) {
-    const top = Math.round(meadow(x));
-    for (let y = top; y < H; y++) {
-      const d = (y - top) / (H - top), r = hash(x >> (d > .5 ? 1 : 0), y >> (d > .5 ? 1 : 0), 9);
-      if (snowy) bk.set(x, y, y === top ? gSnow[0] : r > .9 ? gSnow[1] : gSnow[0]);
-      else bk.set(x, y, y === top ? g[2] : r > .86 - d * .08 ? g[1] : r < .06 ? g[2] : g[0]);
+    if (Math.sin(x / W * 9 + p1 * 6) + Math.sin(x / W * 23 + p4 * 6) * .5 < -.2) continue; // ტყეს ღიობები აქვს
+    if (hash(x, 3) > .6) continue;
+    const top = Math.round(hills(x)) + 1, th = 2 + Math.floor(hash(x, 5) * 4);
+    for (let i = 0; i < th; i++) {
+      const c = i < th * .5 ? hillT : hillT2;
+      bk.set(x, top - i, c);
+      if (i < th - 1) { bk.set(x - 1, top - i + Math.round(i * .3), hillT); bk.set(x + 1, top - i + Math.round(i * .3), hillT); }
     }
   }
-  // ბილიკი: კაცუნას ფეხებიდან მდელოს სიღრმეში იკარგება
-  const hx = Math.round(W * .26), pathTop = Math.round(meadow(hx + 4)) + 1;
-  const pathAt = y => { const s = clamp((y - pathTop) / (H - pathTop), 0, 1);
-    return { cx: hx + 4 + (W * .5 - hx - 4) * Math.pow(s, .8) - Math.sin(s * Math.PI) * W * .06, hw: .6 + Math.pow(s, 1.5) * W * .17 }; };
+  // მდელო: შორს მკრთალი და წვრილი, ახლოს მუქი და მსხვილი ტექსტურა
+  const g = season.grass.map(c => S(c));
+  const gSnow = SNOW.map(c => S(c));
+  for (let y = yh; y < H; y++) {
+    const d = (y - yh) / (H - yh), hz = .3 * Math.pow(1 - d, 3);
+    const row = snowy ? SNOW.map(c => S(c, hz * .5)) : season.grass.map(c => S(c, hz));
+    const cell = 1 + Math.floor(d * 3.2);
+    for (let x = 0; x < W; x++) {
+      const r = hash(Math.floor(x / cell), Math.floor(y / Math.max(1, cell - 1)), 9);
+      if (snowy) bk.set(x, y, r > .88 ? row[1] : row[0]);
+      else bk.set(x, y, y === yh ? row[2] : r > .8 ? row[1] : r < .08 ? row[2] : row[0]);
+    }
+  }
+  // ბილიკი: კაცუნას ფეხებიდან ჰორიზონტისკენ ვიწროვდება (0.7 მ სიგანე)
+  const vx = W * .34, pathTop = yh + 2, footY = H * .9;
+  const pathAt = y => { const d = (y - yh) / (footY - yh);
+    return { cx: vx + (W * .5 - vx) * d + Math.sin(d * 3.4) * W * .05 * (1 - d) * 2, hw: .35 * pm(y) }; };
   sc.pathAt = pathAt; sc.pathTop = pathTop;
   const dirt = S(snowy ? '#e4ebf2' : '#c9a46a'), dirtD = S(snowy ? '#cdd8e4' : '#a8824e'), dirtL = S(snowy ? '#f7fafc' : '#dcbd86');
   for (let y = pathTop; y < H; y++) {
-    const { cx, hw } = pathAt(y);
+    const { cx, hw } = pathAt(y), cell = 1 + Math.floor((y - yh) / (H - yh) * 2);
     for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
       const edge = x <= Math.round(cx - hw) || x >= Math.round(cx + hw);
-      bk.set(x, y, edge ? dirtD : hash(x, y, 2) > .9 ? dirtD : hash(x, y, 3) > .92 ? dirtL : dirt);
+      const r = hash(Math.floor(x / cell), Math.floor(y / cell), 2);
+      bk.set(x, y, edge ? dirtD : r > .88 ? dirtD : r < .07 ? dirtL : dirt);
     }
   }
   // წვიმისას გუბეები ბილიკზე
   sc.puddles = [];
-  if (wet) for (const s of [.55, .8]) {
-    const y = Math.round(pathTop + (H - pathTop) * s), { cx, hw } = pathAt(y), pw = Math.max(2, Math.round(hw * .5));
-    const px = Math.round(cx + (s > .7 ? -hw * .2 : hw * .15));
-    for (let x = -pw; x <= pw; x++) for (let yy = -1; yy <= 1; yy++) if ((x / pw) ** 2 + yy * yy <= 1.1) bk.set(px + x, y + yy, S(mix(m.top, m.bot, .5)));
+  if (wet) for (const s of [.45, .78]) {
+    const y = Math.round(yh + (footY - yh) * s), { cx, hw } = pathAt(y), pw = Math.max(2, Math.round(hw * .45)), ph = Math.max(1, Math.round(pw * .22));
+    const px = Math.round(cx + (s > .7 ? -hw * .25 : hw * .2));
+    for (let x = -pw; x <= pw; x++) for (let yy = -ph; yy <= ph; yy++) if ((x / pw) ** 2 + (yy / ph) ** 2 <= 1) bk.set(px + x, y + yy, S(mix(m.top, m.bot, .5)));
     sc.puddles.push({ x: px, y, w: pw });
   }
-  // ტბორი მარცხნივ
-  const pd = { x: Math.round(W * .13), y: Math.round(H * .865), rx: Math.max(7, Math.round(W * .11)) };
-  pd.ry = Math.max(2.5, pd.rx * .3); sc.pond = pd; sc.frozen = frozen || snowy && o.temp != null && o.temp <= 0;
+  // ტბორი მარჯვნივ (ბრტყელი, პერსპექტივაში)
+  const pdY = Math.round(H * .6), pd = { x: Math.round(W * .8), y: pdY, rx: Math.max(6, Math.round(1.3 * pm(pdY))) };
+  pd.ry = Math.max(2, pd.rx * .2); sc.pond = pd; sc.frozen = frozen || snowy && o.temp != null && o.temp <= 0;
   const water = sc.frozen ? [S('#cfe3ef'), S('#b5cfe0'), S('#eaf4fa')] : [S(mix(m.top, m.bot, .35)), S(mix(m.top, [20, 40, 70], .35)), S(mix(m.bot, [255, 255, 255], .3))];
   for (let y = -Math.ceil(pd.ry) - 1; y <= Math.ceil(pd.ry) + 1; y++) for (let x = -pd.rx - 1; x <= pd.rx + 1; x++) {
     const e = (x / pd.rx) ** 2 + (y / pd.ry) ** 2;
     if (e <= 1) bk.set(pd.x + x, pd.y + y, y > pd.ry * .4 ? water[1] : (hash(x, y, 11) > .93 || (sc.frozen && hash(x >> 2, y, 3) > .8)) ? water[2] : water[0]);
-    else if (e <= 1.35 && y >= 0) bk.set(pd.x + x, pd.y + y, snowy ? gSnow[1] : g[1]);
+    else if (e <= 1.3 && y >= 0) bk.set(pd.x + x, pd.y + y, snowy ? gSnow[1] : g[1]);
   }
-  // ბუჩქები
+  // ბუჩქები (ნამდვილი ზომით: ~1 მ), ორი დიდი წინა პლანზე კუთხეებში
   sc.bushes = [];
-  for (const [bx, by, br] of [[.33, .74, .045], [.93, .8, .06], [.04, .96, .07], [.62, .72, .03]]) {
+  for (const [bx, by, bm] of [[.3, .475, 1], [.62, .468, .9], [.1, .56, 1.2], [.99, .86, .4], [.0, .95, .35]]) {
+    const y = Math.round(H * by), r = Math.max(2, Math.round(bm / 2 * pm(y)));
     const bc = snowy ? ['#e2eaf2', '#ffffff', '#a9bccb'] : o.season === 'winter' ? ['#4f7a46', '#6b9a5a', '#355a32'] : season.trees[0];
-    const r = Math.max(2, Math.round(W * br)), spr = crownSprite(r, bc.map(c => S(c)), { seed: Math.round(bx * 100), outline: by > .78 });
-    const x = Math.round(W * bx - spr.w / 2), y = Math.round(H * by - spr.h * .8);
-    sc.bushes.push({ spr, x, y, berries: o.season === 'winter' && !snowy });
+    const hz = clamp(.3 - (y - yh) / H * 2, 0, .3);
+    const spr = crownSprite(r, bc.map(c => S(c, hz)), { seed: Math.round(bx * 100), outline: by > .6 });
+    sc.bushes.push({ spr, x: Math.round(W * bx - spr.w / 2), y: Math.round(y - spr.h * .85), berries: o.season === 'winter' && !snowy });
   }
   // შორეული ყვავილები მდელოზე (წერტილებად)
-  if (!snowy && season.flowers) for (let i = 0; i < W * 1.1 * season.flowers; i++) {
-    const x = Math.floor(R() * W), top = meadow(x), y = Math.floor(top + 1 + R() * (H * .1));
-    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) <= hw + 1 && y >= pathTop) continue;
-    bk.set(x, y, S(season.fcol[Math.floor(R() * season.fcol.length)]));
+  if (!snowy && season.flowers) for (let i = 0; i < W * 1.4 * season.flowers; i++) {
+    const x = Math.floor(R() * W), y = Math.floor(yh + 2 + R() * (H * .14));
+    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) <= hw + 1) continue;
+    bk.set(x, y, S(season.fcol[Math.floor(R() * season.fcol.length)], .15));
   }
   sc.back = bk.canvas();
 
-  // ხეები: დიდი მარჯვნივ, პატარა მარცხნივ, რამდენიმე შუა გორაზე. ყველა ქანაობს ქარზე.
-  const treeCols = i => season.trees[i % season.trees.length].map(c => S(c));
-  const pineCols = PINE.map(c => S(c));
+  // ხეები ნამდვილი ზომით: ჩარჩოს დიდი ხე მარცხნივ, მაღალი ნაძვი მარჯვნივ, რამდენიმე უკან ჰორიზონტთან
   sc.trees = [];
-  const addTree = (x, baseY, size, type, i, depth) => {
-    const near = depth > .5;
-    // ზამთარში ფოთლოვანი ხეები შიშველია, ამიტომ სცენაში მარადმწვანე ნაძვები დგას
-    if (season.sparse && type === 'round') { type = 'pine'; size = Math.round(size * (depth > .9 ? .85 : 1)); }
-    if (type === 'pine') {
-      const spr = pineSprite(Math.round(size * 2.6), { outline: near, snow: snowy, cols: depth < .3 ? PINE.map(c => S(c, .15)) : pineCols });
-      sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - spr.h + 1), crownH: spr.h - 2, amp: .5 + size * .05, ph: R() * 6 });
-    } else {
-      // თოვლში ზამთრის ხე თოვლით დაფარული ვარჯია (შიშველი ტოტების ნაცვლად)
-      const snowCrown = snowy && season.sparse;
-      const cols = snowCrown ? ['#e6edf4', '#ffffff', '#b4c4d6'].map(c => S(c, depth < .3 ? .15 : 0))
-        : depth < .3 ? season.trees[i % season.trees.length].map(c => S(c, .15)) : treeCols(i);
-      const spr = crownSprite(size, cols, { outline: near, sparse: season.sparse && !snowCrown, blossom: season.blossom && i % 2 === 0,
-        snow: snowy && !snowCrown, seed: i * 13 + 5 });
-      const trunkH = Math.round(size * 1.1 + 2), tw = Math.max(1, Math.round(size / 5));
-      sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - trunkH - spr.h * .75), crownH: spr.h,
-        trunk: { x: Math.round(x - tw / 2), y: Math.round(baseY - trunkH - size * .3), w: tw, h: Math.round(trunkH + size * .3),
-          branches: (season.sparse && !snowCrown) || size > 6, size }, amp: .4 + size * .07, ph: R() * 6 });
-    }
+  const hazeAt = y => clamp(.3 - (y - yh) / H * 2.2, 0, .3);
+  const addPine = (x, baseY, meters) => {
+    const hz = hazeAt(baseY), near = baseY > H * .48;
+    const spr = pineSprite(Math.max(4, Math.round(meters * pm(baseY))), { outline: near, snow: snowy, cols: PINE.map(c => S(c, hz)) });
+    sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - spr.h + 1), crownH: spr.h - 2, amp: .4 + spr.h * .02, ph: R() * 6 });
   };
-  // შუა გორის ხეები (შორს)
-  const midXs = [.1, .2, .3, .42, .55, .68, .78, .9, .98].map(u => u + (R() - .5) * .05);
-  midXs.forEach((u, i) => { const x = u * W; addTree(x, mid(x) + 1, 2 + Math.round(R() * 2), i % 3 === 1 ? 'pine' : 'round', i, .2); });
-  addTree(W * .035, H * .745, Math.max(5, Math.round(W * .06)), 'round', 2, .7);
-  addTree(W * .98, H * .79, Math.max(9, Math.round(W * .12)), 'round', 0, 1);
-  addTree(W * .86, H * .71, Math.max(4, Math.round(W * .04)), 'pine', 1, .6);
+  const addRound = (x, baseY, meters, i) => {
+    // ზამთარში ფოთლოვანი ხეები შიშველია, ამიტომ სცენაში მარადმწვანე ნაძვები დგას
+    if (season.sparse) return addPine(x, baseY, meters * 1.05);
+    const k = pm(baseY), hz = hazeAt(baseY), near = baseY > H * .48;
+    const r = Math.max(2, Math.round(meters * .24 * k));
+    const spr = crownSprite(r, season.trees[i % season.trees.length].map(c => S(c, hz)),
+      { outline: near, blossom: season.blossom && i % 2 === 0, bcol: [S('#f7bfd2', hz), S('#fde9f0', hz)], snow: snowy, seed: i * 13 + 5 });
+    const trunkH = Math.round(meters * .42 * k), tw = Math.max(1, Math.round(meters * .035 * k));
+    sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - trunkH - spr.h * .8), crownH: spr.h,
+      trunk: { x: Math.round(x - tw / 2), y: Math.round(baseY - trunkH - r * .4), w: tw, h: Math.round(trunkH + r * .4), branches: r > 7, size: r },
+      amp: .4 + r * .05, ph: R() * 6 });
+  };
+  [[.12, .462, 10, 'r'], [.22, .458, 12, 'p'], [.56, .465, 9, 'r'], [.7, .458, 13, 'p'], [.76, .47, 10, 'r'], [.88, .46, 11, 'r']]
+    .forEach(([u, v, mt, t], i) => { const x = (u + (R() - .5) * .04) * W, y = Math.round(H * v); t === 'p' ? addPine(x, y, mt) : addRound(x, y, mt, i); });
+  addPine(W * .95, Math.round(H * .5), 9);
+  addRound(W * .03, Math.round(H * .53), 8, 0);
 
-  // ბალახის ღეროები და ყვავილები (წინა პლანი)
+  // ბალახის ღეროები და ყვავილები: სიმაღლე მეტრებში, ამიტომ ახლოს დიდია, შორს პატარა
   sc.blades = [];
-  const bladeCount = Math.round(W * (snowy ? .35 : 1.6));
+  const bladeCount = Math.round(W * (snowy ? .5 : 2.4));
   for (let i = 0; i < bladeCount; i++) {
-    const x = Math.floor(R() * W), top = meadow(x), d = Math.sqrt(R()), y = Math.round(top + 2 + d * (H - top - 2));
-    if (y >= pathTop) { const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw - 1) continue; }
+    const x = Math.floor(R() * W), y = Math.round(yh + 3 + Math.sqrt(R()) * (H - yh - 3));
+    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw - 1) continue;
     if ((x - pd.x) ** 2 / (pd.rx + 1) ** 2 + (y - pd.y) ** 2 / (pd.ry + 1) ** 2 < 1) continue;
-    const h = Math.round(1 + d * 4.5 + R() * 1.5);
+    const h = Math.round((.05 + R() * .08) * pm(y));
+    if (h < 2) continue;
     sc.blades.push({ x, y, h, c: g[R() > .5 ? 1 : 2], ph: R() * 6 });
   }
   sc.flowers = [];
-  const fc = snowy ? 0 : Math.round(W * .35 * season.flowers);
+  const fc = snowy ? 0 : Math.round(W * .6 * season.flowers);
   for (let i = 0; i < fc; i++) {
-    const x = Math.floor(R() * W), top = meadow(x), d = Math.sqrt(R()), y = Math.round(top + 3 + d * (H - top - 4));
-    if (y >= pathTop) { const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw + 1) continue; }
+    const x = Math.floor(R() * W), y = Math.round(yh + 4 + Math.sqrt(R()) * (H - yh - 5));
+    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw + 1) continue;
     if ((x - pd.x) ** 2 / (pd.rx + 2) ** 2 + (y - pd.y) ** 2 / (pd.ry + 2) ** 2 < 1) continue;
-    const col = season.fcol[Math.floor(R() * season.fcol.length)];
-    sc.flowers.push({ x, y, h: Math.round(2 + d * 4), big: d > .72, c: S(col), cc: S(col === '#ffffff' ? '#f7d54a' : '#fff3b0'), ph: R() * 6 });
+    const k = pm(y), col = season.fcol[Math.floor(R() * season.fcol.length)];
+    sc.flowers.push({ x, y, h: Math.max(2, Math.round((.1 + R() * .12) * k)), r: .028 * k, c: S(col), cc: S(col === '#ffffff' ? '#f7d54a' : '#fff3b0'), ph: R() * 6 });
   }
   // ლერწამი ტბორთან
-  sc.reeds = sc.frozen && snowy ? [] : Array.from({ length: 5 }, (_, i) => ({ x: pd.x - pd.rx + 1 + i, y: pd.y - 1 + (i % 2), h: 4 + (i * 7) % 4, ph: i }));
+  const reedH = Math.max(3, Math.round(.45 * pm(pd.y)));
+  sc.reeds = sc.frozen && snowy ? [] : Array.from({ length: 6 }, (_, i) => ({ x: pd.x - pd.rx + 1 + i, y: pd.y - 1 + (i % 2), h: reedH - (i * 5) % 4, ph: i }));
 
   // ღრუბლები
   const cc = o.phase === 'night'
@@ -393,7 +394,7 @@ export function mountLandscape(stage, opts) {
   }
   function newLeaf(R, anywhere) {
     const fromTree = wf < .5;
-    return { x: fromTree ? W * (.85 + R() * .15) : anywhere ? R() * W : -5 - R() * 30, y: fromTree ? H * (.42 + R() * .15) : H * (.3 + R() * .5),
+    return { x: fromTree ? W * (.02 + R() * .3) : anywhere ? R() * W : -5 - R() * 30, y: fromTree ? H * (.12 + R() * .15) : H * (.3 + R() * .5),
       v: fromTree ? 2 + R() * 3 : 18 + wf * 25 + R() * 10, ph: R() * 6, c: hex(sc.season.leaves[Math.floor(R() * sc.season.leaves.length)]), fromTree };
   }
 
@@ -469,17 +470,18 @@ export function mountLandscape(stage, opts) {
     // ბალახი და ყვავილები
     const sp = 1.6 + wf * 2.5, amp = .5 + wf * 1.2, lean = wf * 1.6;
     for (const b of sc.blades) {
-      const bend = Math.sin(time * sp + b.ph + b.x * .15) * amp + lean;
+      const bend = (Math.sin(time * sp + b.ph + b.x * .15) * amp + lean) * Math.min(3, .4 + b.h * .18);
       ctx.fillStyle = css(b.c);
       for (let i = 1; i < b.h; i++) ctx.fillRect(Math.round(b.x + bend * (i / b.h) ** 2), b.y - i, 1, 1);
     }
     for (const f of sc.flowers) {
-      const bend = Math.sin(time * sp + f.ph + f.x * .15) * amp + lean;
+      const bend = (Math.sin(time * sp + f.ph + f.x * .15) * amp + lean) * Math.min(3, .4 + f.h * .15);
       ctx.fillStyle = css(S('#4c8c37'));
       for (let i = 1; i < f.h; i++) ctx.fillRect(Math.round(f.x + bend * (i / f.h) ** 2), f.y - i, 1, 1);
       const fx = Math.round(f.x + bend), fy = f.y - f.h;
       ctx.fillStyle = css(f.c);
-      if (f.big) { ctx.fillRect(fx - 1, fy, 3, 1); ctx.fillRect(fx, fy - 1, 1, 3); ctx.fillStyle = css(f.cc); ctx.fillRect(fx, fy, 1, 1); }
+      if (f.r >= 1.2) { disc(fx, fy, f.r, f.c, 1); ctx.fillStyle = css(f.cc); ctx.fillRect(fx, fy, 1, 1); }
+      else if (f.r >= .6) { ctx.fillRect(fx - 1, fy, 3, 1); ctx.fillRect(fx, fy - 1, 1, 3); ctx.fillStyle = css(f.cc); ctx.fillRect(fx, fy, 1, 1); }
       else ctx.fillRect(fx, fy, 1, 1);
     }
     // პეპლები
@@ -498,7 +500,7 @@ export function mountLandscape(stage, opts) {
     // ფოთლები (ქარში ან შემოდგომაზე ხიდან ცვივა)
     for (const l of parts.leaves) {
       l.ph += dt * (l.fromTree ? 2 : 6);
-      if (l.fromTree) { l.y += l.v * dt; l.x += Math.sin(l.ph) * .4 - .15; if (l.y > H * .95) Object.assign(l, newLeaf(R, false)); }
+      if (l.fromTree) { l.y += l.v * dt; l.x += Math.sin(l.ph) * .4 - .15; if (l.y > H * .97) Object.assign(l, newLeaf(R, false)); }
       else { l.x += l.v * dt; l.y += Math.sin(l.ph) * .6; if (l.x > W + 5) Object.assign(l, newLeaf(R, false)); }
       ctx.fillStyle = css(S(l.c)); ctx.fillRect(Math.round(l.x), Math.round(l.y), Math.sin(l.ph) > 0 ? 2 : 1, 1);
     }
