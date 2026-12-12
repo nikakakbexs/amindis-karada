@@ -102,7 +102,7 @@ const ITEM_SCHEMA_TEXT = `{
   "name": string,                     // short item name, in ${'{LANG}'}, e.g. "თეთრი ბამბის მაისური"
   "brand": string | null,
   "category": one of ${JSON.stringify(CATEGORIES)},
-  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "sweater", "jeans", "hoodie", "sneakers"
+  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "hoodie", "sneakers"
   "colors": array of 1-3 from ${JSON.stringify(COLORS)},
   "material": string | null,          // e.g. "100% cotton"
   "warmth": integer 1-5,              // 1 = very light summer, 3 = mid-season, 5 = heavy winter
@@ -329,7 +329,11 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"parka" (long hooded winter jacket reaching the hips or thighs, often fur on the hood, big pockets, not quilted), `
       + `"sherpa" (denim / trucker / corduroy / suede jacket, often with a fur or sherpa collar or lining), "bomber" (short, ribbed collar, cuffs and hem), `
       + `"leather" (leather or faux leather biker or moto jacket), "coat" (wool overcoat, trench or pea coat with lapels), `
-      + `"other" (blazer, vest, windbreaker, rain jacket, fleece, anything else); "" if it is not a jacket or coat. `
+      + `"other" (blazer, vest, windbreaker, rain jacket, fleece, anything else). `
+      + `For a top (not a jacket), "kind" is one of: "tee" (short-sleeve t-shirt or polo), "longsleeve" (long-sleeve crew or v-neck top, no high collar), `
+      + `"sweater" (knit sweater or sweatshirt with a round neck), "hoodie" (has a hood), "turtleneck" (long sleeves, high folded or roll collar, no zipper), `
+      + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "other" (button shirt, blouse, tank top, anything else). `
+      + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. "" for other garments. `
       + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);

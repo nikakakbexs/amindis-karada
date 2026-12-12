@@ -7,12 +7,19 @@ export const TEMPLATE_ICON_VER = 8;
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
 export const OUTER_ICON_VER = 11; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე
 // ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
+// ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 9;
-export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER
+  : ['turtleneck', 'zipneck'].includes(templateFor(it)) ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
 const KIND_TPL = { puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
+// ზედა ტანსაცმლის სახეობა ფოტოდან (AI kind) -> subtype და შაბლონი. მაგ. სახელით „მაისური“ იყო, ფოტოზე კი ელვიანი ყელიანია
+export const TOP_KINDS = { tee: 't-shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
+  turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck' };
+const TOP_TPL = { tee: 'tshirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
 export function subtypeForKind(it, kind) {
+  if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
   return OUTER_KINDS[kind];
 }
@@ -79,6 +86,18 @@ export const TEMPLATES = {
     back: [[27, 3, 27, 15], [34, 17, 14, 28], [20, 52, 41, 21, 'v']], // ზურგიდან არ ჩანს: კაპიუშონის ღიობი, ზონრები, ჯიბე
     match: /hood|ჰუდ|კაპიუშონ/i,
   },
+  // გრძელმკლავიანი ელვიანი ყელიანი (half-zip / zip mock neck): მდგომი მაღალი ყელი, ელვა ყელიდან მკერდამდე.
+  // need: ყელის სიტყვასთან ერთად ელვაც უნდა ეწეროს. ნახატი: tools/draw-zipneck.py (ყელი 8 პიქსელით ზემოთ)
+  zipneck: {
+    src: '/clothes/zipneck.png',
+    base: [219, 198, 171],
+    cats: ['top'],
+    chest: { x: 45, y: 28, w: 12, h: 8 },
+    back: [[37, 1, 7, 35]], // ზურგიდან ელვა არ ჩანს
+    match: /(turtle|mock|high|roll|polo|funnel|stand).?(neck|collar)|half.?zip|quarter.?zip|1\/[24].?zip|troyer|ყელ|საყელო|ბადლონ|გოლფ|водолазк/i,
+    need: /zip|ზმეიკ|ელვ|მოლნი|молни/i,
+    not: /short.?sleeve|sleeveless|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ/i,
+  },
   // გრძელმკლავიანი ყელიანი მაისური / ბადლონი: მაღალი, ორად გადაკეცილი რეზინის ყელი, სვიტერის ფორმა.
   // ყელი სვიტერის ტილოს ზემოთ 8 პიქსელითაა (tools/draw-turtleneck.py). სვიტერამდე მოწმდება.
   turtleneck: {
@@ -87,7 +106,7 @@ export const TEMPLATES = {
     cats: ['top'],
     chest: { x: 28, y: 26, w: 25, h: 12 },
     match: /turtle.?neck|roll.?neck|polo.?neck|mock.?neck|funnel.?neck|high.?neck|ყელიან|ბადლონ|გოლფ|водолазк/i,
-    not: /short.?sleeve|sleeveless|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ|zip|ელვ/i,
+    not: /short.?sleeve|sleeveless|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ/i,
   },
   // თბილი სვიტერი / ჯემპრი / გრძელსახელოიანი (მრგვალი საყელო, სწორი სახელოები). ჰუდი ზემოთაა, ამიტომ ჯერ ის მოწმდება.
   sweater: {
@@ -131,7 +150,7 @@ export function templateFor(it) {
   const text = `${it.subtype || ''} ${it.name || ''}`;
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
     if (tpl.cats && it.category && !tpl.cats.includes(it.category)) continue;
-    if (tpl.match.test(text) && !(tpl.not && tpl.not.test(text))) return key;
+    if (tpl.match.test(text) && !(tpl.need && !tpl.need.test(text)) && !(tpl.not && tpl.not.test(text))) return key;
   }
   return null;
 }

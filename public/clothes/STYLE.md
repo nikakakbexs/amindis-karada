@@ -64,6 +64,12 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   shape): tall ribbed collar folded over once, 8 px above the sweater canvas (on the man `TPL_FIT.turtleneck` y = -8, covers the neck).
   Checked before the sweater; matched by turtleneck, roll-neck, polo-neck, mock-neck and Georgian ყელიანი / ბადლონი / გოლფი.
   Its icons use `TURTLE_ICON_VER` (9), so turtlenecks drawn earlier on the sweater skeleton are redrawn.
+- `zipneck.png`: long-sleeve zip-neck turtleneck (half-zip / quarter-zip / zip mock neck), drawn by Claude with
+  `tools/draw-zipneck.py`: same shape as turtleneck.png but a standing (not folded) collar and a zipper from the collar top
+  to the chest (dark teeth keep their color, metal pull). Needs a neck word AND a zip word (`need` in `TEMPLATES`),
+  checked before turtleneck. `back` hides the zipper on the back view.
+- Tops: the photo AI (`garmentBox`) also returns `kind` for tops (tee, longsleeve, sweater, hoodie, turtleneck, zipneck);
+  if the name put the item on another skeleton, the subtype is corrected (`subtypeForKind`), like jackets.
 - `tshirt.png`: short-sleeve T-shirt / polo (drawn by Claude from sweater.png with short sleeves and hem band; approved by the owner 2026-12-05).
 - `jacket.png`: warm puffer / down jacket (drawn by Claude, `tools/draw-jacket.py`): stand-up collar, full zip, horizontal
   quilted baffles on body and sleeves (scalloped edge at each stitch line), slanted welt pockets, ribbed cuffs and hem band.
