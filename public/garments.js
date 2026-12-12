@@ -10,7 +10,8 @@ export const OUTER_ICON_VER = 11; // 10: გახსნილი ქურთ�
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 9;
 export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER
-  : ['turtleneck', 'zipneck'].includes(templateFor(it)) ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+  : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+export const ZIP_ICON_VER = 10; // 10: მომრგვალებული ყელი
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
 const KIND_TPL = { puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };

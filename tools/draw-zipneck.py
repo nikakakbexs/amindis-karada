@@ -38,8 +38,12 @@ for y in range(0, 12):
 # 2) მდგომი ყელი: x 30..50 (კაცუნას კისერი 33..47), ზემოდან y -PY, მხრებთან ფართოვდება
 CX = 40
 TOP, BOT, ZIP_END = -PY, 8, 24           # ყელის ზედა კიდე, მხრის ნაკერი, ელვის ბოლო მკერდზე
-def half(y):
-    return 10.5 + max(0, y - 5) * 1.3
+def half(y):  # მომრგვალებული ყელი: ზედა კუთხეები მრგვალი, ძირთან რბილად ფართოვდება მხრებისკენ
+    t = y - TOP
+    if t == 0: return 7.5
+    if t == 1: return 9.0
+    if t == 2: return 9.7
+    return 10.2 + 0.3 * max(0, y - 4) ** 2         # ძირთან რბილი მოხრა მხრებისკენ
 for y in range(TOP, BOT + 1):
     hw = half(y)
     for x in range(W):
@@ -50,9 +54,8 @@ for y in range(TOP, BOT + 1):
         l = 0.80 - 0.10 * u * u - 0.03 * max(0, u)
         if y == TOP + 1: l += 0.04                   # ყელის ზედა მომრგვალებული კიდე
         if y >= 6: l -= 0.02 * (y - 5)               # ყელის ძირი
+        if y <= TOP + 2: l += 0.03 * (1 - u * u)     # ზედა კიდის მრგვალი ანარეკლი
         put(x, y, OUTLINE + (255,) if edge and y < 6 else shade(l))
-for x in range(CX - 9, CX + 10):
-    put(x, TOP, OUTLINE + (255,))
 # ყელის ნაკერი მხრებზე
 for x in range(W):
     d = abs(x - CX)
