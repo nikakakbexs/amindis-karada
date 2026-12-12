@@ -10,7 +10,7 @@ import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
+import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
@@ -299,6 +299,15 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
   return { item: rowToItem(await getItem(u.id, +p.id)) };
 });
 
+// „სარეცხშია“ ჩართვა/გამორთვა
+route('POST', '/api/items/:id/laundry', async (req, res, p) => {
+  const u = await requireUser(req);
+  const row = await getItem(u.id, +p.id);
+  const on = (await readJson(req)).on !== false;
+  await q(`UPDATE items SET laundry_at = ${on ? 'now()' : 'NULL'} WHERE id = $1 AND user_id = $2`, [row.id, u.id]);
+  return { item: rowToItem(await getItem(u.id, row.id)) };
+});
+
 route('DELETE', '/api/items/:id', async (req, res, p) => {
   const u = await requireUser(req);
   const row = await getItem(u.id, +p.id);
@@ -409,8 +418,24 @@ route('POST', '/api/outfit', async req => {
   catch { throw new HttpError(502, 'weather_failed'); }
   const day = forecast.next24;
   const occasion = String(body.occasion || 'everyday');
-  const items = (await q(`${ITEM_SELECT} WHERE i.user_id = $1`, [u.id])).map(rowToItem);
-  if (!items.length) return { day, outfits: [], by: 'rules', hints: { empty: true } };
+  const all = (await q(`${ITEM_SELECT} WHERE i.user_id = $1`, [u.id])).map(rowToItem);
+  const items = all.filter(i => !i.laundry); // სარეცხში მყოფი ნივთები არ მონაწილეობს
+  // სეტიდან ერთი ნივთი სარეცხშია: მხოლოდ ის იცვლება (ან, თუ შემცვლელი არ ჩანს, ახალი სეტი)
+  if (body.replace != null) {
+    const removed = all.find(i => i.id === +body.replace);
+    if (!removed) throw new HttpError(404, 'not_found');
+    const avail = items.filter(i => i.id !== removed.id);
+    const keep = (Array.isArray(body.keep) ? body.keep : []).map(id => avail.find(i => i.id === +id)).filter(Boolean);
+    let r;
+    if (aiEnabled() && avail.length) {
+      try { r = await replaceInOutfit({ items: avail, keep, removed, day, occasion, lang: u.lang }); }
+      catch (err) { console.error('replace AI failed, using rules:', err.message); }
+      if (r && !r.item_ids.length) r = null;
+    }
+    r ??= ruleReplace({ items: avail, keep, removed, day });
+    return { day, outfit: { item_ids: r.item_ids, title: r.title || null, reason: r.reason || null }, replaced_only: r.replaced_only !== false, by: r.by };
+  }
+  if (!items.length) return { day, outfits: [], by: 'rules', hints: { empty: !all.length, all_laundry: !!all.length } };
   let result;
   if (aiEnabled()) {
     try { result = await suggestOutfits({ items, day, hours: forecast.hours, occasion, lang: u.lang }); }

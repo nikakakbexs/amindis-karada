@@ -210,6 +210,47 @@ Every 3 hours: ${JSON.stringify(hours.filter((_, i) => i % 3 === 0).map(h => ({ 
   return { ...parsed, by: 'ai' };
 }
 
+// ერთი ნივთი სარეცხშია: სეტში მხოლოდ ის იცვლება, ისე რომ სტილი და ფერები შეეხამოს დანარჩენს.
+// თუ შესაფერისი შემცვლელი არ არის, AI ახალ, მთლიან სეტს აწყობს.
+const REPLACE_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['item_ids', 'title', 'reason', 'replaced_only'],
+  properties: {
+    item_ids: { type: 'array', items: { type: 'integer' } },
+    title: { type: 'string' }, reason: { type: 'string' }, replaced_only: { type: 'boolean' },
+  },
+};
+
+export async function replaceInOutfit({ items, keep, removed, day, occasion, lang = 'ka' }) {
+  const L = LANG_NAMES[lang] || 'Georgian';
+  const slim = i => ({ id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype, colors: i.colors,
+    material: i.material, warmth: i.warmth, waterproof: i.waterproof, style: i.style, description: i.description });
+  const text = await generate({
+    schema: REPLACE_SCHEMA,
+    effort: 'low',
+    system: `You are a personal stylist with excellent, modern taste. The user was wearing a chosen outfit, but one piece is in the laundry / not at hand right now.
+- Prefer to replace ONLY that piece with an item from the available wardrobe that fills the same role (usually the same category) and keeps the outfit coherent: color palette, formality, textures, and the weather. Keep all the other pieces (replaced_only = true).
+- If nothing available fits that role well enough, build a completely new, tasteful outfit from the available wardrobe instead (replaced_only = false). If the removed piece simply is not needed, you may drop it.
+- Use only ids from the available wardrobe, each category at most once (a top under outerwear is fine).
+- Write title and a 1-2 sentence reason (why this piece matches the rest) in ${L}.`,
+    prompt: `Weather for the next 24 hours: ${JSON.stringify(day)}\nOccasion: ${occasion || 'everyday'}
+Piece in the laundry: ${JSON.stringify(slim(removed))}\nPieces still in the outfit: ${JSON.stringify(keep.map(slim))}
+Available wardrobe: ${JSON.stringify(items.map(slim))}`,
+  });
+  const parsed = extractJson(text);
+  const ids = new Set(items.map(i => i.id));
+  return { ...parsed, item_ids: [...new Set((parsed.item_ids || []).filter(id => ids.has(id)))], by: 'ai' };
+}
+
+// იგივე წესებით: იმავე კატეგორიის ყველაზე მსგავსი სითბოს და შეხამებული ფერის ნივთი
+export function ruleReplace({ items, keep, removed, day }) {
+  const tw = targetWarmth((day.feels_min + day.feels_max) / 2);
+  const cands = items.filter(i => i.category === removed.category && !keep.some(k => k.id === i.id));
+  const score = i => -Math.abs(i.warmth - (removed.warmth || tw)) - 1.5 * keep.reduce((s, k) => s + colorClash(i, k), 0)
+    + (i.style === removed.style ? 0.5 : 0);
+  const best = cands.sort((a, b) => score(b) - score(a))[0];
+  return { item_ids: [...keep.map(k => k.id), ...(best ? [best.id] : [])], title: null, reason: null, replaced_only: true, by: 'rules' };
+}
+
 // წესებზე დაფუძნებული შერჩევა (AI-ს გარეშე ან შეცდომისას)
 export function targetWarmth(feels) {
   if (feels >= 24) return 1;

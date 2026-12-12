@@ -83,6 +83,8 @@ const SCHEMA = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // სატესტო გარდერობი მოიხსნა (2026-12-10): ძველი სატესტო ნივთები იშლება, მომხმარებლის ნივთები რჩება
   `DELETE FROM items WHERE source = 'sample'`,
+  // „სარეცხშია“: ნივთი დროებით ხელმისაწვდომი არ არის (ჩაცმულობის შერჩევაში არ მონაწილეობს, სანამ არ დააბრუნებენ)
+  `ALTER TABLE items ADD COLUMN IF NOT EXISTS laundry_at TIMESTAMPTZ`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს
@@ -117,11 +119,15 @@ export async function userFromToken(token) {
 
 export const deleteSession = token => q('DELETE FROM sessions WHERE token = $1', [token]);
 
+export const LAUNDRY_DAYS = 3;
+
 export function rowToItem(r) {
   return {
     ...r,
     colors: JSON.parse(r.colors || '[]'),
     waterproof: !!r.waterproof,
+    // სარეცხში ნივთი LAUNDRY_DAYS დღის შემდეგ თავისით ბრუნდება
+    laundry: !!r.laundry_at && Date.now() - new Date(r.laundry_at).getTime() < LAUNDRY_DAYS * 864e5,
     image_url: r.has_image ? `/api/items/${r.id}/image` : null,
     // ვერსია მისამართში, რომ ხელახლა დახატვისას ბრაუზერმა ძველი ქეშიდან არ აჩვენოს
     icon_url: r.icon_at ? `/api/items/${r.id}/icon?v=${new Date(r.icon_at).getTime()}` : null,

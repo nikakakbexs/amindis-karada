@@ -61,13 +61,18 @@ const realPhoto = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${e
 
 // კომპლექტი კატალოგის სტილში: ქურთუკი, ზედა, ქვედა, ფეხსაცმელი, ქვემოთ აქსესუარები
 const LOOK_ORDER = ['outer', 'dress', 'top', 'bottom', 'shoes'];
-function lookHtml(items) {
+// პატარა სარეცხის მანქანა (ნივთი სარეცხშია / ახლა ხელთ არ მაქვს)
+const WASHER = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="2.5" width="17" height="19" rx="3" fill="#fff" stroke="currentColor" stroke-width="1.6"/>
+  <line x1="3.5" y1="7" x2="20.5" y2="7" stroke="currentColor" stroke-width="1.4"/><circle cx="7" cy="4.8" r=".9" fill="currentColor"/><circle cx="10" cy="4.8" r=".9" fill="currentColor"/>
+  <circle cx="12" cy="14" r="5" fill="#cfe8ff" stroke="currentColor" stroke-width="1.6"/><path d="M8.6 14.6c1.2-1 2.2 .9 3.4 0s2.2-1 3.4 0" fill="none" stroke="#3b82f6" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+function lookHtml(items, { laundry = false } = {}) {
   const main = items.filter(i => i.category !== 'accessory')
     .sort((a, b) => LOOK_ORDER.indexOf(a.category) - LOOK_ORDER.indexOf(b.category));
   const acc = items.filter(i => i.category === 'accessory');
-  // ნივთზე დაჭერა: გადავდივართ გარდერობში, ამ ნივთთან
-  const cell = (it, wide) => `<a class="look-cell c-${it.category}${wide ? ' wide' : ''}" href="#/wardrobe/${it.id}"><div class="ph">${photo(it)}</div>
-    <span class="cap">${esc(it.name)}${it.brand ? ` <span class="muted">· ${esc(it.brand)}</span>` : ''}</span></a>`;
+  // ნივთზე დაჭერა: გადავდივართ გარდერობში, ამ ნივთთან. სარეცხის ღილაკი: ნივთი ამ წუთას არ მაქვს -> იცვლება
+  const cell = (it, wide) => `<div class="look-cell c-${it.category}${wide ? ' wide' : ''}"><a class="look-link" href="#/wardrobe/${it.id}"><div class="ph">${photo(it)}</div>
+    <span class="cap">${esc(it.name)}${it.brand ? ` <span class="muted">· ${esc(it.brand)}</span>` : ''}</span></a>
+    ${laundry ? `<button class="washer" data-wash="${it.id}" title="${esc(t('laundry_btn'))}" aria-label="${esc(t('laundry_btn'))}">${WASHER}</button>` : ''}</div>`;
   return `<div class="look"><div class="look-main">${main.map((it, i) => cell(it, main.length % 2 === 1 && i === main.length - 1)).join('')}</div>
     ${acc.length ? `<div class="look-acc">${acc.map(it => cell(it)).join('')}</div>` : ''}</div>`;
 }
@@ -269,7 +274,8 @@ async function viewWardrobe(view, focusId) {
   const setIds = new Set(fromSet ? state.outfit.ids : []);
   let filter = fromSet ? 'set' : 'all';
   const render = () => {
-    $('#count', view).textContent = t('items_count', { n: state.items.length });
+    const nl = state.items.filter(i => i.laundry).length;
+    $('#count', view).textContent = t('items_count', { n: state.items.length }) + (nl ? ` · 🧺 ${t('laundry_count', { n: nl })}` : '');
     const present = CATEGORIES.filter(c => state.items.some(i => i.category === c));
     $('#filters', view).innerHTML = [...(setIds.size ? ['set'] : []), 'all', ...present].map(c =>
       `<button class="chip${c === 'set' ? ' set-chip' : ''}" data-c="${c}" aria-pressed="${c === filter}">${c === 'set' ? `👕 ${t('filter_set')}` : c === 'all' ? t('filter_all') : t('cat_short_' + c)}</button>`).join('');
@@ -277,6 +283,7 @@ async function viewWardrobe(view, focusId) {
     const list = state.items.filter(i => filter === 'all' || (filter === 'set' ? setIds.has(i.id) : i.category === filter));
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
         <div class="ph wearable${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}" title="${esc(t('wear_hint'))}">${phInner(it)}</div>
+        ${it.laundry ? `<div class="in-laundry">${WASHER}<span>${t('in_laundry')}</span><button class="linkish" data-back="${it.id}">${t('laundry_back')}</button></div>` : ''}
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
@@ -284,9 +291,19 @@ async function viewWardrobe(view, focusId) {
           ${it.product_url ? `<a class="small" href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer">${t('open_product')} ↗</a>` : ''}
         </div>
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
+          ${it.laundry ? '' : `<button class="washer-btn" data-wash="${it.id}" title="${esc(t('laundry_btn'))}" aria-label="${esc(t('laundry_btn'))}">${WASHER}</button>`}
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
       : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
     markWorn(view);
+    view.querySelectorAll('[data-back], .item [data-wash]').forEach(b => b.onclick = async () => {
+      const on = !!b.dataset.wash, id = +(b.dataset.wash || b.dataset.back);
+      b.disabled = true;
+      try {
+        await api('POST', `/api/items/${id}/laundry`, { on });
+        const it = state.items.find(i => i.id === id); if (it) it.laundry = on;
+        toast(t(on ? 'laundry_marked' : 'laundry_returned', { name: it?.name || '' })); render();
+      } catch (e) { b.disabled = false; toast(errText(e)); }
+    });
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
       if (!confirm(t('confirm_delete', { name: it.name }))) return;
@@ -414,7 +431,7 @@ async function dressUp(box) {
     const byId = new Map(state.items.map(i => [i.id, i]));
     if (r.hints?.empty || !o) {
       box.result = null;
-      out.innerHTML = `<div class="card stack"><p>${t(r.total ? 'not_enough' : 'empty_wardrobe')}</p>
+      out.innerHTML = `<div class="card stack"><p>${t(r.hints?.all_laundry ? 'all_laundry' : r.total ? 'not_enough' : 'empty_wardrobe')}</p>
         <a class="btn" href="#/add">${t('nav_add')}</a></div>`;
       btn.innerHTML = `👕 ${t('choose_clothes')}`;
       return;
@@ -432,16 +449,83 @@ async function dressUp(box) {
     if (innerWidth < 820) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await dressMan(man, set, { stage });
     man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
-    const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip].filter(Boolean);
-    out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: box.pick + 1 }))}</span>
-        <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
-      ${lookHtml(set)}${o.reason ? `<p>${esc(o.reason)}</p>` : ''}
-      ${hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('')}</article>`;
+    showOutfit(box, o, set);
     btn.innerHTML = `🔄 ${t('choose_again')}`;
   } catch (e) {
     out.innerHTML = `<p class="error">${errText(e)}</p>`;
     btn.innerHTML = `👕 ${t('choose_clothes')}`;
   } finally { btn.disabled = false; }
+}
+
+// არჩეული სეტის ბარათი: ნივთები სარეცხის ღილაკებით, ახსნა, რჩევები. note: ზემოთ პატარა შეტყობინება (მაგ. „X სარეცხშია“)
+function showOutfit(box, o, set, note = '') {
+  const r = box.result, out = $('#dressed', box);
+  const hints = [r.hints?.need_outer && t('hint_need_outer'), r.hints?.need_waterproof && t('hint_need_waterproof'), r.tip].filter(Boolean);
+  out.innerHTML = `<article class="card outfit"><h3><span>${esc(o.title || t('outfit_n', { n: box.pick + 1 }))}</span>
+      <span class="badge">${t(r.by === 'ai' ? 'by_ai' : 'by_rules')}</span></h3>
+    ${note}${lookHtml(set, { laundry: true })}<p class="small muted laundry-hint">${WASHER} ${t('laundry_hint')}</p>
+    ${o.reason ? `<p>${esc(o.reason)}</p>` : ''}
+    ${hints.map(h => `<div class="tip"><b>${t('tip')}:</b> ${esc(h)}</div>`).join('')}</article>`;
+  out.querySelectorAll('[data-wash]').forEach(b => b.onclick = () => toLaundry(box, +b.dataset.wash, b));
+  const undo = $('[data-undo]', out);
+  if (undo) undo.onclick = () => fromLaundry(box, +undo.dataset.undo);
+}
+
+// ნივთი სარეცხშია: ვინიშნავთ, AI ცვლის მხოლოდ მას (სტილის შენარჩუნებით) ან, საჭიროებისას, ახალ სეტს აწყობს
+async function toLaundry(box, id, btn) {
+  const r = box.result, o = r?.outfits[box.pick];
+  if (!o || box.busy) return;
+  box.busy = true;
+  const man = $('.pxman', box), stage = $('.scene', box), card = $('.outfit', box);
+  const it = state.items.find(i => i.id === id);
+  btn.innerHTML = '<span class="spinner"></span>';
+  card?.classList.add('busy');
+  try {
+    const prev = { o: { ...o }, worn: box.worn };
+    await api('POST', `/api/items/${id}/laundry`, { on: true });
+    if (it) it.laundry = true;
+    const res = await api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion, replace: id, keep: o.item_ids.filter(x => x !== id) });
+    const no = { ...o, ...res.outfit, title: res.replaced_only ? o.title : res.outfit.title, reason: res.outfit.reason || (res.replaced_only ? o.reason : null) };
+    if (r.by !== res.by && !res.replaced_only) r.by = res.by;
+    r.outfits[box.pick] = no;
+    // შემდეგი ვარიანტებიდან ამოვაგდებთ იმას, რაშიც ეს ნივთი ერევა
+    r.outfits = r.outfits.filter((x, i) => i <= box.pick || !x.item_ids.includes(id));
+    box.undo = { id, prev };
+    const byId = new Map(state.items.map(i => [i.id, i]));
+    const set = no.item_ids.map(x => byId.get(x)).filter(Boolean);
+    const missing = needIcon(set);
+    if (missing.length) await iconsFor(missing);
+    box.worn = set;
+    state.outfit = { ids: set.map(i => i.id), title: no.title || '' };
+    const added = set.filter(i => !o.item_ids.includes(i.id));
+    const msg = !added.length ? t('laundry_none', { name: it?.name || '' })
+      : res.replaced_only ? t('laundry_swapped', { name: it?.name || '', other: added.map(i => i.name).join(', ') })
+      : t('laundry_new_set', { name: it?.name || '' });
+    showOutfit(box, no, set, `<div class="laundry-note">${WASHER}<span>${esc(msg)}</span><button class="linkish" data-undo="${id}">${t('laundry_undo')}</button></div>`);
+    await dressMan(man, set, { stage });
+  } catch (e) {
+    btn.innerHTML = WASHER;
+    toast(errText(e));
+  } finally { box.busy = false; card?.classList.remove('busy'); }
+}
+
+// „დაბრუნება“: ნივთი სარეცხიდან გამოვიდა, ძველი სეტი ბრუნდება
+async function fromLaundry(box, id) {
+  const u = box.undo;
+  if (!u || u.id !== id || box.busy) return;
+  box.busy = true;
+  try {
+    await api('POST', `/api/items/${id}/laundry`, { on: false });
+    const it = state.items.find(i => i.id === id); if (it) it.laundry = false;
+    box.result.outfits[box.pick] = u.prev.o;
+    box.undo = null;
+    const byId = new Map(state.items.map(i => [i.id, i]));
+    const set = u.prev.o.item_ids.map(x => byId.get(x)).filter(Boolean);
+    box.worn = set;
+    state.outfit = { ids: set.map(i => i.id), title: u.prev.o.title || '' };
+    showOutfit(box, u.prev.o, set);
+    await dressMan($('.pxman', box), set, { stage: $('.scene', box) });
+  } catch (e) { toast(errText(e)); } finally { box.busy = false; }
 }
 
 // ---------- ნივთის ფორმა (დამატებისას და რედაქტირებისას) ----------
