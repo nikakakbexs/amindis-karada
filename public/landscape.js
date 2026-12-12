@@ -1,5 +1,5 @@
-// ამინდის პეიზაჟი კაცუნას უკან: პიქსელური ბუნება (მთები, გორები, ხეები, სახლი, ბილიკი, ტბორი, ბალახი, ყვავილები),
-// რომელიც ცოცხლობს (ბალახი და ხეები ქანაობს, ჩიტები, პეპლები, ციცინათელები, კვამლი) და იცვლება
+// ამინდის პეიზაჟი კაცუნას უკან: პიქსელური ბუნება (მთები, გორები, ხეები, ბილიკი, ტბორი, ბალახი, ყვავილები),
+// რომელიც ცოცხლობს (ბალახი და ხეები ქანაობს, ჩიტები, პეპლები, ციცინათელები) და იცვლება
 // ამინდის (მზე, ღრუბლები, წვიმა, ჭექა, თოვლი, ნისლი, ქარი), დღე-ღამის (განთიადი, დღე, დაისი, ღამე) და სეზონის მიხედვით.
 // ყველაფერი კოდითაა დახატული, სურათები არ სჭირდება. ერთი პიქსელი = P ეკრანის პიქსელი, ~20 კადრი წამში,
 // ეკრანს გარეთ ან დამალულ ჩანართში ჩერდება.
@@ -219,11 +219,8 @@ function build(W, H, o) {
       else bk.set(x, y, y === top ? g[2] : r > .86 - d * .08 ? g[1] : r < .06 ? g[2] : g[0]);
     }
   }
-  // სახლი (წითელი კრამიტით) შუა გორაზე, ბილიკი მისკენ
-  const hx = Math.round(W * .22), hy = Math.round(mid(hx)) + 1;
-  sc.house = { x: hx, y: hy };
-  // ბილიკი: კაცუნას ფეხებიდან სახლამდე
-  const pathTop = hy + 1;
+  // ბილიკი: კაცუნას ფეხებიდან მდელოს სიღრმეში იკარგება
+  const hx = Math.round(W * .26), pathTop = Math.round(meadow(hx + 4)) + 1;
   const pathAt = y => { const s = clamp((y - pathTop) / (H - pathTop), 0, 1);
     return { cx: hx + 4 + (W * .5 - hx - 4) * Math.pow(s, .8) - Math.sin(s * Math.PI) * W * .06, hw: .6 + Math.pow(s, 1.5) * W * .17 }; };
   sc.pathAt = pathAt; sc.pathTop = pathTop;
@@ -293,7 +290,7 @@ function build(W, H, o) {
     }
   };
   // შუა გორის ხეები (შორს)
-  const midXs = [.42, .55, .68, .78, .9, .98].map(u => u + (R() - .5) * .05);
+  const midXs = [.1, .2, .3, .42, .55, .68, .78, .9, .98].map(u => u + (R() - .5) * .05);
   midXs.forEach((u, i) => { const x = u * W; addTree(x, mid(x) + 1, 2 + Math.round(R() * 2), i % 3 === 1 ? 'pine' : 'round', i, .2); });
   addTree(W * .035, H * .745, Math.max(5, Math.round(W * .06)), 'round', 2, .7);
   addTree(W * .98, H * .79, Math.max(9, Math.round(W * .12)), 'round', 0, 1);
@@ -349,20 +346,8 @@ function build(W, H, o) {
     sc.fog = fb.canvas();
   }
   // სახლი
-  sc.houseSpr = houseSprite(S, snowy);
   sc.S = S; sc.m = m; sc.season = season; sc.snowy = snowy; sc.wet = wet;
   return sc;
-}
-
-function houseSprite(S, snowy) {
-  const b = new Bmp(13, 12);
-  const wall = S('#efe2c6'), wallD = S('#cdbb98'), roof = S(snowy ? SNOW[0] : '#c0502f'), roofD = S(snowy ? SNOW[2] : '#8e3420'),
-    ol = S('#3b2a22'), door = S('#6a4328'), chim = S('#8a6a5a');
-  for (let y = 0; y < 5; y++) for (let x = 6 - y - 1; x <= 6 + y + 1; x++) b.set(x, y + 1, x === 6 - y - 1 || x === 6 + y + 1 ? ol : y === 4 ? roofD : (x + y) % 3 === 0 && !snowy ? roofD : roof);
-  for (let y = 6; y < 12; y++) for (let x = 1; x <= 11; x++) b.set(x, y, x === 1 || x === 11 || y === 11 ? ol : x > 8 ? wallD : wall);
-  for (let y = 8; y < 11; y++) b.set(3, y, door), b.set(4, y, door);
-  b.set(9, 1, chim); b.set(9, 2, chim); b.set(9, 0, ol); b.set(10, 0, ol); b.set(10, 1, chim); b.set(10, 2, chim);
-  return { cv: b.canvas(), w: 13, h: 12, win: { x: 7, y: 8 }, chimney: { x: 10, y: -1 } };
 }
 
 // ---------- ანიმაცია ----------
@@ -385,14 +370,14 @@ export function mountLandscape(stage, opts) {
     const R = rng(99);
     const day = o.phase !== 'night';
     parts = {
-      drops: [], flakes: [], splashes: [], ripples: [], smoke: [], leaves: [],
+      drops: [], flakes: [], splashes: [], ripples: [], leaves: [],
       birds: day && ['clear', 'partly', 'cloudy'].includes(o.kind) && wf < 1
         ? Array.from({ length: 4 }, (_, i) => ({ x: R() * W, y: H * (.1 + R() * .16), v: 4 + R() * 3, ph: R() * 6, dx: i * 5, dy: (i % 2) * 2 })) : [],
       flies: day && ['clear', 'partly'].includes(o.kind) && (o.temp ?? 0) >= 13 && wf < .7 && sc.season.flowers
         ? Array.from({ length: 3 }, (_, i) => ({ x: R() * W, y: H * (.72 + R() * .2), ph: R() * 6, c: hex(['#ffffff', '#f7d54a', '#f08a3c'][i]) })) : [],
       fireflies: !day && !sc.wet && !sc.snowy && (o.temp ?? 0) >= 12
         ? Array.from({ length: 10 }, () => ({ x: R() * W, y: H * (.66 + R() * .3), ph: R() * 6 })) : [],
-      bolt: null, nextBolt: 2 + R() * 4, flash: 0, shoot: null, nextShoot: 4 + R() * 6, nextSmoke: 0, R,
+      bolt: null, nextBolt: 2 + R() * 4, flash: 0, shoot: null, nextShoot: 4 + R() * 6, R,
     };
     const area = W * H / 20000;
     const nDrops = { drizzle: 45, rain: 120, storm: 170 }[o.kind] || 0;
@@ -459,23 +444,6 @@ export function mountLandscape(stage, opts) {
       }
     }
     ctx.drawImage(sc.back, 0, 0);
-    // სახლი, ფანჯრის შუქი, კვამლი
-    const hs = sc.houseSpr, hx = sc.house.x - 6, hy = sc.house.y - hs.h + 1;
-    ctx.drawImage(hs.cv, hx, hy);
-    const lit = o.phase !== 'day' || o.kind === 'storm' || o.kind === 'rain';
-    ctx.fillStyle = lit ? '#ffd56b' : css(S('#7fa6c4')); ctx.fillRect(hx + hs.win.x, hy + hs.win.y, 2, 2);
-    if (lit) { ctx.fillStyle = 'rgba(255,214,107,.22)'; ctx.fillRect(hx + hs.win.x - 1, hy + hs.win.y - 1, 4, 4); }
-    if ((o.temp ?? 20) < 16 || o.phase === 'night') {
-      parts.nextSmoke -= dt;
-      if (parts.nextSmoke <= 0) { parts.smoke.push({ x: hx + hs.chimney.x, y: hy + hs.chimney.y, t: 0 }); parts.nextSmoke = .55; }
-      for (const s of parts.smoke) {
-        s.t += dt; s.y -= 3.2 * dt; s.x += (1 + wf * 6) * dt + Math.sin(s.t * 2) * .05;
-        const a = .55 * (1 - s.t / 4), sz = s.t > 1.5 ? 2 : 1;
-        ctx.fillStyle = css(o.phase === 'night' ? [150, 160, 180] : [235, 238, 242], Math.max(0, a));
-        ctx.fillRect(Math.round(s.x), Math.round(s.y), sz, sz);
-      }
-      parts.smoke = parts.smoke.filter(s => s.t < 4);
-    }
     // ბუჩქები
     for (const b of sc.bushes) {
       ctx.drawImage(b.spr.cv, b.x, b.y);
