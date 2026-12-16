@@ -619,65 +619,106 @@ function viewAdd(view) {
       else if (mode === 'label') msg = t(r.item.found_online ? 'found_online' : 'not_found_online');
       const item = r.item || { description: note || null };
       if (r.item && note && !r.item.description) item.description = note;
-      showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: (r.queries || [])[0] || item.search_query || '' });
+      showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: (r.queries || [])[0] || item.search_query || '' }, true);
     } catch (e) { step2.innerHTML = `<p class="error">${errText(e)}</p>`; }
     finally { btn.disabled = false; }
   };
 
-  function showForm(item, msg, ok, found = { candidates: [], query: '' }) {
+  function showForm(item, msg, ok, found = { candidates: [], query: '' }, analyzed = false) {
     const step2 = $('#step2', view); step2.hidden = false;
     const form = itemForm(item);
     // იარლიყის რეჟიმში იარლიყის ფოტო არ ინახება: ვირჩევთ ინტერნეტში ნაპოვნ ფოტოს ან ნივთის ფოტოს
     const labelMode = mode === 'label';
     let candidates = found.candidates, choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'none' }, ownPhoto = null;
     let photoSearched = false, similar = [], showSimilar = false; // მე-2 ნაბიჯი (იარლიყი + ნივთის ფოტო) უკვე გაკეთდა
-    step2.innerHTML = `${msg ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
-      ${labelMode ? `<div class="stack" id="pickphoto">
-        <h3 style="margin:0">${t('pick_photo_title')}</h3>
-        ${state.config.image_search ? `<div class="stack colorq">
-          <p class="small ${item.color_visible === false ? 'notice' : 'muted'}" style="margin:0">${t(item.color_visible === false ? 'color_ask' : 'color_confirm')}</p>
+    const search_on = !!state.config.image_search;
+    const askColor = item.color_visible === false;
+    // AI-მ შეავსო -> ფორმა იმალება, ჩანს მოკლე შეჯამება და "შეცვლა"
+    const collapsed = analyzed && !!item.name;
+    if (analyzed) {
+      // ანალიზის შემდეგ ზედა ნაწილი (რეჟიმები, დიდი ფოტო) აღარ გვჭირდება: რჩება პატარა ზოლი
+      view.querySelector('.modes')?.setAttribute('hidden', '');
+      $('#step1', view).hidden = true;
+      $('#srcbar', view)?.remove();
+      step2.insertAdjacentHTML('beforebegin', `<div class="srcbar" id="srcbar">${image ? `<img src="${image}" alt="">` : ''}
+        <span class="small muted">${t(labelMode ? 'mode_label' : 'mode_photo')}</span>
+        <button type="button" class="link" id="redo">${t('other_photo')}</button></div>`);
+      $('#redo', view).onclick = () => viewAdd(view);
+    }
+    const colorq = search_on && labelMode ? `<div class="stack colorq" style="gap:6px">
+          <p class="small ${askColor ? 'notice' : 'muted'}" style="margin:0">${t(askColor ? 'color_ask' : 'color_confirm')}</p>
           <div class="colorpick" id="qcolors">${Object.keys(COLOR_HEX).map(c =>
-            `<button type="button" data-qc="${c}" aria-pressed="${item.color_visible !== false && (item.colors || [])[0] === c}"><span class="sw" style="background:${COLOR_HEX[c]}"></span>${t('color_' + c)}</button>`).join('')}</div>
-        </div>` : ''}
+            `<button type="button" data-qc="${c}" aria-pressed="${!askColor && (item.colors || [])[0] === c}"><span class="sw" style="background:${COLOR_HEX[c]}"></span>${t('color_' + c)}</button>`).join('')}</div>
+        </div>` : '';
+    step2.innerHTML = `${msg && !(collapsed && labelMode) ? `<div class="notice ${ok ? 'ok' : ''}">${esc(msg)}</div>` : ''}
+      ${collapsed ? `<div class="summary" id="summary">
+        <div class="sumtext">${ok ? `<span class="okline">✓ ${t('found_short')}</span>` : ''}<b id="sum_name"></b><span class="small muted" id="sum_meta"></span></div>
+        <button type="button" class="secondary small" id="editbtn">${t('edit_short')}</button></div>` : ''}
+      ${labelMode ? `<div class="stack" id="pickphoto" style="gap:10px">
+        <h3 style="margin:0">${t('pick_photo_title')}</h3>
+        ${askColor ? colorq : ''}
         <div id="cands"></div>
-        ${state.config.image_search ? `<div class="row searchrow"><input id="iq" value="${esc(found.query)}" aria-label="${esc(t('search_again'))}">
-          <button class="secondary" id="iqgo">${t('search_again')}</button></div>` : ''}
+        <button type="button" class="link morebtn" id="morebtn" aria-expanded="false">${t('not_here')}</button>
+        <div class="stack more" id="more" hidden>
+          <div id="step2box"></div>
+          ${askColor ? '' : colorq}
+          ${search_on ? `<div class="row searchrow"><input id="iq" value="${esc(found.query)}" aria-label="${esc(t('search_again'))}">
+            <button class="secondary" id="iqgo">${t('search_again')}</button></div>` : ''}
+          <button type="button" class="link" id="nophoto">${t('photo_none_add')}</button>
+        </div>
         <input type="file" id="own_cam" accept="image/*" capture="environment" hidden>
         <input type="file" id="own_gal" accept="image/*" hidden>
       </div>` : ''}
-      <p class="muted small">${t('check_fields')}</p>${form.html}
-      <p class="error" id="err2"></p><button class="big" id="save">${t('add_to_wardrobe')}</button>`;
+      <div id="formwrap" ${collapsed ? 'hidden' : ''}>${collapsed ? '' : `<p class="muted small">${t('check_fields')}</p>`}${form.html}</div>
+      <div class="savebar"><p class="error" id="err2"></p><button class="big" id="save">${t('add_to_wardrobe')}</button></div>`;
     form.bind(step2);
+    if (collapsed) {
+      const sum = () => {
+        const d = form.read(step2);
+        $('#sum_name', step2).textContent = d.name || '';
+        $('#sum_meta', step2).textContent = [d.brand, t('cat_short_' + d.category), d.colors.map(c => t('color_' + c)).join(', ')].filter(Boolean).join(' · ');
+      };
+      sum();
+      $('#editbtn', step2).onclick = () => { $('#summary', step2).remove(); $('#formwrap', step2).hidden = false; $('#formwrap', step2).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    }
+    let moreOpen = !candidates.length;
+    const setMore = open => {
+      moreOpen = open;
+      const m = $('#more', step2), b = $('#morebtn', step2); if (!m) return;
+      m.hidden = !open; b.hidden = open && !candidates.length; b.setAttribute('aria-expanded', open);
+    };
     const renderCands = () => {
       const box = $('#cands', step2); if (!box) return;
-      const note = !state.config.image_search ? t('photo_search_off')
-        : (!candidates.length ? t(photoSearched ? 'step2_none' : 'photo_not_found') : t(photoSearched ? 'step2_found' : 'pick_photo_hint'));
-      // მე-2 ნაბიჯი: იარლიყით ვერ ვიპოვეთ (ან სხვა ნივთები გამოჩნდა) -> ნივთის ფოტოს დამატება და ერთობლივი ძიება
-      const step2box = state.config.image_search && !photoSearched ? `<div class="notice step2 stack" style="gap:8px">
-          <b style="display:block">${t(candidates.length ? 'step2_title_maybe' : 'step2_title')}</b>
-          <span class="small" style="display:block">${t('step2_desc')}</span>
-          <div class="row"><button type="button" class="secondary" data-own="cam">📷 ${t('take_photo')}</button>
-            <button type="button" class="secondary" data-own="gal">🖼️ ${t('from_gallery')}</button></div></div>` : '';
-      box.innerHTML = `${candidates.length ? '' : step2box}${!candidates.length && step2box ? '' : `<p class="small muted">${esc(note)}</p>`}<div class="cands">
-        ${candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
-          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}
-        <button type="button" class="cand opt" data-own="cam" aria-pressed="${choice.kind === 'own'}">
-          ${ownPhoto ? `<img src="${ownPhoto}" alt="">` : '<b>📷</b>'}<span>${t('photo_own')}</span></button>
-        <button type="button" class="cand opt" data-own="gal"><b>🖼️</b><span>${t('from_gallery')}</span></button>
-        <button type="button" class="cand opt" data-none="1" aria-pressed="${choice.kind === 'none'}"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>
-      </div>${candidates.length ? step2box : ''}
+      const note = !search_on ? t('photo_search_off')
+        : (!candidates.length ? (photoSearched ? t('step2_none') : '') : (photoSearched ? t('step2_found') : ''));
+      // ნაჩვენებია მხოლოდ ნაპოვნი ფოტოები + მომხმარებლის მიერ არჩეული (საკუთარი ფოტო / ფოტოს გარეშე)
+      const tiles = [...candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
+          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`),
+        ownPhoto ? `<button type="button" class="cand" data-ownpick="1" aria-pressed="${choice.kind === 'own'}"><img src="${ownPhoto}" alt=""><span>${t('photo_own_short')}</span></button>` : '',
+        choice.kind === 'none' && !candidates.length && !ownPhoto ? '' : choice.kind === 'none' ? `<button type="button" class="cand opt" aria-pressed="true"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>` : ''].join('');
+      box.innerHTML = `${note ? `<p class="small muted" style="margin:0 0 8px">${esc(note)}</p>` : ''}${tiles.trim() ? `<div class="cands">${tiles}</div>` : ''}
       ${photoSearched && similar.length ? (showSimilar ? `<p class="small muted">${t('similar_hint')}</p><div class="cands">
         ${similar.map((c, i) => `<button type="button" class="cand" data-s="${i}" aria-pressed="${choice.kind === 'sim' && choice.i === i}">
           <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}</div>`
-        : `<button type="button" class="secondary" id="showsim">${t('show_similar')} (${similar.length})</button>`) : ''}`;
+        : `<button type="button" class="link" id="showsim">${t('show_similar')} (${similar.length})</button>`) : ''}`;
+      // მე-2 ნაბიჯი: ნივთის ფოტო (იარლიყთან ერთად ახალი ძიება); ძიების შემდეგ უბრალოდ ფოტოს შეცვლა
+      const sb = $('#step2box', step2);
+      if (sb) sb.innerHTML = `<div class="notice step2 stack" style="gap:8px">
+          ${search_on && !photoSearched ? `<b style="display:block">${t(candidates.length ? 'step2_title_maybe' : 'step2_title')}</b>
+          <span class="small" style="display:block">${t('step2_desc')}</span>` : `<b style="display:block">${t('photo_own_title')}</b>`}
+          <div class="row"><button type="button" class="secondary" data-own="cam">📷 ${t('take_photo')}</button>
+            <button type="button" class="secondary" data-own="gal">🖼️ ${t('from_gallery')}</button></div></div>`;
       box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { choice = { kind: 'sim', i: +b.dataset.s }; renderCands(); });
       const ss = box.querySelector('#showsim'); if (ss) ss.onclick = () => { showSimilar = true; renderCands(); };
       box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { choice = { kind: 'web', i: +b.dataset.i }; renderCands(); });
-      box.querySelectorAll('[data-own]').forEach(b => b.onclick = () => $(b.dataset.own === 'cam' ? '#own_cam' : '#own_gal', step2).click());
-      box.querySelector('[data-none]').onclick = () => { choice = { kind: 'none' }; renderCands(); };
+      const op = box.querySelector('[data-ownpick]'); if (op) op.onclick = () => { choice = { kind: 'own' }; renderCands(); };
+      step2.querySelectorAll('#step2box [data-own]').forEach(b => b.onclick = () => $(b.dataset.own === 'cam' ? '#own_cam' : '#own_gal', step2).click());
       box.querySelectorAll('img').forEach(img => img.onerror = () => img.closest('.cand')?.remove());
+      setMore(moreOpen || !candidates.length);
     };
     if (labelMode) {
+      $('#morebtn', step2).onclick = () => setMore(!moreOpen);
+      $('#nophoto', step2).onclick = () => { choice = { kind: 'none' }; renderCands(); };
       renderCands();
       const ownChange = async e => {
         const f = e.target.files[0]; if (!f) return;
@@ -714,6 +755,7 @@ function viewAdd(view) {
           }
           // ვიპოვეთ -> ნაპოვნი ფოტო; ვერა -> ნივთის საკუთარი ფოტო (მისგან დაიხატება)
           choice = candidates.length ? { kind: 'web', i: 0 } : { kind: 'own' };
+          moreOpen = !candidates.length;
         } catch (e) { photoSearched = true; choice = { kind: 'own' }; $('#err2', step2).textContent = errText(e); }
         renderCands();
       };

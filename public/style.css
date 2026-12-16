@@ -324,3 +324,20 @@ img[data-tpl].ready { opacity: 1; }
 .in-laundry .linkish { margin-left: auto; color: #1f5f99; }
 .item:has(.in-laundry) .ph { opacity: .45; filter: grayscale(.6); }
 .washer-btn { padding: 6px 10px !important; background: none; border: 1px solid var(--line); color: var(--ink); display: grid; place-items: center; }
+
+/* დამატება: ანალიზის შემდეგ, სუფთა შედეგის ეკრანი */
+.srcbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.srcbar img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; }
+.srcbar .link { margin-left: auto; }
+.summary { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.summary .sumtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.summary b { font-size: 1.15rem; }
+.summary .okline { font-size: .8rem; color: var(--ok); font-weight: 600; }
+.summary button { flex: none; padding: 8px 14px; font-size: .9rem; }
+.morebtn { align-self: flex-start; text-decoration: underline; text-underline-offset: 3px; }
+.more { gap: 10px; }
+.more > .link { align-self: flex-start; }
+.savebar { position: sticky; bottom: 12px; z-index: 4; margin: 0 -8px; padding: 14px 8px 0; background: linear-gradient(to bottom, transparent, var(--card) 14px); }
+.savebar .error:empty { display: none; }
+.savebar .big { box-shadow: 0 6px 18px rgba(31,42,48,.18); }
+@media (max-width: 640px) { .savebar { bottom: calc(84px + env(safe-area-inset-bottom)); } }
