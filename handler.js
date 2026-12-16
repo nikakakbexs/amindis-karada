@@ -6,6 +6,7 @@ import { cleanGarmentPhoto } from './photo.js';
 import { makeIcon, ICON_VERSION } from './pixel.js';
 import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
 import { furFor, tplIconVer } from './public/garments.js';
+import { recolorSprite } from './colors.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -296,6 +297,18 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
     waterproof=$8, style=$9, description=$10, product_url=$11 WHERE id=$12 AND user_id=$13`, [
     it.name || old.name, it.brand, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth,
     it.waterproof, it.style, it.description, it.product_url, +p.id, u.id]);
+  // ფერი შეიცვალა: ნახატიც ახალ ფერზე გადადის (colors.js). ფოტო თუ გვაქვს, ბრაუზერი თავიდან დახატავს;
+  // თუ არა, არსებულ ხატულას ვღებავთ პირდაპირ
+  if (old.icon_at && JSON.stringify(old.colors || []) !== JSON.stringify(it.colors || [])) {
+    if (old.has_image) await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [+p.id]);
+    else {
+      try {
+        const ico = await one('SELECT data FROM item_icons WHERE item_id = $1', [+p.id]);
+        const data = ico && await recolorSprite(ico.data, it.colors || []);
+        if (data) await q('UPDATE item_icons SET data = $2, created_at = now() WHERE item_id = $1', [+p.id, data]);
+      } catch (err) { console.error('recolor failed:', it.name, err.message); }
+    }
+  }
   return { item: rowToItem(await getItem(u.id, +p.id)) };
 });
 

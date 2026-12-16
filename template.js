@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { TEMPLATES, templateFor } from './public/garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
+import { chosenFabric } from './colors.js';
 
 export { templateFor };
 export const TEMPLATE_ICON_VER = 8; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
@@ -117,6 +118,8 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const pick = flat.length > 30 ? flat : idx.map((_, i) => i);
   const fabricRgb = [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
   const fh = rgbToHsl(fabricRgb);
+  // მომხმარებელმა სხვა ფერი აირჩია (colors.js): ქსოვილი იხატება არჩეული ფერით, ფოტოს ფერი მხოლოდ ამოცნობისთვისაა
+  const want = chosenFabric(fabricRgb, colors), oh = want ? rgbToHsl(want) : fh;
   // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
   // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
   const oneColor = colors.length === 1 && colors[0] !== 'multicolor';
@@ -154,9 +157,9 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     });
     if (best) { if (best.a < 0.35) isFabric[i] = true; else owner[i] = best.j; }
   });
-  const hsl = cents.map((c, i) => isFabric[i] ? { c: fh, fabric: true } : { c: rgbToHsl(cents[owner[i]]), fabric: false });
+  const hsl = cents.map((c, i) => isFabric[i] ? { c: oh, fabric: true } : { c: rgbToHsl(cents[owner[i]]), fabric: false });
 
-  hsl.push({ c: fh, fabric: true }); const FABRIC = hsl.length - 1;
+  hsl.push({ c: oh, fabric: true }); const FABRIC = hsl.length - 1;
   // ბადე: ქსოვილის ყველა ვარიანტი ერთი ნომერია; შაბლონის კონტური ნივთს არ ეკუთვნის (-1)
   const grid = new Int32Array(tw * th).fill(-1);
   idx.forEach((t, i) => {
@@ -191,7 +194,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
     let o;
     if (isLining(t)) {
-      const [h, sat, l] = fh, nl = Math.min(0.9, Math.max(0.05, Math.min(0.9, Math.max(0.2, l)) + (tl - lb) * 0.8));
+      const [h, sat, l] = oh, nl = Math.min(0.9, Math.max(0.05, Math.min(0.9, Math.max(0.2, l)) + (tl - lb) * 0.8));
       o = hslToRgb([h, sat * 0.85, nl]);
       out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 250;
       continue;

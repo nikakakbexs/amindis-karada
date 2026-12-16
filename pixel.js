@@ -8,6 +8,7 @@ import { aiEnabled, garmentBox, drawProduct } from './ai.js';
 import { templateFor, photoOnTemplate } from './template.js';
 import { furFor, subtypeForKind } from './public/garments.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
+import { chosenFabric, shiftShade } from './colors.js';
 
 export const ICON_VERSION = 4; // 3: წარწერები, 4: ნაგვის მოშორება
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
@@ -156,6 +157,9 @@ export async function pixelate(img, info = {}) {
     const grid = new Int32Array(gw * gh).fill(-1); idx.forEach((c, i) => { grid[c] = lab[i]; });
     cleanLabels(grid, gw, gh, { isFabric: l => shade[l], fabric: fab, boxes: gridBoxes(info.graphics, gw, gh), similar: fam });
     idx.forEach((c, i) => { lab[i] = grid[c]; });
+    // მომხმარებლის არჩეული ფერი (colors.js): ქსოვილის ყველა ტონი გადადის ამ ფერზე
+    const want = chosenFabric(cents[fab], info.colors || []);
+    if (want) { const f0 = cents[fab]; cents.forEach((c, i) => { if (shade[i]) cents[i] = shiftShade(c, f0, want); }); }
   }
   // წარწერის ადგილს ვასუფთავებთ (ბუნდოვანი ასოები): ზემოდან ბრაუზერი წერს მკაფიო ტექსტს, თუ AI-მ ზუსტად ამოიკითხა
   const texts = info.texts || [];
@@ -222,7 +226,7 @@ async function makeIconInner(img, item, info, out) {
   }
   // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
   const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [], graphics, fur: furFor(item, aiFur) }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts, graphics });
+  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [], graphics, fur: furFor(item, aiFur) }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts, graphics, colors: item.colors || [] });
   if (clean) {
     const r = await paint(small, { kind }).catch(() => null);
     if (r?.how === 'flood') return { ...r, how: 'photo' };
