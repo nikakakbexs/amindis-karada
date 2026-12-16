@@ -128,10 +128,13 @@ async function router() {
   if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
   $('#top').hidden = !authed;
   document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
-  view.innerHTML = '';
+  // ყოველ გადასვლაზე ახალი ელემენტი: ძველი გვერდის დაგვიანებული პასუხი (ამინდი, სია...) ახალ გვერდს ვეღარ შეეხება
+  const page = document.createElement('div');
+  view.replaceChildren(page);
   const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit };
-  await (views[name] || viewToday)(view, arg);
   window.scrollTo(0, 0);
+  try { await (views[name] || viewToday)(page, arg); }
+  catch (e) { if (page.isConnected && e.code !== 'unauthorized') toast(errText(e)); }
 }
 
 // ---------- შესვლა / რეგისტრაცია ----------
@@ -187,6 +190,7 @@ async function viewToday(view) {
     try { state.coords = await getCoords(); localStorage.setItem('coords', JSON.stringify(state.coords)); }
     catch { if (saved) state.coords = saved; }
   }
+  if (!view.isConnected) return;
   if (!state.coords) return askCity(view);
   await loadWeather(view);
 }
@@ -208,6 +212,7 @@ async function loadWeather(view) {
   try {
     state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`);
   } catch (e) { wx.innerHTML = `<p class="error">${t('weather_failed')}</p>`; return; }
+  if (!view.isConnected) return;
   renderWeather(view);
   renderScene(view, { choose: true });
 }
@@ -269,6 +274,7 @@ async function viewWardrobe(view, focusId) {
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
     <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
+  if (!view.isConnected) return;
   // მთავარი გვერდის არჩეული სეტიდან მოვედით: ჯერ მხოლოდ ეს სეტი ჩანს, კაცუნას აცვია
   const fromSet = !!(focusId && state.outfit?.ids.includes(+focusId));
   const setIds = new Set(fromSet ? state.outfit.ids : []);
@@ -307,9 +313,11 @@ async function viewWardrobe(view, focusId) {
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
       if (!confirm(t('confirm_delete', { name: it.name }))) return;
-      await api('DELETE', `/api/items/${it.id}`);
+      b.disabled = true;
+      try { await api('DELETE', `/api/items/${it.id}`); }
+      catch (e) { b.disabled = false; toast(errText(e)); return; }
       state.items = state.items.filter(i => i.id !== it.id);
-      toast(t('deleted')); render();
+      toast(t('deleted')); if (view.isConnected) render();
     });
   };
   render();
@@ -475,7 +483,7 @@ function showOutfit(box, o, set, note = '') {
 async function toLaundry(box, id, btn) {
   const r = box.result, o = r?.outfits[box.pick];
   if (!o || box.busy) return;
-  box.busy = true;
+  let done; box.busy = new Promise(ok => { done = ok; });
   const man = $('.pxman', box), stage = $('.scene', box), card = $('.outfit', box);
   const it = state.items.find(i => i.id === id);
   btn.innerHTML = '<span class="spinner"></span>';
@@ -506,14 +514,15 @@ async function toLaundry(box, id, btn) {
   } catch (e) {
     btn.innerHTML = WASHER;
     toast(errText(e));
-  } finally { box.busy = false; card?.classList.remove('busy'); }
+  } finally { box.busy = null; done(); card?.classList.remove('busy'); }
 }
 
 // „დაბრუნება“: ნივთი სარეცხიდან გამოვიდა, ძველი სეტი ბრუნდება
 async function fromLaundry(box, id) {
+  if (box.busy) await box.busy; // ჩაცმის ანიმაცია ჯერ მიმდინარეობს: ვიცდით და მერე ვაბრუნებთ
   const u = box.undo;
   if (!u || u.id !== id || box.busy) return;
-  box.busy = true;
+  let done; box.busy = new Promise(ok => { done = ok; });
   try {
     await api('POST', `/api/items/${id}/laundry`, { on: false });
     const it = state.items.find(i => i.id === id); if (it) it.laundry = false;
@@ -525,7 +534,7 @@ async function fromLaundry(box, id) {
     state.outfit = { ids: set.map(i => i.id), title: u.prev.o.title || '' };
     showOutfit(box, u.prev.o, set);
     await dressMan($('.pxman', box), set, { stage: $('.scene', box) });
-  } catch (e) { toast(errText(e)); } finally { box.busy = false; }
+  } catch (e) { toast(errText(e)); } finally { box.busy = null; done(); }
 }
 
 // ---------- ნივთის ფორმა (დამატებისას და რედაქტირებისას) ----------
@@ -830,6 +839,7 @@ function viewAdd(view) {
 // ---------- რედაქტირება ----------
 async function viewEdit(view, id) {
   const items = (await api('GET', '/api/items')).items;
+  if (!view.isConnected) return;
   const item = items.find(i => i.id === +id);
   if (!item) { location.hash = '#/wardrobe'; return; }
   const form = itemForm(item);
@@ -842,8 +852,9 @@ async function viewEdit(view, id) {
   $('#save', view).onclick = async () => {
     const data = form.read(view);
     if (!data.name) { $('#err', view).textContent = t('err_no_name'); return; }
+    $('#save', view).disabled = true;
     try { await api('PATCH', `/api/items/${item.id}`, { item: data }); toast(t('saved')); location.hash = '#/wardrobe'; }
-    catch (e) { $('#err', view).textContent = errText(e); }
+    catch (e) { $('#err', view).textContent = errText(e); $('#save', view).disabled = false; }
   };
 }
 
@@ -856,7 +867,15 @@ async function start() {
   state.dict = await (await fetch(`/i18n/${state.lang}.json`)).json();
   document.documentElement.lang = state.lang;
   applyT();
-  $('#logout').onclick = async () => { await api('POST', '/api/logout'); state.user = null; location.hash = '#/login'; };
+  $('#logout').onclick = async () => {
+    await api('POST', '/api/logout').catch(() => {});
+    Object.assign(state, { user: null, items: [], outfit: null, forecast: null });
+    location.hash = '#/login';
+  };
+  // უკვე გახსნილ გვერდზე დაჭერა (მაგ. „დამატება“ ნივთის დამატების შემდეგ): გვერდი თავიდან იხსნება
+  document.querySelectorAll('.top a[href^="#/"]').forEach(a => a.addEventListener('click', () => {
+    if (location.hash === a.getAttribute('href')) router();
+  }));
   try { state.user = (await api('GET', '/api/me')).user; } catch { state.user = null; }
   state.config = await api('GET', '/api/config').catch(() => ({}));
   window.addEventListener('hashchange', router);
