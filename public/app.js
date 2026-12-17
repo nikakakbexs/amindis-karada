@@ -591,7 +591,6 @@ function viewAdd(view) {
       <input type="file" id="file_cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="file_gal" accept="image/*" hidden>
       <p class="error" id="photo_err"></p>
-      <div><label for="note">${t('note_label')}</label><textarea id="note" placeholder="${esc(t('note_placeholder'))}"></textarea></div>
       <div class="row"><button id="analyze" disabled>${t('analyze')}</button>
         <button class="secondary" id="manual">${t('fill_manually')}</button></div>
     </section>
@@ -612,22 +611,20 @@ function viewAdd(view) {
   $('#file_cam', view).onchange = $('#file_gal', view).onchange = e => onFile(e).catch(() => {
     $('#photo_err', view).textContent = t('err_bad_image');
   });
-  $('#manual', view).onclick = () => showForm({ description: $('#note', view).value.trim() || null }, null);
+  $('#manual', view).onclick = () => showForm({}, null);
   $('#analyze', view).onclick = async () => {
     const step2 = $('#step2', view), btn = $('#analyze', view);
     btn.disabled = true; step2.hidden = false;
     step2.innerHTML = `<p><span class="spinner"></span> ${t(mode === 'label' ? 'analyzing_label' : 'analyzing_photo')}</p>`;
     step2.scrollIntoView({ behavior: 'smooth' });
-    const note = $('#note', view).value.trim();
     try {
       const barcode = mode === 'label' ? await detectBarcode(image) : null;
-      const r = await api('POST', '/api/items/analyze', { image, mode, note, barcode });
+      const r = await api('POST', '/api/items/analyze', { image, mode, barcode });
       let msg = '';
       if (!r.ai) msg = t('ai_off');
       else if (!r.item) msg = t('ai_failed');
       else if (mode === 'label') msg = t(r.item.found_online ? 'found_online' : 'not_found_online');
-      const item = r.item || { description: note || null };
-      if (r.item && note && !r.item.description) item.description = note;
+      const item = r.item || {};
       showForm(item, msg, r.item?.found_online, { candidates: r.candidates || [], query: (r.queries || [])[0] || item.search_query || '' }, true);
     } catch (e) { step2.innerHTML = `<p class="error">${errText(e)}</p>`; }
     finally { btn.disabled = false; }
