@@ -888,7 +888,7 @@ if ('serviceWorker' in navigator) {
 }
 
 async function start() {
-  state.dict = await (await fetch(`/i18n/${state.lang}.json`)).json();
+  state.dict = await (await fetch(`/i18n/${state.lang}.json`, { cache: "no-cache" })).json();
   document.documentElement.lang = state.lang;
   applyT();
   $('#logout').onclick = async () => {
