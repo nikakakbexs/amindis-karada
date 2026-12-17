@@ -292,7 +292,7 @@ async function viewWardrobe(view, focusId) {
         ${it.laundry ? `<div class="in-laundry">${WASHER}<span>${t('in_laundry')}</span><button class="linkish" data-back="${it.id}">${t('laundry_back')}</button></div>` : ''}
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
-          <div class="small muted">${t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
+          <div class="small muted">${templateFor(it) === 'zipup' ? t('type_zipup') : t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
           ${it.description ? `<p class="small">${esc(it.description)}</p>` : ''}
           ${it.product_url ? `<a class="small" href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer">${t('open_product')} ↗</a>` : ''}
         </div>
@@ -682,7 +682,7 @@ function viewAdd(view) {
       const sum = () => {
         const d = form.read(step2);
         $('#sum_name', step2).textContent = d.name || '';
-        $('#sum_meta', step2).textContent = [d.brand, t('cat_short_' + d.category), d.colors.map(c => t('color_' + c)).join(', ')].filter(Boolean).join(' · ');
+        $('#sum_meta', step2).textContent = [d.brand, templateFor(d) === 'zipup' ? t('type_zipup') : t('cat_short_' + d.category), d.colors.map(c => t('color_' + c)).join(', ')].filter(Boolean).join(' · ');
       };
       sum();
       $('#editbtn', step2).onclick = () => { $('#summary', step2).remove(); $('#formwrap', step2).hidden = false; $('#formwrap', step2).scrollIntoView({ behavior: 'smooth', block: 'start' }); };

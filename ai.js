@@ -4,6 +4,7 @@
 // გასაღების გარეშე საიტი მაინც მუშაობს: ველებს მომხმარებელი ავსებს, ჩაცმულობას კი წესები არჩევს.
 import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenAI } from '@google/genai';
+import { templateFor } from './public/garments.js';
 
 export const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];
 export const STYLES = ['casual', 'smart', 'sport', 'formal'];
@@ -105,7 +106,11 @@ const ITEM_SCHEMA_TEXT = `{
   "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "hoodie", "sneakers"
   "colors": array of 1-3 from ${JSON.stringify(COLORS)},
   "material": string | null,          // e.g. "100% cotton"
-  "warmth": integer 1-5,              // 1 = very light summer, 3 = mid-season, 5 = heavy winter
+  "warmth": integer 1-5,              // 1 = very light summer, 2 = light, 3 = mid-season, 4 = warm, 5 = heavy winter.
+                                      // Judge from the fabric composition and thickness when the label shows them (linen/thin cotton
+                                      // tee 1-2, thin polyester fleece or cotton zip-up 3, wool knit 3-4, down/padded/sherpa-lined 4-5).
+                                      // Without composition use the garment type: short-sleeve top 2, long-sleeve top 2-3,
+                                      // sweater/hoodie/zip-up/fleece/light jacket 3, winter jacket/parka/coat 4, heavy down/fur 5
   "waterproof": boolean,
   "style": one of ${JSON.stringify(STYLES)},
   "description": string,              // 1-2 sentences in ${'{LANG}'}: fit, fabric, how it wears
@@ -131,7 +136,18 @@ export async function analyzeItem({ imageBase64, mediaType, mode, lang = 'ka' })
     effort: mode === 'label' ? 'medium' : 'low',
     prompt: `${task}\n\nReply with only a JSON object in a \`\`\`json block, with these fields:\n${schema}`,
   });
-  return normalizeItem(extractJson(text));
+  return typeWarmth(normalizeItem(extractJson(text)));
+}
+
+// შემადგენლობა უცნობია (მხოლოდ ფოტო): სითბოს ტიპით ვსაზღვრავთ, რომ მაგ. მოსაცმელი „თბილ ქურთუკად“ არ ჩაითვალოს.
+// შემადგენლობა თუ იარლიყიდან ვიცით, AI-ს შეფასება რჩება
+const TYPE_WARMTH = { zipup: [3, 3], hoodie: [3, 3], sweater: [2, 3], turtleneck: [3, 3], zipneck: [3, 3], tshirt: [1, 2],
+  jacket: [4, 5], parka: [4, 5], coat: [4, 5], sherpa: [4, 4], bomber: [3, 4], leather: [3, 4] };
+export function typeWarmth(item) {
+  if (item.material) return item;
+  const range = TYPE_WARMTH[templateFor(item)];
+  if (!range) return item;
+  return { ...item, warmth: Math.min(range[1], Math.max(range[0], item.warmth)) };
 }
 
 export function normalizeItem(x = {}) {
