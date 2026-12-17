@@ -36,14 +36,14 @@ function toast(msg) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 // დახვეწილი დადასტურების ფანჯარა (ბრაუზერის confirm-ის ნაცვლად). აბრუნებს true/false.
-function confirmDialog({ title, text, thumb = '', ok, cancel = t('cancel'), danger = false }) {
+function confirmDialog({ title, text = '', thumb = '', ok, cancel = t('cancel'), danger = false }) {
   return new Promise(resolve => {
     const dlg = document.createElement('dialog');
     dlg.className = 'confirm' + (danger ? ' is-danger' : '');
     dlg.innerHTML = `<form method="dialog" class="confirm-box">
         ${thumb ? `<div class="confirm-thumb">${thumb}</div>` : ''}
         <h3 class="confirm-title">${esc(title)}</h3>
-        <p class="confirm-text">${esc(text)}</p>
+        ${text ? `<p class="confirm-text">${esc(text)}</p>` : ''}
         <div class="confirm-actions">
           <button value="no" class="confirm-cancel">${esc(cancel)}</button>
           <button value="yes" class="confirm-ok">${esc(ok)}</button>
@@ -339,8 +339,7 @@ async function viewWardrobe(view, focusId) {
     });
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
-      const yes = await confirmDialog({ title: t('delete_title'), text: t('confirm_delete', { name: it.name }),
-        thumb: photo(it), ok: t('delete'), danger: true });
+      const yes = await confirmDialog({ title: it.name, thumb: photo(it), ok: t('delete'), danger: true });
       if (!yes) return;
       b.disabled = true;
       try { await api('DELETE', `/api/items/${it.id}`); }
