@@ -316,7 +316,7 @@ async function viewWardrobe(view, focusId) {
     view.querySelectorAll('#filters .chip').forEach(b => b.onclick = () => { filter = b.dataset.c; render(); });
     const list = state.items.filter(i => filter === 'all' || (filter === 'set' ? setIds.has(i.id) : i.category === filter));
     $('#items', view).innerHTML = list.length ? list.map(it => `<article class="card item">
-        <div class="ph wearable${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}" title="${esc(t('wear_hint'))}">${phInner(it)}</div>
+        <div class="ph c-${esc(it.category)} wearable${hasArt(it) && it.image_url ? ' flip' : ''}" data-id="${it.id}" title="${esc(t('wear_hint'))}">${phInner(it)}</div>
         ${it.laundry ? `<div class="in-laundry">${WASHER}<span>${t('in_laundry')}</span><button class="linkish" data-back="${it.id}">${t('laundry_back')}</button></div>` : ''}
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}

@@ -107,8 +107,10 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 /* wardrobe */
 .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .item { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.item .ph { aspect-ratio: 4/3; background: var(--line); display: grid; place-items: center; }
-.item .ph img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+/* ყველა ბარათს ერთნაირი კვადრატული თეთრი ფონი აქვს; ნივთი შიგნით ეტევა, ბარათს არ ზრდის */
+.item .ph { aspect-ratio: 1; background: var(--line); display: grid; place-items: center; position: relative; overflow: hidden; }
+.item .ph > img { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 8%; object-fit: contain; background: #fff; }
+.item .ph.c-shoes > img { padding: 12%; }
 .item .ph:has(img) { background: #fff; }
 .item .body { padding: 12px 14px; flex: 1; }
 .item .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; }
@@ -245,10 +247,9 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 
 /* პიქსელური ხატულები */
 img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; padding: 6%; background: #fff; }
-.item .ph img.pixel { padding: 8%; }
 .item .ph.flip { position: relative; cursor: pointer; }
 .item .ph.flip .real { position: absolute; inset: 0; display: none; background: #fff; }
-.item .ph.flip .real img { width: 100%; height: 100%; object-fit: contain; }
+.item .ph.flip .real img { width: 100%; height: 100%; box-sizing: border-box; padding: 4%; object-fit: contain; }
 .item .ph.flip.show-real .real { display: block; }
 .item .ph.wearable { position: relative; cursor: pointer; }
 .item .ph .realbtn { position: absolute; right: 4px; bottom: 4px; z-index: 2; padding: 4px 6px; font-size: .8rem; line-height: 1;
