@@ -33,7 +33,7 @@ export const TEMPLATES = {
     chest: { x: 50, y: 22, w: 11, h: 7 },
     open: [[36, 0, 17, 85]], // გახსნილი ელვა (tools/draw-coats.py zipup)
     back: [[30, 0, 29, 8], [18, 60, 11, 18, 'v'], [60, 60, 11, 18, 'v']],
-    match: /მოსაცმელ|zip.?up|full.?zip|zip.?(sweat|jacket|hood)|track.?(jacket|top)|olympic|ოლიმპიკ|fleece|ფლის|კოფთ|кофт|олимпийк|ზიპკ|light.?jacket|მსუბუქი ქურთუკ/i,
+    match: /მოსაცმელ|zip.?up|full.?zip|zip.?(sweat|jacket|hood)|track.?(jacket|top)|olympic|ოლიმპიკ|fleece|ფლის|კოფთ|кофт|олимпийк|ზიპკ|light.?jacket|მსუბუქი ქურთუკ|cardigan|კარდიგან/i,
     not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hood|ჰუდ|კაპიუშონ|puffer|padded|quilted|\bdown\b|პუხოვ|ბუმბულ|half.?zip|quarter.?zip/i,
   },
   // ქურთუკები (მხოლოდ outer კატეგორია). რიგი მნიშვნელოვანია: პირველი დამთხვევა იგებს, ბოლოს ზოგადი ბუმბულის ქურთუკი.
