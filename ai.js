@@ -118,19 +118,18 @@ const ITEM_SCHEMA_TEXT = `{
                                       // e.g. "Giordano 01026802 t-shirt" (brand + article code + garment type, in English)
 }`;
 
-export async function analyzeItem({ imageBase64, mediaType, mode, note, lang = 'ka' }) {
+export async function analyzeItem({ imageBase64, mediaType, mode, lang = 'ka' }) {
   const L = LANG_NAMES[lang] || 'Georgian';
   const schema = ITEM_SCHEMA_TEXT.replaceAll('{LANG}', L);
   const task = mode === 'label'
     ? `This photo shows the inside care/brand label of a clothing item (e.g. LC Waikiki, Giordano). Read the brand, article/model number, size, and fabric composition from the label. Then, if a web search tool is available, use it to find this exact product online (the brand's site or a shop) and learn what the garment is: type, color, fit. If you cannot search or cannot find it, infer what you reliably can from the label and your own knowledge of the brand and set found_online to false. Never invent a product URL. Read any barcode digits carefully, digit by digit. A care label usually does not show the garment's color: take colors only from fabric clearly visible around the label, and set color_visible to false if you cannot see it.`
     : `This photo shows a clothing item. Identify what it is and describe it.`;
-  const userNote = note ? `\nThe owner adds this note (trust it over your guess): "${note}"` : '';
 
   const text = await generate({
     image: { base64: imageBase64, mediaType },
     search: mode === 'label',
     effort: mode === 'label' ? 'medium' : 'low',
-    prompt: `${task}${userNote}\n\nReply with only a JSON object in a \`\`\`json block, with these fields:\n${schema}`,
+    prompt: `${task}\n\nReply with only a JSON object in a \`\`\`json block, with these fields:\n${schema}`,
   });
   return normalizeItem(extractJson(text));
 }

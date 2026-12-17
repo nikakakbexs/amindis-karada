@@ -146,12 +146,12 @@ route('GET', '/api/items', async req => {
 route('POST', '/api/items/analyze', async req => {
   const u = await requireUser(req);
   const body = await readJson(req);
-  const { image, mode, note } = body;
+  const { image, mode } = body;
   const img = parseImage(image);
   if (!aiEnabled()) return { ai: false, item: null };
   try {
     const item = await analyzeItem({ imageBase64: img.base64, mediaType: img.mediaType,
-      mode: mode === 'label' ? 'label' : 'photo', note: note ? String(note).slice(0, 500) : '', lang: u.lang });
+      mode: mode === 'label' ? 'label' : 'photo', lang: u.lang });
     let found = { candidates: [], queries: [] };
     if (mode === 'label') {
       // ბრაუზერმა თუ შტრიხკოდი ამოიცნო, ის უფრო საიმედოა, ვიდრე AI-ს ამოკითხული
