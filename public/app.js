@@ -35,6 +35,34 @@ function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
 }
+// დახვეწილი დადასტურების ფანჯარა (ბრაუზერის confirm-ის ნაცვლად). აბრუნებს true/false.
+function confirmDialog({ title, text, thumb = '', ok, cancel = t('cancel'), danger = false }) {
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'confirm' + (danger ? ' is-danger' : '');
+    dlg.innerHTML = `<form method="dialog" class="confirm-box">
+        ${thumb ? `<div class="confirm-thumb">${thumb}</div>` : ''}
+        <h3 class="confirm-title">${esc(title)}</h3>
+        <p class="confirm-text">${esc(text)}</p>
+        <div class="confirm-actions">
+          <button value="no" class="confirm-cancel">${esc(cancel)}</button>
+          <button value="yes" class="confirm-ok">${esc(ok)}</button>
+        </div></form>`;
+    document.body.appendChild(dlg);
+    let done = false;
+    const finish = v => {
+      if (done) return; done = true;
+      dlg.classList.add('closing');
+      setTimeout(() => { dlg.close(); dlg.remove(); }, 180);
+      resolve(v);
+    };
+    dlg.addEventListener('cancel', e => { e.preventDefault(); finish(false); });
+    dlg.addEventListener('click', e => { if (e.target === dlg) finish(false); });
+    dlg.querySelectorAll('button').forEach(b => b.onclick = e => { e.preventDefault(); finish(b.value === 'yes'); });
+    dlg.showModal();
+    dlg.querySelector('.confirm-cancel').focus();
+  });
+}
 async function api(method, url, body) {
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
@@ -311,7 +339,9 @@ async function viewWardrobe(view, focusId) {
     });
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const it = state.items.find(i => i.id === +b.dataset.del);
-      if (!confirm(t('confirm_delete', { name: it.name }))) return;
+      const yes = await confirmDialog({ title: t('delete_title'), text: t('confirm_delete', { name: it.name }),
+        thumb: photo(it), ok: t('delete'), danger: true });
+      if (!yes) return;
       b.disabled = true;
       try { await api('DELETE', `/api/items/${it.id}`); }
       catch (e) { b.disabled = false; toast(errText(e)); return; }

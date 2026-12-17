@@ -340,3 +340,57 @@ img[data-tpl].ready { opacity: 1; }
 .savebar .error:empty { display: none; }
 .savebar .big { box-shadow: 0 6px 18px rgba(31,42,48,.18); }
 @media (max-width: 640px) { .savebar { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* დადასტურების ფანჯარა (წაშლა და სხვ.) */
+dialog.confirm { border: 0; padding: 0; background: transparent; max-width: none; max-height: none;
+  width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; color: var(--ink); }
+dialog.confirm::backdrop { background: rgba(18, 22, 25, .42); backdrop-filter: blur(6px) saturate(.9);
+  -webkit-backdrop-filter: blur(6px) saturate(.9); animation: cf-fade .22s ease-out; }
+.confirm-box { width: min(380px, calc(100% - 40px)); background: var(--card); border-radius: 22px;
+  padding: 30px 28px 24px; text-align: center; margin: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 24px 60px -12px rgba(18,22,25,.35), 0 2px 6px rgba(18,22,25,.08);
+  animation: cf-in .28s cubic-bezier(.2,.8,.25,1); }
+.confirm-thumb { width: 92px; height: 92px; margin: 0 auto 18px; border-radius: 18px; background: #fff;
+  display: grid; place-items: center; overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 20px -8px rgba(18,22,25,.25); }
+.confirm-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.confirm-thumb img.pixel { padding: 10%; image-rendering: pixelated; }
+.confirm-thumb .emoji, .confirm-thumb > span { font-size: 2.6rem; }
+.confirm-title { font-size: 1.12rem; font-weight: 650; letter-spacing: -.005em; margin: 0 0 8px; }
+.confirm-text { margin: 0 auto; color: var(--muted); font-size: .92rem; line-height: 1.55; max-width: 30ch; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+.confirm-actions button { padding: 12px 14px; border-radius: 12px; font-weight: 600; font-size: .95rem;
+  transition: background-color .15s, box-shadow .15s, transform .1s; }
+.confirm-actions button:active { transform: scale(.98); }
+.confirm-cancel { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.confirm-cancel:hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
+.confirm-ok { background: var(--accent); color: var(--accent-ink); }
+dialog.confirm.is-danger .confirm-ok { background: #9e3434; color: #fff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 14px -6px rgba(158,52,52,.6); }
+dialog.confirm.is-danger .confirm-ok:hover { background: #8a2c2c; }
+.confirm-actions button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+dialog.confirm.closing .confirm-box { animation: cf-out .18s ease-in forwards; }
+dialog.confirm.closing::backdrop { animation: cf-fade .18s ease-in reverse forwards; }
+@keyframes cf-fade { from { opacity: 0; } }
+@keyframes cf-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes cf-out { to { opacity: 0; transform: translateY(6px) scale(.98); } }
+@media (prefers-color-scheme: dark) {
+  .confirm-box { box-shadow: 0 24px 60px -12px rgba(0,0,0,.6); }
+  dialog.confirm.is-danger .confirm-ok { background: #c25454; }
+}
+/* ტელეფონზე: ქვემოდან ამოსრიალებული ფურცელი */
+@media (max-width: 640px) {
+  dialog.confirm { place-items: end center; }
+  .confirm-box { width: 100%; border-radius: 24px 24px 0 0; padding: 14px 22px calc(22px + env(safe-area-inset-bottom));
+    animation: cf-up .3s cubic-bezier(.2,.8,.25,1); }
+  .confirm-box::before { content: ""; display: block; width: 38px; height: 4px; border-radius: 4px;
+    background: var(--line); margin: 0 auto 20px; }
+  dialog.confirm.closing .confirm-box { animation: cf-down .2s ease-in forwards; }
+  .confirm-actions { grid-template-columns: 1fr; }
+  .confirm-actions .confirm-ok { order: -1; }
+  .confirm-actions button { padding: 14px; }
+}
+@keyframes cf-up { from { transform: translateY(100%); } }
+@keyframes cf-down { to { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .confirm-box, dialog.confirm::backdrop { animation: none !important; } }
