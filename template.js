@@ -170,6 +170,31 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const fam = (a, b) => { const p = hsl[a].c, q = hsl[b].c;
     if (p[1] < 0.15 && q[1] < 0.15) return Math.abs(p[2] - q[2]) < 0.2;
     return p[1] >= 0.15 && q[1] >= 0.15 && hueDist(p[0], q[0]) < 0.08 && Math.abs(p[2] - q[2]) < 0.35; };
+  // ფოტოს ფონის ნარჩენი (თეთრი/ღია ნაცრისფერი ლაქა ნივთის კიდეზე, მაგ. მხრებთან და ბოლოში): ფერად ნივთს, რომლის
+  // ფერებშიც თეთრი არ არის, კიდესთან მიმდგარი ღია უფერო ლაქა ქსოვილია. ლოგო და წარწერა კიდეზე იშვიათად ზის
+  if (fh[1] >= 0.15 && !colors.some(c => /white|cream|beige|ivory|grey|gray|silver/.test(c))) {
+    const pale = l => { const c = hsl[l].c; return !hsl[l].fabric && c[2] > 0.5 && c[1] * (1 - Math.abs(2 * c[2] - 1)) < 0.2; };
+    const solid = t => td[t * 4 + 3] > 0;
+    const edge = t => { const x = t % tw, y = (t / tw) | 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= tw || Y >= th || !solid(Y * tw + X)) return true; }
+      return false; };
+    const seen = new Uint8Array(tw * th);
+    for (let t0 = 0; t0 < tw * th; t0++) {
+      if (seen[t0] || grid[t0] < 0 || !pale(grid[t0])) continue;
+      const comp = [t0], st = [t0]; seen[t0] = 1; let touches = false;
+      while (st.length) {
+        const t = st.pop(); if (edge(t)) touches = true;
+        const x = t % tw, y = (t / tw) | 0;
+        for (const [X, Y] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+          const n = Y * tw + X;
+          if (X < 0 || Y < 0 || X >= tw || Y >= th || seen[n] || grid[n] < 0 || !pale(grid[n])) continue;
+          seen[n] = 1; comp.push(n); st.push(n);
+        }
+      }
+      if (touches) for (const t of comp) grid[t] = FABRIC;
+    }
+  }
   cleanLabels(grid, tw, th, { isFabric: l => l === FABRIC, fabric: FABRIC, boxes: gridBoxes(graphics, tw, th), similar: fam });
   const byT = new Map(); for (let t = 0; t < tw * th; t++) if (grid[t] >= 0) byT.set(t, grid[t]);
   // წარწერის ადგილს ვასუფთავებთ (ფოტოდან ბუნდოვანი ასოები), ზემოდან ბრაუზერი წერს მკაფიო ტექსტს
@@ -235,8 +260,10 @@ export async function iconOnTemplate(iconB64, key, hanger, opts = {}) {
   const skipTop = hanger ? 10 * 6 : 0; // საკიდი ზედა 10 პიქსელშია (pixel.js, SCALE 6)
   for (let i = 0; i < w * h; i++) {
     rgb[i * 3] = data[i * 4]; rgb[i * 3 + 1] = data[i * 4 + 1]; rgb[i * 3 + 2] = data[i * 4 + 2];
-    const outline = data[i * 4] === 27 && data[i * 4 + 1] === 27 && data[i * 4 + 2] === 27;
-    mask[i] = data[i * 4 + 3] > 0 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
+    // კონტური: pixel.js-ის (27,27,27) ან შაბლონის (26,22,37); გახსნილი ქურთუკის სარჩული (alpha 250) ქსოვილი არ არის
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+    const outline = (r === 27 && g === 27 && b === 27) || (r === 26 && g === 22 && b === 37);
+    mask[i] = a > 0 && a !== 250 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
   return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], opts);
 }
