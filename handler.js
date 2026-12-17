@@ -281,10 +281,10 @@ route('POST', '/api/items', async req => {
   // თუ ნივთი ადამიანს აცვია, ვტოვებთ მხოლოდ ნივთს (ან ვჭრით მის საზღვრებზე)
   if (img) img = (await cleanGarmentPhoto(img, photoInfo(it))).img;
   const row = await one(`INSERT INTO items
-    (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, description, product_url)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`, [
+    (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, product_url)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, [
     u.id, body.source === 'label' ? 'label' : 'photo', it.name, it.brand, it.category, it.subtype,
-    JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.description, it.product_url]);
+    JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.product_url]);
   if (img) await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3)', [row.id, img.mediaType, img.base64]);
   return { item: rowToItem(await getItem(u.id, row.id)) };
 });
@@ -294,9 +294,9 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
   const old = rowToItem(await getItem(u.id, +p.id));
   const it = normalizeItem({ ...old, ...(await readJson(req)).item });
   await q(`UPDATE items SET name=$1, brand=$2, category=$3, subtype=$4, colors=$5, material=$6, warmth=$7,
-    waterproof=$8, style=$9, description=$10, product_url=$11 WHERE id=$12 AND user_id=$13`, [
+    waterproof=$8, style=$9, product_url=$10 WHERE id=$11 AND user_id=$12`, [
     it.name || old.name, it.brand, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth,
-    it.waterproof, it.style, it.description, it.product_url, +p.id, u.id]);
+    it.waterproof, it.style, it.product_url, +p.id, u.id]);
   // ფერი შეიცვალა: ნახატიც ახალ ფერზე გადადის (colors.js). ფოტო თუ გვაქვს, ბრაუზერი თავიდან დახატავს;
   // თუ არა, არსებულ ხატულას ვღებავთ პირდაპირ
   if (old.icon_at && JSON.stringify(old.colors || []) !== JSON.stringify(it.colors || [])) {

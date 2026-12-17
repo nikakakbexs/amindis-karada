@@ -54,7 +54,6 @@ const SCHEMA = [
     warmth INTEGER NOT NULL DEFAULT 3, -- 1 (ძალიან თხელი) .. 5 (ძალიან თბილი)
     waterproof BOOLEAN NOT NULL DEFAULT false,
     style TEXT,                        -- casual, smart, sport, formal
-    description TEXT,
     product_url TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS item_images (
@@ -85,6 +84,8 @@ const SCHEMA = [
   `DELETE FROM items WHERE source = 'sample'`,
   // „სარეცხშია“: ნივთი დროებით ხელმისაწვდომი არ არის (ჩაცმულობის შერჩევაში არ მონაწილეობს, სანამ არ დააბრუნებენ)
   `ALTER TABLE items ADD COLUMN IF NOT EXISTS laundry_at TIMESTAMPTZ`,
+  // ნივთის აღწერა მოიხსნა (2026-12-17)
+  `ALTER TABLE items DROP COLUMN IF EXISTS description`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს

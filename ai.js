@@ -113,7 +113,6 @@ const ITEM_SCHEMA_TEXT = `{
                                       // sweater/hoodie/zip-up/fleece/light jacket 3, winter jacket/parka/coat 4, heavy down/fur 5
   "waterproof": boolean,
   "style": one of ${JSON.stringify(STYLES)},
-  "description": string,              // 1-2 sentences in ${'{LANG}'}: fit, fabric, how it wears
   "product_url": string | null,       // page you found, label mode only
   "article_code": string | null,      // label mode: the article/style/model number printed on the label, exactly as written
   "barcode": string | null,           // label mode: EAN/UPC barcode digits (8, 12 or 13 digits) if a barcode or its number is visible
@@ -163,7 +162,6 @@ export function normalizeItem(x = {}) {
     warmth: clampInt(x.warmth, 1, 5, 3),
     waterproof: !!x.waterproof,
     style: STYLES.includes(x.style) ? x.style : 'casual',
-    description: x.description ? String(x.description).slice(0, 1000) : null,
     product_url: typeof x.product_url === 'string' && /^https?:\/\//.test(x.product_url) ? x.product_url : null,
     found_online: !!x.found_online,
     article_code: x.article_code ? String(x.article_code).slice(0, 60) : null,
@@ -203,7 +201,7 @@ export async function suggestOutfits({ items, day, hours = [], occasion, lang = 
   const wardrobe = items.map(i => ({
     id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype,
     colors: i.colors, material: i.material, warmth: i.warmth, waterproof: i.waterproof,
-    style: i.style, description: i.description,
+    style: i.style,
   }));
   const text = await generate({
     schema: OUTFIT_SCHEMA,
@@ -238,7 +236,7 @@ const REPLACE_SCHEMA = {
 export async function replaceInOutfit({ items, keep, removed, day, occasion, lang = 'ka' }) {
   const L = LANG_NAMES[lang] || 'Georgian';
   const slim = i => ({ id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype, colors: i.colors,
-    material: i.material, warmth: i.warmth, waterproof: i.waterproof, style: i.style, description: i.description });
+    material: i.material, warmth: i.warmth, waterproof: i.waterproof, style: i.style });
   const text = await generate({
     schema: REPLACE_SCHEMA,
     effort: 'low',

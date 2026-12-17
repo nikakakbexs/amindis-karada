@@ -293,7 +293,6 @@ async function viewWardrobe(view, focusId) {
         <div class="body"><b>${esc(it.name)}</b>${it.brand ? ` <span class="muted small">· ${esc(it.brand)}</span>` : ''}
           ${swatches(it.colors)}
           <div class="small muted">${templateFor(it) === 'zipup' ? t('type_zipup') : t('cat_short_' + it.category)} · ${t('warmth_' + it.warmth)}${it.waterproof ? ' · ' + t('f_waterproof') : ''}</div>
-          ${it.description ? `<p class="small">${esc(it.description)}</p>` : ''}
           ${it.product_url ? `<a class="small" href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer">${t('open_product')} ↗</a>` : ''}
         </div>
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
@@ -559,7 +558,6 @@ function itemForm(item = {}) {
       <div><label for="f_material">${t('f_material')}</label><input id="f_material" value="${esc(item.material)}"></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="f_waterproof" style="width:auto" ${item.waterproof ? 'checked' : ''}> ${t('f_waterproof')}</label>
-    <div><label for="f_description">${t('f_description')}</label><textarea id="f_description">${esc(item.description)}</textarea></div>
   </div>`;
   const bind = root => root.querySelectorAll('[data-color]').forEach(b => b.onclick = () =>
     b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
@@ -568,7 +566,7 @@ function itemForm(item = {}) {
     category: $('#f_category', root).value, style: $('#f_style', root).value,
     colors: [...root.querySelectorAll('[data-color][aria-pressed="true"]')].map(b => b.dataset.color),
     warmth: +$('#f_warmth', root).value, material: $('#f_material', root).value.trim() || null,
-    waterproof: $('#f_waterproof', root).checked, description: $('#f_description', root).value.trim() || null,
+    waterproof: $('#f_waterproof', root).checked,
     subtype: item.subtype || null, product_url: item.product_url || null,
   });
   return { html, bind, read };
