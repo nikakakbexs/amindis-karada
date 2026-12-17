@@ -9,16 +9,18 @@ export const OUTER_ICON_VER = 11; // 10: გახსნილი ქურთ�
 // ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 9;
-export const tplIconVer = it => it.category === 'outer' ? OUTER_ICON_VER
+export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
 export const ZIP_ICON_VER = 10; // 10: მომრგვალებული ყელი
+// მოსაცმელი 12: ადრე ბუმბულის ქურთუკად იხატებოდა, ახლა თავისი შაბლონი აქვს
+export const ZIPUP_ICON_VER = 12;
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
-export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat' };
-const KIND_TPL = { puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
+export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
+const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
 // ზედა ტანსაცმლის სახეობა ფოტოდან (AI kind) -> subtype და შაბლონი. მაგ. სახელით „მაისური“ იყო, ფოტოზე კი ელვიანი ყელიანია
 export const TOP_KINDS = { tee: 't-shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
-  turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck' };
-const TOP_TPL = { tee: 'tshirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
+  turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck', zipup: 'zip-up jacket' };
+const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
 export function subtypeForKind(it, kind) {
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
@@ -26,6 +28,14 @@ export function subtypeForKind(it, kind) {
 }
 
 export const TEMPLATES = {
+  zipup: { // მოსაცმელი: მსუბუქი ელვიანი (ზიპკა, სპორტული, ფლისი), კაპიუშონის გარეშე. ზედაც და ქურთუკადაც ჩაიცმება
+    src: '/clothes/zipup.png', base: [219, 198, 171], cats: ['outer', 'top'],
+    chest: { x: 50, y: 22, w: 11, h: 7 },
+    open: [[36, 0, 17, 85]], // გახსნილი ელვა (tools/draw-coats.py zipup)
+    back: [[30, 0, 29, 8], [18, 60, 11, 18, 'v'], [60, 60, 11, 18, 'v']],
+    match: /მოსაცმელ|zip.?up|full.?zip|zip.?(sweat|jacket|hood)|track.?(jacket|top)|olympic|ოლიმპიკ|fleece|ფლის|კოფთ|кофт|олимпийк|ზიპკ|light.?jacket|მსუბუქი ქურთუკ/i,
+    not: /vest|gilet|sleeveless|ჟილეტ|უსახელო|hood|ჰუდ|კაპიუშონ|puffer|padded|quilted|\bdown\b|პუხოვ|ბუმბულ|half.?zip|quarter.?zip/i,
+  },
   // ქურთუკები (მხოლოდ outer კატეგორია). რიგი მნიშვნელოვანია: პირველი დამთხვევა იგებს, ბოლოს ზოგადი ბუმბულის ქურთუკი.
   // ნახატები: tools/draw-coats.py (ბეწვის პიქსელებს alpha 254 აქვს), tools/draw-jacket.py
   // fur: შაბლონს ბეწვის დეტალი აქვს; furDefault: ბეწვი ჩანს, თუ AI სხვას არ ამბობს. open: გამჭვირვალე ადგილი
@@ -78,7 +88,7 @@ export const TEMPLATES = {
     open: [[36, 4, 17, 99]], // ელვა გახსნილია: წინიდან ქვეშ ჩაცმული ჩანს, ზურგიდან დახურულია
     back: [[26, 70, 10, 13], [53, 70, 10, 13]], // ზურგიდან ჯიბეები არ ჩანს
     match: /jacket|coat|puffer|parka|\bdown\b|anorak|padded|quilted|ქურთუკ|კურტკ|პუხოვ|ბუმბულ|პარკა|ანორაკ/i,
-    not: /blazer|suit|denim|jean|leather|trench|rain|wind|vest|gilet|sleeveless|cardigan|shirt|over.?coat|wool|hoodie|პიჯაკ|ბლეიზერ|ჯინს|ტყავ|ტრენჩ|ქარსაცავ|წვიმ|ჟილეტ|უსახელო|პალტო|კარდიგან|ჰუდ/i,
+    not: /მოსაცმელ|blazer|suit|denim|jean|leather|trench|rain|wind|vest|gilet|sleeveless|cardigan|shirt|over.?coat|wool|hoodie|პიჯაკ|ბლეიზერ|ჯინს|ტყავ|ტრენჩ|ქარსაცავ|წვიმ|ჟილეტ|უსახელო|პალტო|კარდიგან|ჰუდ/i,
   },
   hoodie: {
     src: '/clothes/hoodie.png',

@@ -78,7 +78,7 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
 - Coats and jackets drawn by Claude with `tools/draw-coats.py` (all on sweater.png's shape, 4 px wider each side,
   `outer` category only, first match wins in this order): `parka.png` (fur-trimmed hood, thigh length, zip + snap
   placket, 4 flap pockets), `sherpa.png` (denim/trucker jacket with fur collar and fur at the cuffs, button front,
-  chest flap pockets), `bomber.png` (rib collar, cuffs and hem, sleeve pocket), `leather.png` (biker: asymmetric zip,
+  chest flap pockets), `bomber.png` (rib collar, cuffs and hem, sleeve pocket), `zipup.png` (მოსაცმელი: light full-zip jacket, no hood, low stand collar, zipper teeth on both open edges, raglan seams, slanted pockets; outer and top), `leather.png` (biker: asymmetric zip,
   wide lapels, belt), `coat.png` (knee-length overcoat, notch lapels, 3 buttons; the V between the lapels is transparent
   so the top underneath shows, `open` rect fills it on the back view).
   **Fur:** fur pixels have alpha 254. If the item has fur (AI `fur` flag from the photo, the name, or `furDefault`),

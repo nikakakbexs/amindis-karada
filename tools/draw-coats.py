@@ -556,7 +556,55 @@ def coat():
     k.open_front(-2)
     k.render(os.path.join(ROOT, 'coat.png'))
 
+# ================= მოსაცმელი =================
+# მსუბუქი ელვიანი მოსაცმელი (ზიპკა / სპორტული / ფლისი): თხელი ქსოვილი, არა ბუმბულიანი. დაბალი მდგარი საყელო,
+# ელვის ორი ზოლი კბილებით გახსნილ კიდეებზე, ირიბი ჯიბეები ელვით, რეზინის მანჟეტები და ბოლო, მხრის ნაკერი.
+def zipup():
+    k = Coat(PY=5, hem=84)
+    k.base_body(hem_half=22.5, cuff=84, torso_d=0, sleeve_out=0)
+    band = k.rows(79, 84, lambda y: 22)
+    k.parts['torso'][0][79 + k.PY:] = False
+    k.add('band', band, 1.5, True)
+    # დაბალი მდგარი საყელო, ზემოთ მომრგვალებული
+    collar = k.rows(-5, 2, lambda y: 9.5 if y > -4 else (8.5 if y == -4 else 7.5))
+    k.add('collar', collar, 3, True)
+    k.fabric(elbow=True)
+    for y, x in zip(*np.where(collar)):
+        yy = y - k.PY
+        k.dL[y, x] = 0.04 - (0.05 if x % 2 else 0) - (0.06 if yy >= 1 else 0)
+    for y, x in zip(*np.where(band)):
+        k.dL[y, x] = -0.02 - (0.06 if x % 2 else 0)
+    # მხრის ნაკერი (რაგლანის მსგავსი ზოლი)
+    for m in (lambda p: p, mirror_pts):
+        k.line(m([(15, 15), (26, 8), (31, 3)]), v=-0.17)
+        # ირიბი ჯიბე პატარა ელვით
+        k.line(m([(20, 72), (25, 57)]), v=-0.3)
+        k.line(m([(21, 72), (26, 57)]), v=0.04, )
+        k.set(*m([(25, 59)])[0], dark=True)
+    # ტანის ბოლოს მსუბუქი „გაბერვა“ რეზინის ზემოთ
+    for x in range(14, 67):
+        for y, v in ((77, -0.04), (78, -0.1)): k.set(x, y, v, add=True)
+    cuff_band(k, 79, rib=True)
+    gap = k.open_front(-5)
+    # ელვის ზოლები ღიობის ორივე კიდეზე: კბილები ორ პიქსელში ერთხელ, ზემოთ საყელოზეც
+    for y in range(k.H):
+        xs = np.where(gap[y])[0]
+        if not len(xs): continue
+        yy = y - k.PY
+        for X, d in ((xs.min() - 2, 1), (xs.max() + 2, -1)):
+            k.dL[y, X] = -0.16
+            if yy % 2 == 0: k.dark[y, X] = True
+            else: k.hi[(y, X)] = 0.0; k.dL[y, X] = 0.06
+    # ელვის „ძაღლი“ (სახელური) მარჯვენა კიდის ბოლოში
+    ys = np.where(gap.any(1))[0]
+    yb = ys.max() - 3
+    xr = np.where(gap[yb])[0].max() + 2
+    for dy in range(0, 4):
+        k.dark[yb - dy, xr] = True
+    k.hi[(yb - 2, xr)] = 0.12
+    k.render(os.path.join(ROOT, 'zipup.png'))
 
-ALL = {'parka': parka, 'sherpa': sherpa, 'bomber': bomber, 'leather': leather, 'coat': coat}
+
+ALL = {'parka': parka, 'sherpa': sherpa, 'bomber': bomber, 'leather': leather, 'coat': coat, 'zipup': zipup}
 for n in (sys.argv[1:] or ALL):
     ALL[n]()

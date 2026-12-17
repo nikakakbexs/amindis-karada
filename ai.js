@@ -369,10 +369,11 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"parka" (long hooded winter jacket reaching the hips or thighs, often fur on the hood, big pockets, not quilted), `
       + `"sherpa" (denim / trucker / corduroy / suede jacket, often with a fur or sherpa collar or lining), "bomber" (short, ribbed collar, cuffs and hem), `
       + `"leather" (leather or faux leather biker or moto jacket), "coat" (wool overcoat, trench or pea coat with lapels), `
-      + `"other" (blazer, vest, windbreaker, rain jacket, fleece, anything else). `
+      + `"zipup" (light thin zip-up jacket without hood and without padding: zip sweatshirt, track jacket, fleece, light knit or cotton zip jacket), `
+      + `"other" (blazer, vest, windbreaker, rain jacket, anything else). `
       + `For a top (not a jacket), "kind" is one of: "tee" (short-sleeve t-shirt or polo), "longsleeve" (long-sleeve crew or v-neck top, no high collar), `
       + `"sweater" (knit sweater or sweatshirt with a round neck), "hoodie" (has a hood), "turtleneck" (long sleeves, high folded or roll collar, no zipper), `
-      + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "other" (button shirt, blouse, tank top, anything else). `
+      + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "zipup" (zipper all the way down the front, no hood), "other" (button shirt, blouse, tank top, anything else). `
       + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. "" for other garments. `
       + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
