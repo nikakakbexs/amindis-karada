@@ -18,6 +18,9 @@ const EMOJI = { top: '👕', bottom: '👖', outer: '🧥', dress: '👗', shoes
 const CITIES = [['თბილისი', 41.7151, 44.8271], ['ბათუმი', 41.6168, 41.6367], ['ქუთაისი', 42.2679, 42.6946],
   ['რუსთავი', 41.5495, 44.9932], ['გორი', 41.9842, 44.1158], ['ზუგდიდი', 42.5088, 41.8709], ['თელავი', 41.9198, 45.4731]];
 
+// საათის სარტყელი: ამინდის საათები ადგილობრივი დროით
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tbilisi';
+
 const state = { lang: localStorage.getItem('lang') || 'ka', dict: {}, user: null, config: {},
   coords: null, forecast: null, occasion: 'everyday', items: [] };
 
@@ -241,7 +244,7 @@ function askCity(view) {
 async function loadWeather(view) {
   const wx = $('#wx', view);
   try {
-    state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`);
+    state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}&tz=${encodeURIComponent(TZ)}`);
   } catch (e) { wx.innerHTML = `<p class="error">${t('weather_failed')}</p>`; return; }
   if (!view.isConnected) return;
   renderWeather(view);
@@ -268,7 +271,8 @@ function renderWeather(view) {
       <span class="small muted">${h.time.slice(11, 16)}</span>
       <span class="hic">${COND_ICON[h.condition] || ''}</span>
       <b>${Math.round(h.temp)}°</b>
-      <span class="small muted">${h.rain_chance >= 20 ? '💧' + h.rain_chance + '%' : '&nbsp;'}</span></div>`).join('')}</div>`;
+      <span class="small muted">${h.rain_chance >= 20 ? '💧' + h.rain_chance + '%' : '&nbsp;'}</span></div>`).join('')}</div>
+    <p class="wx-credit muted small">${t('weather_credit')} <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a></p>`;
 }
 
 // ---------- გარდერობი ----------
@@ -424,7 +428,7 @@ async function renderScene(view, { choose = false } = {}) {
   if (!box) return;
   box.innerHTML = `<div class="scene sky-cloudy"><div class="scene-msg"><span class="spinner"></span></div></div>`;
   await sceneCoords();
-  try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
+  try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}&tz=${encodeURIComponent(TZ)}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
   if (!box.isConnected) return;
   const f = state.forecast, cur = f?.current;
   const kind = cur ? sceneKind(cur) : 'partly';
@@ -460,7 +464,7 @@ async function dressUp(box) {
     let r = box.result;
     if (!r || box.pick + 1 >= r.outfits.length) {
       btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
-      const [res, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion }), api('GET', '/api/items')]);
+      const [res, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion }), api('GET', '/api/items')]);
       state.items = all.items;
       r = box.result = { ...res, outfits: res.outfits || [], total: all.items.length };
       box.pick = -1;
@@ -523,7 +527,7 @@ async function toLaundry(box, id, btn) {
     const prev = { o: { ...o }, worn: box.worn };
     await api('POST', `/api/items/${id}/laundry`, { on: true });
     if (it) it.laundry = true;
-    const res = await api('POST', '/api/outfit', { ...state.coords, occasion: state.occasion, replace: id, keep: o.item_ids.filter(x => x !== id) });
+    const res = await api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion, replace: id, keep: o.item_ids.filter(x => x !== id) });
     const no = { ...o, ...res.outfit, title: res.replaced_only ? o.title : res.outfit.title, reason: res.outfit.reason || (res.replaced_only ? o.reason : null) };
     if (r.by !== res.by && !res.replaced_only) r.by = res.by;
     r.outfits[box.pick] = no;

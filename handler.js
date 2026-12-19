@@ -431,7 +431,7 @@ route('GET', '/api/weather', async (req, res, p, query) => {
   const u = await requireUser(req);
   const { lat, lon } = coords(query.get('lat'), query.get('lon'));
   await limit('weather', { req, userId: u.id });
-  try { return await getForecast(lat, lon); }
+  try { return await getForecast(lat, lon, query.get('tz')); }
   catch (err) { console.error('weather failed:', err.message); throw new HttpError(502, 'weather_failed'); }
 });
 
@@ -441,7 +441,7 @@ route('POST', '/api/outfit', async req => {
   const { lat, lon } = coords(body.lat, body.lon);
   await limit('ai', { req, userId: u.id });
   let forecast;
-  try { forecast = await getForecast(lat, lon); }
+  try { forecast = await getForecast(lat, lon, body.tz); }
   catch { throw new HttpError(502, 'weather_failed'); }
   const day = forecast.next24;
   const occasion = String(body.occasion || 'everyday');

@@ -94,6 +94,12 @@ const SCHEMA = [
     at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE INDEX IF NOT EXISTS rate_events_key ON rate_events (bucket, key, at)`,
   `CREATE INDEX IF NOT EXISTS rate_events_at ON rate_events (bucket, at)`,
+  // ამინდის ქეში (weather.js): MET Norway-ს პასუხი თითო ადგილზე, Expires-მდე
+  `CREATE TABLE IF NOT EXISTS weather_cache (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    last_modified TEXT,
+    expires TIMESTAMPTZ NOT NULL)`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს

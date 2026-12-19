@@ -85,6 +85,8 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 /* weather */
 .weather { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
 .weather .temp { font-size: 3rem; font-weight: 700; line-height: 1; }
+.wx-credit { margin: 8px 0 0; text-align: right; }
+.wx-credit a { color: inherit; }
 .weather .cond { font-weight: 600; font-size: 1.1rem; }
 .days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
 .day { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--bg); cursor: pointer; text-align: left; color: var(--ink); font-weight: 400; }

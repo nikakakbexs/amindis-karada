@@ -1,53 +1,106 @@
-// ამინდი Open-Meteo-დან (უფასო, გასაღები არ სჭირდება): მხოლოდ შემდეგი 24 საათი.
-// WEATHER_MOCK=1 გამოიყენება მხოლოდ ტესტისთვის, როცა ინტერნეტი მიუწვდომელია.
+// ამინდი MET Norway-დან (Norwegian Meteorological Institute, api.met.no): უფასო, კომერციულადაც,
+// ლიცენზია CC BY 4.0 (საიტზე წყარო უნდა ეწეროს). მხოლოდ შემდეგი 24 საათი.
+// მათი წესები: User-Agent-ში საიტის სახელი და მისამართი, კოორდინატები მაქს. 4 ციფრით,
+// Expires-მდე ხელახლა არ ვითხოვთ, მერე If-Modified-Since-ით. ქეში ბაზაშია (weather_cache),
+// რადგან Vercel-ზე ყოველი მოთხოვნა შეიძლება სხვა სერვერზე მოხვდეს.
+import { q, one } from './db.js';
 
-const cache = new Map(); // key -> { at, data }
+const API = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
+const UA = 'gardari/1.0 https://amindis-karada.vercel.app';
+const MIN_CACHE = 60 * 60 * 1000; // მინიმუმ 1 საათი ერთ ადგილზე ერთი მოთხოვნა
+const DEFAULT_TZ = 'Asia/Tbilisi';
 
-const CODES = {
-  0: 'clear', 1: 'clear', 2: 'partly_cloudy', 3: 'cloudy', 45: 'fog', 48: 'fog',
-  51: 'drizzle', 53: 'drizzle', 55: 'drizzle', 56: 'drizzle', 57: 'drizzle',
-  61: 'rain', 63: 'rain', 65: 'heavy_rain', 66: 'rain', 67: 'heavy_rain',
-  71: 'snow', 73: 'snow', 75: 'snow', 77: 'snow', 80: 'rain', 81: 'rain', 82: 'heavy_rain',
-  85: 'snow', 86: 'snow', 95: 'storm', 96: 'storm', 99: 'storm',
-};
+// MET-ის ხატულის სახელი (symbol_code, მაგ. "lightrainshowers_day") -> ჩვენი მდგომარეობა
+function toCondition(symbol) {
+  const s = String(symbol || '').replace(/_(day|night|polartwilight)$/, '');
+  if (s.includes('thunder')) return 'storm';
+  if (s.includes('snow') || s.includes('sleet')) return 'snow';
+  if (s.startsWith('heavyrain')) return 'heavy_rain';
+  if (s.startsWith('lightrain')) return 'drizzle';
+  if (s.startsWith('rain')) return 'rain';
+  return { clearsky: 'clear', fair: 'clear', partlycloudy: 'partly_cloudy', fog: 'fog' }[s] || 'cloudy';
+}
 // რაც უფრო მაღალია, მით უფრო მნიშვნელოვანია ჩაცმისთვის
 const SEVERITY = ['clear', 'partly_cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'heavy_rain', 'snow', 'storm'];
 
-export async function getForecast(lat, lon) {
-  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.data;
-
-  let raw;
-  if (process.env.WEATHER_MOCK === '1') {
-    raw = mockRaw();
-  } else {
-    const url = new URL('https://api.open-meteo.com/v1/forecast');
-    url.search = new URLSearchParams({
-      latitude: lat, longitude: lon, timezone: 'auto', forecast_hours: '24',
-      current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m',
-      hourly: 'temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m',
-      daily: 'sunrise,sunset', forecast_days: '2',
-    });
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error(`weather ${res.status}`);
-    raw = await res.json();
-  }
-  const data = normalize(raw);
-  cache.set(key, { at: Date.now(), data });
-  return data;
+export function validTz(tz) {
+  try { if (tz) { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } } catch { /* არასწორი */ }
+  return DEFAULT_TZ;
 }
 
-export function normalize(raw) {
-  const h = raw.hourly;
-  const hours = h.time.slice(0, 24).map((time, i) => ({
-    time, // ადგილობრივი დრო, მაგ. "2026-11-27T21:00"
-    temp: h.temperature_2m[i],
-    feels_like: h.apparent_temperature[i],
-    rain_chance: h.precipitation_probability[i] ?? 0,
-    condition: CODES[h.weather_code[i]] || 'cloudy',
-    wind: h.wind_speed_10m[i],
-  }));
+// tz: მომხმარებლის საათის სარტყელი (ბრაუზერიდან). MET დროს UTC-ში აბრუნებს, ჩვენ ადგილობრივს ვაჩვენებთ.
+export async function getForecast(lat, lon, tz) {
+  lat = +lat.toFixed(2); lon = +lon.toFixed(2); // ~1 კმ: ახლოს მყოფები ერთ ქეშს იყენებენ
+  return normalize(await fetchSeries(lat, lon), { lat, lon, tz: validTz(tz) });
+}
+
+async function fetchSeries(lat, lon) {
+  const key = `${lat},${lon}`;
+  const row = await one('SELECT data, last_modified, expires FROM weather_cache WHERE key = $1', [key]);
+  if (row && new Date(row.expires) > new Date()) return JSON.parse(row.data);
+
+  const headers = { 'User-Agent': UA, Accept: 'application/json' };
+  if (row?.last_modified) headers['If-Modified-Since'] = row.last_modified;
+  let res;
+  try { res = await fetch(`${API}?lat=${lat}&lon=${lon}`, { headers, signal: AbortSignal.timeout(10000) }); }
+  catch (err) { if (row) return JSON.parse(row.data); throw err; } // კავშირი ვერ დამყარდა: ძველი პროგნოზი სჯობს არაფერს
+  const expires = new Date(Math.max(Date.parse(res.headers.get('expires')) || 0, Date.now() + MIN_CACHE));
+  let series;
+  if (res.status === 304 && row) {
+    series = JSON.parse(row.data);
+    await q('UPDATE weather_cache SET expires = $2 WHERE key = $1', [key, expires]);
+  } else {
+    if (!res.ok) { if (row) return JSON.parse(row.data); throw new Error(`weather ${res.status}`); }
+    // ვინახავთ მხოლოდ საათობრივ ნაწილს (≈2 დღე), დანარჩენი არ გვჭირდება
+    series = (await res.json()).properties.timeseries.filter(x => x.data.next_1_hours).slice(0, 48);
+    await q(`INSERT INTO weather_cache (key, data, last_modified, expires) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (key) DO UPDATE SET data = $2, last_modified = $3, expires = $4`,
+    [key, JSON.stringify(series), res.headers.get('last-modified'), expires]);
+  }
+  // ძველი ჩანაწერები (დღეზე მეტი ხნის) იშლება
+  q(`DELETE FROM weather_cache WHERE expires < now() - interval '1 day'`).catch(() => {});
+  return series;
+}
+
+// ადგილობრივი დრო ტექსტად, მაგ. "2026-11-27T21:00"
+function localTime(ms, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(ms).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+// „როგორ იგრძნობა“ (Steadman-ის apparent temperature): ტემპერატურა, ტენიანობა, ქარი (მ/წ)
+function feelsLike(t, rh, ws) {
+  const e = rh / 100 * 6.105 * Math.exp(17.27 * t / (237.7 + t));
+  return Math.round((t + 0.33 * e - 0.7 * ws - 4) * 10) / 10;
+}
+
+// წვიმის ალბათობა. MET ყველგან არ იძლევა: მაშინ ნალექის რაოდენობით ვაფასებთ.
+function rainChance(next) {
+  const p = next.details?.probability_of_precipitation;
+  if (Number.isFinite(p)) return Math.round(p);
+  const mm = next.details?.precipitation_amount ?? 0;
+  return mm >= 0.5 ? 80 : mm >= 0.1 ? 60 : mm > 0 ? 30 : 0;
+}
+
+export function normalize(series, { lat, lon, tz }) {
+  const now = Date.now();
+  // მიმდინარე საათიდან 24 საათი
+  const start = Math.max(0, series.findLastIndex(x => Date.parse(x.time) <= now));
+  const hours = series.slice(start, start + 24).map(x => {
+    const d = x.data.instant.details, n = x.data.next_1_hours;
+    return {
+      time: localTime(Date.parse(x.time), tz),
+      temp: d.air_temperature,
+      feels_like: feelsLike(d.air_temperature, d.relative_humidity, d.wind_speed),
+      rain_chance: rainChance(n),
+      condition: toCondition(n.summary?.symbol_code),
+      wind: Math.round(d.wind_speed * 3.6), // მ/წ -> კმ/სთ
+      humidity: d.relative_humidity,
+    };
+  });
+  if (!hours.length) throw new Error('weather empty');
   const min = k => Math.min(...hours.map(x => x[k]));
   const max = k => Math.max(...hours.map(x => x[k]));
   // მთავარი მდგომარეობა: ყველაზე „მძიმე“, რომელიც მინიმუმ 2 საათი გრძელდება
@@ -55,45 +108,41 @@ export function normalize(raw) {
   hours.forEach(x => { counts[x.condition] = (counts[x.condition] || 0) + 1; });
   const condition = SEVERITY.filter(c => (counts[c] || 0) >= 2).pop()
     || Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const sun = sunTimes(lat, lon, now);
+  const h0 = hours[0];
   return {
-    timezone: raw.timezone,
+    timezone: tz,
     current: {
-      temp: raw.current.temperature_2m,
-      feels_like: raw.current.apparent_temperature,
-      condition: CODES[raw.current.weather_code] || 'cloudy',
-      wind: raw.current.wind_speed_10m,
-      humidity: raw.current.relative_humidity_2m,
-      time: raw.current.time, // ადგილობრივი დრო (სცენის დღე/ღამისთვის)
+      temp: h0.temp, feels_like: h0.feels_like, condition: h0.condition, wind: h0.wind, humidity: h0.humidity,
+      time: localTime(now, tz), // ადგილობრივი დრო (სცენის დღე/ღამისთვის)
     },
     // მზის ამოსვლა/ჩასვლა დღეს (ადგილობრივი დრო): სცენაში განთიადი, დაისი და ღამე
-    sun: raw.daily ? { rise: raw.daily.sunrise?.[0], set: raw.daily.sunset?.[0] } : null,
+    sun: sun && { rise: localTime(sun.rise, tz), set: localTime(sun.set, tz) },
     next24: {
-      from: hours[0]?.time, to: hours.at(-1)?.time, condition,
+      from: h0.time, to: hours.at(-1).time, condition,
       t_min: min('temp'), t_max: max('temp'),
       feels_min: min('feels_like'), feels_max: max('feels_like'),
       rain_chance: max('rain_chance'), wind_max: max('wind'),
       rainy_hours: hours.filter(x => x.rain_chance >= 50).length,
     },
-    hours,
+    hours: hours.map(({ humidity, ...h }) => h),
   };
 }
 
-function mockRaw() {
-  const start = new Date(); start.setMinutes(0, 0, 0);
-  const time = [], temp = [], code = [], rain = [];
-  for (let i = 0; i < 24; i++) {
-    const d = new Date(start.getTime() + i * 3600e3);
-    time.push(d.toISOString().slice(0, 16));
-    const hr = d.getHours();
-    temp.push(Math.round((7 + 4 * Math.sin((hr - 9) / 24 * 2 * Math.PI)) * 10) / 10);
-    code.push(i > 8 && i < 16 ? 61 : 3);
-    rain.push(i > 8 && i < 16 ? 80 : 20);
-  }
-  return {
-    timezone: 'Asia/Tbilisi',
-    daily: { sunrise: [time[0].slice(0, 11) + '07:40'], sunset: [time[0].slice(0, 11) + '17:10'] },
-    current: { time: time[0], temperature_2m: temp[0], apparent_temperature: temp[0] - 2.5, weather_code: 3, wind_speed_10m: 14, relative_humidity_2m: 81 },
-    hourly: { time, temperature_2m: temp, apparent_temperature: temp.map(t => t - 2.5),
-      precipitation_probability: rain, weather_code: code, wind_speed_10m: temp.map(() => 12) },
-  };
+// მზის ამოსვლა და ჩასვლა (NOAA-ს ფორმულა, ~1 წუთის სიზუსტით), დამატებითი მოთხოვნის გარეშე.
+// აბრუნებს UTC მილიწამებს; პოლარულ დღე/ღამეს: null
+export function sunTimes(lat, lon, ms) {
+  const rad = Math.PI / 180;
+  const day = Math.floor((ms / 86400000) + lon / 360); // ადგილობრივი მზის დღე
+  const n = day + 0.5 - lon / 360 - 10957.5; // დღეები J2000-დან, შუადღისას
+  const M = (357.5291 + 0.98560028 * n) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 180 + 102.9372) % 360;
+  const noon = 2451545 + n + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+  const dec = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
+  const cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+  if (cosH < -1 || cosH > 1) return null;
+  const H = Math.acos(cosH) / rad / 360;
+  const toMs = jd => (jd - 2440587.5) * 86400000;
+  return { rise: toMs(noon - H), set: toMs(noon + H) };
 }
