@@ -1,6 +1,6 @@
 // ამინდის გარდერობი: API (/api/...). ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
-// ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js), Vercel-ზეც (api/index.js) და Cloudflare-ზეც (worker.js).
+// ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js), და Cloudflare-ზეც (worker.js).
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind } from './public/garments.js';
@@ -13,7 +13,7 @@ import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct
 import { limit, RateLimitError } from './ratelimit.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
-const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
+const MAX_BODY = 4 * 1024 * 1024; // worker.js-იც 4MB-ს იღებს; ფოტოებს ბრაუზერი ამცირებს
 
 // ინტერნეტში ნაპოვნი ფოტოები ბრაუზერს ჩვენი სერვერის გავლით მიდის (/api/img): მაღაზიის საიტი მომხმარებლის
 // ტელეფონს პირდაპირ ვერ ხედავს. მისამართს ხელს ვაწერთ, რომ ეს „გადამცემი“ სხვა რამისთვის ვერ გამოიყენონ.

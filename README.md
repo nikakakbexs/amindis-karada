@@ -25,15 +25,9 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 თუ ორივე გაქვს, `AI_PROVIDER=gemini` ან `claude` ირჩევს რომელი გამოიყენოს. გასაღების გარეშეც მუშაობს, AI-ს გარეშე.
 შემდეგ გახსენი http://localhost:3000
 
-## ინტერნეტში განთავსება (Vercel)
-1. Vercel-ში: **Add New → Project** → აირჩიე ეს GitHub რეპოზიტორია → **Deploy**.
-2. პროექტში: **Storage → Create Database → Neon (Postgres)** → Free → Connect. Vercel თვითონ დაამატებს `DATABASE_URL`-ს.
-3. **Settings → Environment Variables**: დაამატე `GEMINI_API_KEY`, `SERPER_API_KEY` (ნივთის ფოტოს ძებნა, serper.dev) და სურვილისამებრ `AI_PROVIDER=gemini`.
-4. **Deployments → Redeploy**.
-
 ## ინტერნეტში განთავსება (Cloudflare Workers)
 `wrangler.toml` + `worker.js`. საიტის ფაილები (`public/`) Cloudflare-ის Static Assets-ითაა, API worker-ით, ფოტოები R2-ში (`PHOTOS`).
-საიტი: https://gardari.gardari.workers.dev. ძველი Vercel-ის მისამართი მხოლოდ აქ გადამისამართებს (`vercel.json`, redirects). `main`-ზე ყოველი push Cloudflare-ზე თავისით იტვირთება (Workers Builds).
+საიტი: https://gardari.gardari.workers.dev. `main`-ზე ყოველი push Cloudflare-ზე თავისით იტვირთება (Workers Builds).
 1. `npx wrangler@4 r2 bucket create gardari-photos`
 2. საიდუმლოები: `npx wrangler@4 secret put DATABASE_URL` (იგივე Neon), `GEMINI_API_KEY`, `SERPER_API_KEY`, `PROXY_SECRET`, `ADMIN_TOKEN`
 3. `npx wrangler@4 deploy`
@@ -46,7 +40,7 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 
 ## აგებულება
 - `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).
-- `server.js`: ჩვეულებრივი სერვერი (კომპიუტერზე); `api/index.js` + `vercel.json`: Vercel-ისთვის; `worker.js` + `wrangler.toml`: Cloudflare-ისთვის.
+- `server.js`: ჩვეულებრივი სერვერი (კომპიუტერზე); `worker.js` + `wrangler.toml`: Cloudflare-ისთვის.
 - `db.js`: PostgreSQL ბაზა (Neon ან ჩაშენებული PGlite) და პაროლების დაშიფვრა.
 - `store.js`: ფოტოები და ხატულები: Cloudflare-ზე R2, სხვაგან ბაზაში.
 - `public/pix/`: ფოტოს დამუშავება ბრაუზერში (შემცირება, ამოჭრა, პიქსელური ხატულა შაბლონზე). სერვერზე პიქსელებთან მუშაობა აღარ ხდება.

@@ -1,5 +1,5 @@
 // მონაცემთა ბაზა (PostgreSQL) და ავტორიზაცია.
-// ინტერნეტში (Vercel): DATABASE_URL -> Neon Postgres (უფასო).
+// ინტერნეტში (Cloudflare): DATABASE_URL -> Neon Postgres.
 // კომპიუტერზე DATABASE_URL-ის გარეშე: ჩაშენებული Postgres (PGlite) ფაილში ./data/pg.
 // ფოტოები: Cloudflare-ზე R2-ში, სხვაგან ბაზაში (store.js).
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -13,9 +13,6 @@ async function connect() {
     const { neon } = await import('@neondatabase/serverless');
     const sql = neon(url);
     queryFn = (text, params = []) => sql.query(text, params);
-  } else if (process.env.VERCEL) {
-    // Vercel-ზე დისკი არ ინახება: საჭიროა ონლაინ ბაზა
-    throw new Error('no_database');
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
     const path = (await import('node:path')).default, { mkdirSync } = await import('node:fs');

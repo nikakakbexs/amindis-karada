@@ -39,7 +39,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     const parts = [];
     for (const im of imgs) parts.push({ inlineData: { mimeType: im.mediaType, data: im.base64 } });
     parts.push({ text: prompt });
-    // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (Vercel-ის ლიმიტი 120 წამია)
+    // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (მომხმარებელი დიდხანს არ უნდა ელოდოს)
     const config = { httpOptions: { timeout: 30000 } };
     const started = Date.now();
     if (system) config.systemInstruction = system;

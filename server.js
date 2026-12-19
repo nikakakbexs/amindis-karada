@@ -1,5 +1,5 @@
 // ჩვეულებრივი სერვერი (კომპიუტერზე ან Render-ზე): API + საიტის ფაილები.
-// Vercel-ზე ეს ფაილი არ გამოიყენება: იქ API მუშაობს api/index.js-ით, ფაილებს კი Vercel თვითონ აწვდის.
+// ინტერნეტში (Cloudflare) ეს ფაილი არ გამოიყენება: იქ API worker.js-ითაა, ფაილებს კი Cloudflare აწვდის.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
