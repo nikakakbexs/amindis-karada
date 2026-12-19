@@ -49,7 +49,7 @@ const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d)
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
@@ -117,6 +117,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
   const oneColor = colors.length === 1 && colors[0] !== 'multicolor';
   const dist = c => Math.hypot(c[0] - fabricRgb[0], c[1] - fabricRgb[1], c[2] - fabricRgb[2]);
+  const darkShade = !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
   const isFabric = cents.map((c, i) => {
     const h = rgbToHsl(c);
     // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
@@ -128,6 +129,11 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
         : h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35);
       return shade || !(dist(c) > 90 && count[i] < idx.length * 0.06);
     }
+    // დიდი მუქი უფერო ლაქა (ფოტოს ჩრდილი, გახსნილი ქურთუკის შიგნით ჩანს მოდელის შავი ტანსაცმელი):
+    // თუ ნივთის ფერებში შავი/მუქი არ არის, ეს ქსოვილია ჩრდილში და არა ახალი შავი ფერი
+    if (darkShade && h[2] < fh[2] - 0.12 && h[2] < 0.3 && h[1] * (1 - Math.abs(2 * h[2] - 1)) < 0.12 && count[i] > idx.length * 0.015) return true;
+    // ფოტოს განათების ლაქა: ფერით ძალიან ახლოსაა ქსოვილთან (მუქ ქსოვილზე ტონი არამდგრადია, ამიტომ RGB მანძილით)
+    if (dist(c) < 48 && Math.abs(h[2] - fh[2]) < 0.2) return true;
     const grey = h[1] < 0.15 && fh[1] < 0.15;
     if (grey) return Math.abs(h[2] - fh[2]) < 0.25;
     const sameHue = hueDist(h[0], fh[0]) < 0.08;
@@ -165,8 +171,13 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     return p[1] >= 0.15 && q[1] >= 0.15 && hueDist(p[0], q[0]) < 0.08 && Math.abs(p[2] - q[2]) < 0.35; };
   // ფოტოს ფონის ნარჩენი (თეთრი/ღია ნაცრისფერი ლაქა ნივთის კიდეზე, მაგ. მხრებთან და ბოლოში): ფერად ნივთს, რომლის
   // ფერებშიც თეთრი არ არის, კიდესთან მიმდგარი ღია უფერო ლაქა ქსოვილია. ლოგო და წარწერა კიდეზე იშვიათად ზის
-  if (fh[1] >= 0.15 && !colors.some(c => /white|cream|beige|ivory|grey|gray|silver/.test(c))) {
-    const pale = l => { const c = hsl[l].c; return !hsl[l].fabric && c[2] > 0.5 && c[1] * (1 - Math.abs(2 * c[2] - 1)) < 0.2; };
+  // ღია ფერებიან ნივთს (მაგ. ბეჟი ბეწვი) მხოლოდ თითქმის თეთრი ლაქა ვაქცევთ ქსოვილად
+  const lightNamed = colors.some(c => /white|cream|beige|ivory|grey|gray|silver/.test(c));
+  // უფერო (ნაცრისფერი, მკრთალი ზეთისხილისფერი) ქსოვილზეც: მხოლოდ თითქმის თეთრი და თუ ქსოვილი თვითონ ღია არ არის
+  const strict = lightNamed || fh[1] < 0.15;
+  if ((fh[1] >= 0.15 || fh[2] < 0.65) && !colors.some(c => /white|ivory|silver/.test(c))) {
+    const pale = l => { const c = hsl[l].c, ch = c[1] * (1 - Math.abs(2 * c[2] - 1));
+      return !hsl[l].fabric && (strict ? c[2] > Math.max(0.8, fh[2] + 0.3) && ch < 0.08 : c[2] > 0.5 && ch < 0.2); };
     const solid = t => td[t * 4 + 3] > 0;
     const edge = t => { const x = t % tw, y = (t / tw) | 0;
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
@@ -185,7 +196,8 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
           seen[n] = 1; comp.push(n); st.push(n);
         }
       }
-      if (touches) for (const t of comp) grid[t] = FABRIC;
+      // ძველი ხატულიდან გადახატვისას (fromIcon) დიდი თეთრი ლაქა შიგნითაც ძველი ხატვის ნარჩენია
+      if (touches || (fromIcon && comp.length > idx.length * 0.004)) for (const t of comp) grid[t] = FABRIC;
     }
   }
   cleanLabels(grid, tw, th, { isFabric: l => l === FABRIC, fabric: FABRIC, boxes: gridBoxes(graphics, tw, th), similar: fam });
@@ -253,5 +265,5 @@ export async function iconOnTemplate(iconSrc, key, hanger, opts = {}) {
     const outline = (r === 27 && g === 27 && b === 27) || (r === 26 && g === 22 && b === 37);
     mask[i] = a > 0 && a !== 250 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
-  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], opts);
+  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], { ...opts, fromIcon: true });
 }

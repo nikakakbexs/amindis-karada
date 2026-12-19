@@ -37,6 +37,28 @@ function floodMask(rgb, w, h) {
       if (dist(at(j), med) < 26 || (dist(at(j), at(i)) < 5 && dist(at(j), med) < 60)) { bg[j] = 1; stack.push(j); }
     }
   }
+  // ჩაკეტილი ფონი: ნაპირიდან მიუწვდომელი ფონის ფერის ლაქები ნივთის შიგნით (მაგ. ხელსა და ტანს შორის,
+  // ქურთუკის ორ კალთას შორის). მხოლოდ თუ ნივთი თვითონ ფონის ფერის არ არის (თეთრი მაისური თეთრ ფონზე)
+  const inside = [];
+  for (let i = 0; i < w * h; i++) if (!bg[i]) inside.push(i);
+  if (inside.length) {
+    const medIn = [0, 1, 2].map(c => inside.map(i => rgb[i * 3 + c]).sort((a, b) => a - b)[inside.length >> 1]);
+    if (dist(medIn, med) > 45) {
+      const seen = new Uint8Array(w * h), near = i => dist(at(i), med) < 26;
+      for (const i0 of inside) {
+        if (seen[i0] || !near(i0)) continue;
+        const comp = [i0], st = [i0]; seen[i0] = 1;
+        while (st.length) {
+          const i = st.pop(), x = i % w, y = (i / w) | 0;
+          for (const j of [x > 0 && i - 1, x < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w]) {
+            if (j === false || seen[j] || bg[j] || !(near(j) || (dist(at(j), at(i)) < 5 && dist(at(j), med) < 60))) continue;
+            seen[j] = 1; comp.push(j); st.push(j);
+          }
+        }
+        if (comp.length > w * h * 0.0015 && comp.length < inside.length * 0.25) for (const i of comp) bg[i] = 1;
+      }
+    }
+  }
   const mask = new Uint8Array(w * h);
   let n = 0;
   for (let i = 0; i < w * h; i++) if (!bg[i]) { mask[i] = 1; n++; }
