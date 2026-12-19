@@ -1,7 +1,9 @@
 // პროდუქტის ფოტოს ძებნა ინტერნეტში (Google Images, Serper.dev-ის მეშვეობით) და ჩამოტვირთვა.
 // გასაღები: SERPER_API_KEY (serper.dev, უფასოდ 2500 ძიება, ბარათი არ სჭირდება).
-import { lookup } from 'node:dns/promises';
-import net from 'node:net';
+// Cloudflare Workers-ს შიდა ქსელში წვდომა საერთოდ არ აქვს, ამიტომ იქ DNS-ის შემოწმება არ გვჭირდება
+const onWorkers = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
+const isIPv6 = ip => ip.includes(':');
+const isIPv4 = ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
 
 export const imageSearchEnabled = () => !!process.env.SERPER_API_KEY;
 
@@ -136,7 +138,7 @@ export async function findProductImages(info) {
 }
 
 function isPrivateIp(ip) {
-  if (net.isIPv6(ip)) {
+  if (isIPv6(ip)) {
     const v = ip.toLowerCase();
     if (v.startsWith('::ffff:')) return isPrivateIp(v.slice(7));
     return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
@@ -149,6 +151,10 @@ function isPrivateIp(ip) {
 async function assertPublicUrl(raw) {
   const url = new URL(raw);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('bad_url');
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if ((isIPv4(host) || isIPv6(host)) && isPrivateIp(host)) throw new Error('bad_url');
+  if (onWorkers || /^localhost$/i.test(host)) { if (/^localhost$/i.test(host)) throw new Error('bad_url'); return url; }
+  const { lookup } = await import('node:dns/promises');
   const addrs = await lookup(url.hostname, { all: true });
   if (!addrs.length || addrs.some(a => isPrivateIp(a.address))) throw new Error('bad_url');
   return url;

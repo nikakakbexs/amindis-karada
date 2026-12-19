@@ -1,39 +1,32 @@
 // ნივთის გადახატვა ტიპის პიქსელურ შაბლონზე (public/clothes/<ტიპი>.png, წესები: public/clothes/STYLE.md).
 // შაბლონი მხოლოდ „ჩონჩხია“: ფორმა, კონტური, ნაკეცები და ჩრდილები. ფერებს, წარწერებს, ნახატს და
 // ზოლებს ვიღებთ ნივთის საკუთარი ფოტოდან და ვსვამთ შაბლონის შესაბამის ადგილას.
-import { readFileSync } from 'node:fs';
-import { TEMPLATES, templateFor } from './public/garments.js';
+import { TEMPLATES } from '../garments.js';
 import { cutout, maskBox, kmeans } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric } from './colors.js';
+import { decodeRgba, encodePng } from './codec.js';
 
-export { templateFor };
-export const TEMPLATE_ICON_VER = 8; // item_icons.ver: ხატულა უკვე შაბლონის სტილშია
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
 const SHADE = 0.6; // შაბლონის ჩრდილების სიძლიერე ქსოვილზე (რბილი, რომ ნივთის ფერი არ გაუმუქდეს)
 
-let sharpMod;
-const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
-
 const tplCache = {};
 async function loadTemplate(key, long = false) {
   const id = key + (long ? ':long' : '');
   if (tplCache[id]) return tplCache[id];
-  const sharp = await getSharp();
-  const file = new URL(`./public${TEMPLATES[key].src}`, import.meta.url);
-  const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, w, h: h0 } = await decodeRgba(TEMPLATES[key].src);
   const st = TEMPLATES[key].stretch;
-  if (!long || !st) return (tplCache[id] = { data, w: info.width, h: info.height });
+  if (!long || !st) return (tplCache[id] = { data, w, h: h0 });
   // გრძელი ვარიანტი: ფეხების შუა ნაწილის რიგები თანაბრად მეორდება (კონტური და ნაკეცები იგივე რჩება)
-  const w = info.width, h0 = info.height, add = Math.max(0, st.long - h0), n = st.to - st.from;
+  const add = Math.max(0, st.long - h0), n = st.to - st.from;
   const rows = [];
   for (let y = 0; y < st.from; y++) rows.push(y);
   for (let k = 0; k < n + add; k++) rows.push(st.from + Math.floor(k * n / (n + add)));
   for (let y = st.to; y < h0; y++) rows.push(y);
-  const out = Buffer.alloc(w * rows.length * 4);
-  rows.forEach((sy, y) => data.copy(out, y * w * 4, sy * w * 4, (sy + 1) * w * 4));
+  const out = new Uint8Array(w * rows.length * 4);
+  rows.forEach((sy, y) => out.set(data.subarray(sy * w * 4, (sy + 1) * w * 4), y * w * 4));
   return (tplCache[id] = { data: out, w, h: rows.length });
 }
 
@@ -53,7 +46,7 @@ function hslToRgb([h, s, l]) {
 }
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
-// src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (base64).
+// src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
 export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false } = {}) {
@@ -213,7 +206,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   }
 
   // 3) შაბლონის ჩრდილების დადება: შაბლონის პიქსელის სიკაშკაშის სხვაობა ბაზისურ ფერთან -> იგივე სხვაობა ნივთის ფერზე
-  const out = Buffer.alloc(tw * th * 4);
+  const out = new Uint8Array(tw * th * 4);
   for (let t = 0; t < tw * th; t++) {
     if (!td[t * 4 + 3]) continue;
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
@@ -239,10 +232,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     }
     out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 255;
   }
-  const sharp = await getSharp();
-  const png = await sharp(out, { raw: { width: tw, height: th, channels: 4 } })
-    .resize(tw * SCALE, th * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9 }).toBuffer();
-  return { mediaType: 'image/png', base64: png.toString('base64'), texts: texts.filter(t => t.text) };
+  return { png: encodePng(out, tw, th, SCALE), texts: texts.filter(t => t.text) };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
@@ -252,11 +242,9 @@ export async function photoOnTemplate(img, key, texts = [], opts = {}) {
 }
 
 // ძველი პიქსელური ხატულიდან (როცა ინტერნეტის ფოტო აღარ ინახება): ვაშორებთ საკიდს და შავ კონტურს
-export async function iconOnTemplate(iconB64, key, hanger, opts = {}) {
-  const sharp = await getSharp();
-  const { data, info } = await sharp(Buffer.from(iconB64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width: w, height: h } = info;
-  const rgb = Buffer.alloc(w * h * 3), mask = new Uint8Array(w * h);
+export async function iconOnTemplate(iconSrc, key, hanger, opts = {}) {
+  const { data, w, h } = await decodeRgba(iconSrc);
+  const rgb = new Uint8Array(w * h * 3), mask = new Uint8Array(w * h);
   const skipTop = hanger ? 10 * 6 : 0; // საკიდი ზედა 10 პიქსელშია (pixel.js, SCALE 6)
   for (let i = 0; i < w * h; i++) {
     rgb[i * 3] = data[i * 4]; rgb[i * 3 + 1] = data[i * 4 + 1]; rgb[i * 3 + 2] = data[i * 4 + 2];

@@ -5,8 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "maxDuration": 120,
-      "includeFiles": "public/clothes/**"
+      "maxDuration": 120
     }
   },
   "rewrites": [

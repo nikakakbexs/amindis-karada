@@ -4,20 +4,14 @@
 // 2) ნივთს ვამცირებთ ~48 პიქსელამდე და ფერებს ვამცირებთ ~14-მდე (k-means), ამიტომ
 //    ლოგო, ღილაკები, ზოლები და ნახატი რჩება (სხვა ფერად), მაგრამ სტილი პიქსელურია.
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
-import { aiEnabled, garmentBox, drawProduct } from './ai.js';
-import { templateFor, photoOnTemplate } from './template.js';
-import { furFor, subtypeForKind } from './public/garments.js';
+// ყველაფერი ბრაუზერში ხდება (codec.js); AI-ს კითხვები სერვერზე მიდის (icon.js).
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric, shiftShade } from './colors.js';
-
-export const ICON_VERSION = 4; // 3: წარწერები, 4: ნაგვის მოშორება
+import { decodeRgb, encodePng } from './codec.js';
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
 const SCALE = 6;        // ერთი „პიქსელი“ = 6x6 ნამდვილი პიქსელი
 const COLORS = 12;
 const OUTLINE = [27, 27, 27];
-
-let sharpMod;
-const getSharp = async () => (sharpMod ??= (await import('sharp')).default);
 
 // ---------- ნიღაბი ----------
 // ფონის ამოცნობა: ნაპირებიდან ვავსებთ ყველა პიქსელს, რომელიც ფონის ფერს ჰგავს
@@ -88,14 +82,10 @@ function drawHanger(put, cx, topY) {
   }
 }
 
-// img: { mediaType, base64 }; info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
+// img: ფოტო (data: URL, Blob ან მისამართი); info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
 // ფოტოდან ნივთის ამოჭრა: { rgb, w, h, mask, x0, y0, bw, bh, how }
 export async function cutout(img) {
-  const sharp = await getSharp();
-  const src = await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
-    .resize(400, 400, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' })
-    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width: w, height: h } = src.info, rgb = src.data;
+  const { rgb, w, h } = await decodeRgb(img, 400);
 
   // 1) ნიღაბი: ფონი ნაპირებიდან; თუ ფონი რთულია, მთელი კადრი
   let m = floodMask(rgb, w, h);
@@ -113,7 +103,6 @@ export function maskBox(mask, w, h) {
 }
 
 export async function pixelate(img, info = {}) {
-  const sharp = await getSharp();
   const { rgb, w, mask, how, x0, y0, bw, bh } = await cutout(img);
   const m = { mask };
   const s = GRID / Math.max(bw, bh);
@@ -182,7 +171,7 @@ export async function pixelate(img, info = {}) {
   const hanger = ['top', 'outer', 'dress'].includes(info.kind);
   const pad = 2, top = hanger ? 10 : pad;
   const W = Math.max(gw, hanger ? 16 : 0) + pad * 2, H = gh + top + pad;
-  const out = Buffer.alloc(W * H * 4); // გამჭვირვალე
+  const out = new Uint8Array(W * H * 4); // გამჭვირვალე
   const ox = Math.floor((W - gw) / 2);
   const put = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255; };
   const filled = (x, y) => x >= 0 && y >= 0 && x < W && y < H && out[(y * W + x) * 4 + 3] === 255;
@@ -198,46 +187,9 @@ export async function pixelate(img, info = {}) {
     });
     if (nb) put(x, y, OUTLINE);
   }
-  const png = await sharp(out, { raw: { width: W, height: H, channels: 4 } })
-    .resize(W * SCALE, H * SCALE, { kernel: 'nearest' }).png({ compressionLevel: 9, palette: true }).toBuffer();
+  const png = encodePng(out, W, H, SCALE);
   // წარწერების ადგილი მთელი ხატულის მიმართ (ხატულას კიდეები და საკიდი აქვს)
   const iconTexts = texts.filter(t => t.text).map(t => ({ ...t, x: (ox + t.x * gw) / W, y: (top + t.y * gh) / H, w: t.w * gw / W, h: t.h * gh / H }));
-  return { mediaType: 'image/png', base64: png.toString('base64'), how, texts: iconTexts };
+  return { png, how, texts: iconTexts };
 }
 
-// მთავარი: ფოტოდან პიქსელური ხატულა. info: { category, subtype, color } (ინგლისურად), item: ჩვენი ნივთი.
-// აბრუნებს { mediaType, base64, how: 'photo' | 'redrawn' | 'full' }
-export async function makeIcon(img, item, info) {
-  const out = { sub: null };
-  const r = await makeIconInner(img, item, info, out);
-  return out.sub ? { ...r, subtype: out.sub } : r;
-}
-async function makeIconInner(img, item, info, out) {
-  const sharp = await getSharp();
-  const small = { mediaType: 'image/jpeg', base64: (await sharp(Buffer.from(img.base64, 'base64'), { failOn: 'none' }).rotate()
-    .resize(768, 768, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer()).toString('base64') };
-  const kind = item.category;
-  let clean = true, texts = [], graphics = [], aiFur;
-  if (aiEnabled()) {
-    try { const g = await garmentBox({ image: small, ...info }); clean = g.found && !g.worn && g.complete; texts = g.texts || []; graphics = g.graphics || []; aiFur = g.fur;
-      // ქურთუკის სახეობა ფოტოდან: სახელით სხვა შაბლონზე მოხვდა (მაგ. „ზამთრის ქურთუკი“, ფოტოზე კი პარკაა)
-      const sub = subtypeForKind(item, g.kind); if (sub) { item = { ...item, subtype: sub }; out.sub = sub; } }
-    catch (err) { console.error('garment check failed:', err.message); }
-  }
-  // ტიპს თუ შაბლონი აქვს (მაგ. ჰუდი), ნივთს ვხატავთ შაბლონზე მისი ფერებით და ნახატით (template.js)
-  const tpl = templateFor(item);
-  const paint = (im, opt) => tpl ? photoOnTemplate(im, tpl, texts, { colors: item.colors || [], graphics, fur: furFor(item, aiFur) }).then(r => ({ ...r, tpl: true })) : pixelate(im, { ...opt, texts, graphics, colors: item.colors || [] });
-  if (clean) {
-    const r = await paint(small, { kind }).catch(() => null);
-    if (r?.how === 'flood') return { ...r, how: 'photo' };
-  }
-  if (aiEnabled()) {
-    try { // სრული ნივთი ადამიანის გარეშე: AI ხატავს, ჩვენ ვაქცევთ პიქსელებად
-      const svg = await drawProduct({ image: small, item });
-      const png = await sharp(Buffer.from(svg), { density: 144 }).resize(512, 512, { fit: 'contain', background: '#ffffff' })
-        .flatten({ background: '#ffffff' }).png().toBuffer();
-      return { ...(await paint({ mediaType: 'image/png', base64: png.toString('base64') }, { kind })), how: 'redrawn' };
-    } catch (err) { console.error('product redraw failed:', item.name, err.message); }
-  }
-  return paint(small, { kind });
-}

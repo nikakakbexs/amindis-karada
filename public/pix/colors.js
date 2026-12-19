@@ -53,9 +53,9 @@ export const sameFamily = (a, b) => {
 };
 
 // უკვე დახატული ხატულის (PNG) გადაღებვა, როცა ფოტო აღარ გვაქვს: ქსოვილი = ყველაზე ხშირი ფერი (კონტურის გარდა)
-export async function recolorSprite(b64, colors) {
-  const sharp = (await import('sharp')).default;
-  const { data, info } = await sharp(Buffer.from(b64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+export async function recolorSprite(src, colors) {
+  const { decodeRgba, encodePng } = await import('./codec.js');
+  const { data, w, h } = await decodeRgba(src);
   const cnt = new Map();
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 200) continue;
@@ -73,6 +73,5 @@ export async function recolorSprite(b64, colors) {
     const n = map.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]); if (!n) continue;
     data[i] = n[0]; data[i + 1] = n[1]; data[i + 2] = n[2];
   }
-  const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png({ compressionLevel: 9 }).toBuffer();
-  return png.toString('base64');
+  return encodePng(data, w, h);
 }

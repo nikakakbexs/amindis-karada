@@ -1,10 +1,8 @@
 // მონაცემთა ბაზა (PostgreSQL) და ავტორიზაცია.
 // ინტერნეტში (Vercel): DATABASE_URL -> Neon Postgres (უფასო).
 // კომპიუტერზე DATABASE_URL-ის გარეშე: ჩაშენებული Postgres (PGlite) ფაილში ./data/pg.
-// ფოტოებიც ბაზაში ინახება, რომ Vercel-ზე არაფერი დაიკარგოს.
+// ფოტოები: Cloudflare-ზე R2-ში, სხვაგან ბაზაში (store.js).
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import path from 'node:path';
-import { mkdirSync } from 'node:fs';
 
 let queryFn = null;
 let ready = null;
@@ -20,6 +18,7 @@ async function connect() {
     throw new Error('no_database');
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
+    const path = (await import('node:path')).default, { mkdirSync } = await import('node:fs');
     const base = process.env.DATA_DIR || path.resolve('data');
     mkdirSync(base, { recursive: true });
     const dir = path.join(base, 'pg');

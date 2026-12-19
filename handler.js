@@ -1,21 +1,26 @@
 // ამინდის გარდერობი: API (/api/...). ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც
 // იგივე API გამოიყენოს (ავტორიზაცია: cookie ან "Authorization: Bearer <token>").
-// ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js) და Vercel-ზეც (api/index.js).
-import { randomBytes } from 'node:crypto';
-import { cleanGarmentPhoto } from './photo.js';
-import { makeIcon, ICON_VERSION } from './pixel.js';
-import { templateFor, iconOnTemplate, TEMPLATE_ICON_VER } from './template.js';
-import { furFor, tplIconVer } from './public/garments.js';
-import { recolorSprite } from './colors.js';
+// ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js), Vercel-ზეც (api/index.js) და Cloudflare-ზეც (worker.js).
+// ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind } from './public/garments.js';
+import { saveImage, loadImage, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64, moveDbFilesToR2, inR2 } from './store.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
-import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
+import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, garmentBox, drawProduct, packshotImage, BODY_VERSION } from './ai.js';
 import { limit, RateLimitError } from './ratelimit.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
+
+// ინტერნეტში ნაპოვნი ფოტოები ბრაუზერს ჩვენი სერვერის გავლით მიდის (/api/img): მაღაზიის საიტი მომხმარებლის
+// ტელეფონს პირდაპირ ვერ ხედავს. მისამართს ხელს ვაწერთ, რომ ეს „გადამცემი“ სხვა რამისთვის ვერ გამოიყენონ.
+const proxySecret = () => process.env.PROXY_SECRET || process.env.DATABASE_URL || process.env.POSTGRES_URL || 'local-dev';
+const sign = u => createHmac('sha256', proxySecret()).update(u).digest('hex').slice(0, 32);
+const proxied = u => (u ? `/api/img?u=${encodeURIComponent(u)}&s=${sign(u)}` : null);
+const withProxy = c => ({ ...c, pimage: proxied(c.image), pthumb: proxied(c.thumb) });
 
 class HttpError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
@@ -168,7 +173,7 @@ route('POST', '/api/items/analyze', async req => {
           article_code: item.article_code, subtype: item.subtype, color: item.color_visible ? item.colors?.[0] : null }, item.category);
       } catch (err) { console.error('image search failed:', err.message); }
     }
-    return { ai: true, item, candidates: found.candidates, queries: found.queries, image_search: imageSearchEnabled() };
+    return { ai: true, item, candidates: found.candidates.map(withProxy), queries: found.queries, image_search: imageSearchEnabled() };
   } catch (err) {
     console.error('analyze failed:', err.message);
     return { ai: true, item: null, error: 'ai_failed' };
@@ -187,7 +192,7 @@ route('POST', '/api/images/search', async req => {
     const found = await findGarmentImages({ query: str(b.q, 150), brand: str(b.brand), brand_domain: str(b.brand_domain),
       barcode: /^\d{8,14}$/.test(String(b.barcode || '')) ? String(b.barcode) : null,
       article_code: str(b.article_code), subtype: str(b.subtype), color: str(b.color, 20) }, str(b.category, 20));
-    return { ...found, image_search: true };
+    return { ...found, candidates: found.candidates.map(withProxy), image_search: true };
   } catch (err) { console.error('image search failed:', err.message); throw new HttpError(502, 'search_failed'); }
 });
 
@@ -220,14 +225,13 @@ route('POST', '/api/images/search-photo', async req => {
   const queries = combo?.queries?.length ? combo.queries
     : [[label.brand, colorEn(color), subtype].filter(Boolean).join(' ')].filter(Boolean);
   // Lens-ს საჯარო ფოტოს მისამართი სჭირდება: დროებით ვინახავთ ბაზაში
-  let lens_url = null;
+  let lens_url = null, tmpToken = null;
   const base = publicBase(req);
   if (base && process.env.LENS !== '0') {
     try {
-      await q(`DELETE FROM tmp_images WHERE created_at < now() - interval '1 hour'`);
-      const token = randomBytes(24).toString('hex');
-      await q('INSERT INTO tmp_images (token, media_type, data) VALUES ($1, $2, $3)', [token, img.mediaType, img.base64]);
-      lens_url = `${base}/api/tmp/${token}`;
+      tmpToken = randomBytes(24).toString('hex');
+      await saveTmp(tmpToken, img);
+      lens_url = `${base}/api/tmp/${tmpToken}`;
     } catch (err) { console.error('tmp image failed:', err.message); }
   }
   let found;
@@ -235,6 +239,7 @@ route('POST', '/api/images/search-photo', async req => {
     found = await findProductImages({ queries, lens_url, brand: label.brand, brand_domain: label.brand_domain,
       article_code: label.article_code, subtype, color, limit: 20 });
   } catch (err) { console.error('photo search failed:', err.message); throw new HttpError(502, 'search_failed'); }
+  finally { if (tmpToken) deleteTmp(tmpToken).catch(() => {}); } // Lens-მა ფოტო უკვე ნახა
   // მსგავსი არ გვინდა: AI თითოეულს ადარებს მომხმარებლის ფოტოს და ტოვებს მხოლოდ ზუსტად იგივე მოდელს
   let exact = [], similar = found.candidates.slice(0, 6);
   if (found.candidates.length && aiEnabled()) {
@@ -257,16 +262,55 @@ route('POST', '/api/images/search-photo', async req => {
       }
     } catch (err) { console.error('exact match failed:', err.message); }
   }
-  return { candidates: exact.slice(0, 9), similar, queries: found.queries, item: combo, image_search: true,
+  return { candidates: exact.slice(0, 9).map(withProxy), similar: similar.map(withProxy), queries: found.queries, item: combo, image_search: true,
     debug: b.debug === true ? { all: found.candidates, errors: found.errors, match: found.match } : undefined };
 });
 
 route('GET', '/api/tmp/:token', async (req, res, p) => {
   if (!/^[a-f0-9]{48}$/.test(p.token)) throw new HttpError(404, 'not_found');
-  const img = await one(`SELECT media_type, data FROM tmp_images WHERE token = $1 AND created_at > now() - interval '1 hour'`, [p.token]);
+  const img = await loadTmp(p.token);
   if (!img) throw new HttpError(404, 'not_found');
-  res.writeHead(200, { 'Content-Type': img.media_type, 'Cache-Control': 'no-store' });
-  res.end(Buffer.from(img.data, 'base64'));
+  res.writeHead(200, { 'Content-Type': img.mediaType, 'Cache-Control': 'no-store' });
+  res.end(img.bytes);
+});
+
+// „გადამცემი“: ინტერნეტში ნაპოვნ ფოტოს სერვერი იწერს და ბრაუზერს უგზავნის (მხოლოდ ჩვენი ხელმოწერილი მისამართები)
+route('GET', '/api/img', async (req, res, p, query) => {
+  await requireUser(req);
+  const u = String(query.get('u') || ''), s = String(query.get('s') || '');
+  const want = Buffer.from(sign(u)), got = Buffer.from(s);
+  if (!u || want.length !== got.length || !timingSafeEqual(want, got)) throw new HttpError(403, 'bad_signature');
+  let img;
+  try { img = await downloadImage(u); }
+  catch (err) { console.error('proxy image failed:', err.message); throw new HttpError(502, 'image_download_failed'); }
+  res.writeHead(200, { 'Content-Type': img.mediaType, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.end(Buffer.from(img.base64, 'base64'));
+});
+
+// ძველი ფოტოების გადატანა ბაზიდან R2-ში (Cloudflare-ზე გადასვლისას ერთხელ). საჭიროა ADMIN_TOKEN.
+route('POST', '/api/admin/move-files', async req => {
+  const t = String(req.headers['x-admin-token'] || ''), want = process.env.ADMIN_TOKEN || '';
+  if (!want || t.length !== want.length || !timingSafeEqual(Buffer.from(t), Buffer.from(want))) throw new HttpError(403, 'forbidden');
+  if (!inR2()) throw new HttpError(503, 'no_r2');
+  return { moved: await moveDbFilesToR2(40) };
+});
+
+// ნივთის ფოტოს შემოწმება შენახვამდე: აცვია ადამიანს? სად არის ნივთი? (ჭრის ბრაუზერი, public/pix/photo.js)
+route('POST', '/api/photo/check', async req => {
+  const u = await requireUser(req);
+  const b = await readJson(req);
+  const img = parseImage(b.image);
+  if (!aiEnabled()) return { ai: false };
+  await limit('icon', { req, userId: u.id });
+  const info = photoInfo({ category: String(b.category || ''), subtype: b.subtype ? String(b.subtype).slice(0, 80) : null,
+    colors: Array.isArray(b.colors) ? b.colors.map(String) : [] });
+  try {
+    const g = await garmentBox({ image: img, ...info });
+    if (!g.found || !g.worn) return { ai: true, found: g.found, worn: g.worn };
+    const ps = await packshotImage({ image: img, ...info });
+    return { ai: true, found: true, worn: true, box: g.box,
+      packshot: ps ? `data:${ps.mediaType};base64,${ps.base64}` : null };
+  } catch (err) { console.error('photo check failed:', err.message); return { ai: true, failed: true }; }
 });
 
 const photoInfo = it => ({ category: CATEGORY_EN[it.category] || 'clothing', subtype: it.subtype, color: colorEn(it.colors?.[0]) });
@@ -276,24 +320,14 @@ route('POST', '/api/items', async req => {
   const body = await readJson(req);
   const it = normalizeItem(body.item);
   if (!it.name) throw new HttpError(400, 'no_name');
-  let img = null;
-  if (body.image_url) { // ინტერნეტში ნაპოვნი პროდუქტის ფოტო
-    try { img = await downloadImage(String(body.image_url)); }
-    catch (err) {
-      // ზოგი მაღაზია დიდ ფოტოს გარედან არ გასცემს: მაშინ ვიღებთ ძებნის სისტემის პატარა ასლს
-      console.error('full image failed, using thumbnail:', err.message);
-      if (body.image_thumb) img = await downloadImage(String(body.image_thumb)).catch(() => null);
-      if (!img) throw new HttpError(422, 'image_download_failed');
-    }
-  } else if (body.image) img = parseImage(body.image);
-  // თუ ნივთი ადამიანს აცვია, ვტოვებთ მხოლოდ ნივთს (ან ვჭრით მის საზღვრებზე)
-  if (img) img = (await cleanGarmentPhoto(img, photoInfo(it))).img;
+  // ფოტო ბრაუზერმა უკვე მოამზადა (შემცირება, ამოჭრა: public/pix/photo.js)
+  const img = body.image ? parseImage(body.image) : null;
   const row = await one(`INSERT INTO items
     (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, product_url)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, [
     u.id, body.source === 'label' ? 'label' : 'photo', it.name, it.brand, it.category, it.subtype,
     JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.product_url]);
-  if (img) await q('INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3)', [row.id, img.mediaType, img.base64]);
+  if (img) await saveImage(row.id, img);
   return { item: rowToItem(await getItem(u.id, row.id)) };
 });
 
@@ -305,18 +339,10 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
     waterproof=$8, style=$9, product_url=$10 WHERE id=$11 AND user_id=$12`, [
     it.name || old.name, it.brand, it.category, it.subtype, JSON.stringify(it.colors), it.material, it.warmth,
     it.waterproof, it.style, it.product_url, +p.id, u.id]);
-  // ფერი შეიცვალა: ნახატიც ახალ ფერზე გადადის (colors.js). ფოტო თუ გვაქვს, ბრაუზერი თავიდან დახატავს;
-  // თუ არა, არსებულ ხატულას ვღებავთ პირდაპირ
-  if (old.icon_at && JSON.stringify(old.colors || []) !== JSON.stringify(it.colors || [])) {
-    if (old.has_image) await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [+p.id]);
-    else {
-      try {
-        const ico = await one('SELECT data FROM item_icons WHERE item_id = $1', [+p.id]);
-        const data = ico && await recolorSprite(ico.data, it.colors || []);
-        if (data) await q('UPDATE item_icons SET data = $2, created_at = now() WHERE item_id = $1', [+p.id, data]);
-      } catch (err) { console.error('recolor failed:', it.name, err.message); }
-    }
-  }
+  // ფერი შეიცვალა: ნახატიც ახალ ფერზე გადადის. ბრაუზერი თავიდან დახატავს ფოტოდან, ან (ფოტოს გარეშე)
+  // არსებულ ხატულას გადაღებავს (public/pix/icon.js)
+  if (old.icon_at && JSON.stringify(old.colors || []) !== JSON.stringify(it.colors || []))
+    await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [+p.id]);
   return { item: rowToItem(await getItem(u.id, +p.id)) };
 });
 
@@ -333,16 +359,17 @@ route('DELETE', '/api/items/:id', async (req, res, p) => {
   const u = await requireUser(req);
   const row = await getItem(u.id, +p.id);
   await q('DELETE FROM items WHERE id = $1 AND user_id = $2', [row.id, u.id]);
+  await deleteItemFiles(row.id).catch(err => console.error('delete files failed:', err.message));
   return { ok: true };
 });
 
 route('GET', '/api/items/:id/image', async (req, res, p) => {
   const u = await requireUser(req);
   await getItem(u.id, +p.id);
-  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [+p.id]);
+  const img = await loadImage(+p.id);
   if (!img) throw new HttpError(404, 'not_found');
-  res.writeHead(200, { 'Content-Type': img.media_type, 'Cache-Control': 'private, max-age=86400' });
-  res.end(Buffer.from(img.data, 'base64'));
+  res.writeHead(200, { 'Content-Type': img.mediaType, 'Cache-Control': 'private, max-age=86400' });
+  res.end(img.bytes);
   return undefined;
 });
 
@@ -354,59 +381,78 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
   await limit('ai', { req, userId: u.id });
   // ნიმუში: ფოტო, ან (თუ ინტერნეტის ფოტო აღარ ინახება) პიქსელური ხატულა
-  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id])
-    || await one(`SELECT 'image/png' AS media_type, data FROM item_icons WHERE item_id = $1`, [item.id]);
+  const img = asBase64(await loadImage(item.id) || await loadIcon(item.id));
+  if (!img) throw new HttpError(422, 'no_photo');
   let svg;
-  try { svg = await drawGarment({ image: { mediaType: img.media_type, base64: img.data }, item }); }
+  try { svg = await drawGarment({ image: img, item }); }
   catch (err) { console.error('drawing failed:', item.name, err.status || '', err.message); throw new HttpError(502, 'drawing_failed'); }
   await q(`INSERT INTO item_drawings (item_id, svg, body) VALUES ($1, $2, $3)
     ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, body = EXCLUDED.body, created_at = now()`, [item.id, svg, BODY_VERSION]);
   return { item: rowToItem(await getItem(u.id, item.id)) };
 });
 
-// პიქსელური ხატულა: ნამდვილი ფოტოდან (pixel.js). ბრაუზერი იძახებს ნივთებზე, რომლებსაც ჯერ არ აქვთ.
-route('POST', '/api/items/:id/icon', async (req, res, p) => {
+// პიქსელური ხატულა: ბრაუზერი ხატავს (public/pix/icon.js), სერვერი AI-ს ეკითხება და მზა PNG-ს ინახავს.
+// 1) ფოტოს შემოწმება: ნივთი მარტოა? წარწერები, ნახატები, ბეწვი, ქურთუკის/ზედას სახეობა
+route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
   const u = await requireUser(req);
   const item = rowToItem(await getItem(u.id, +p.id));
-  const tpl = templateFor(item);
-  // ხატულა უკვე მზადაა: თავიდან აღარ ვხატავთ (AI-ს ტყუილად არ ვხარჯავთ)
-  if (item.icon_at && item.icon_ver > 0 && !item.icon_stale && item.icon_ver >= (tpl ? tplIconVer(item) : ICON_VERSION)) return { item, how: 'cached' };
+  const img = parseImage((await readJson(req)).image);
+  if (!aiEnabled()) return { ai: false };
   await limit('icon', { req, userId: u.id });
-  // ფოტო აღარ გვაქვს, მაგრამ ძველი ხატულა არის: შაბლონის ტიპის ნივთს ხატულიდან გადავხატავთ შაბლონზე
-  if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= tplIconVer(item))) {
-    const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
-    let icon;
-    try { icon = await iconOnTemplate(old.data, tpl, ['top', 'outer', 'dress'].includes(item.category), { colors: item.colors || [], fur: furFor(item) }); }
-    catch (err) { console.error('template icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
-    await q('UPDATE item_icons SET data = $2, ver = $3, created_at = now() WHERE item_id = $1', [item.id, icon.base64, tplIconVer(item)]);
-    return { item: rowToItem(await getItem(u.id, item.id)), how: 'template' };
+  let g;
+  try { g = await garmentBox({ image: img, ...photoInfo(item) }); }
+  catch (err) { console.error('garment check failed:', err.message); return { ai: false }; }
+  // AI-მ ფოტოზე სხვა სახეობის ქურთუკი დაინახა (მაგ. სახელით „ზამთრის ქურთუკი“, ფოტოზე პარკაა): ვინახავთ
+  const subtype = subtypeForKind(item, g.kind);
+  if (subtype) await q('UPDATE items SET subtype = $2 WHERE id = $1', [item.id, subtype]);
+  return { ai: true, found: g.found, worn: g.worn, complete: g.complete, fur: g.fur, texts: g.texts, graphics: g.graphics, subtype };
+});
+
+// 2) ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს: AI ხატავს სრულ ნივთს (SVG), ბრაუზერი აქცევს პიქსელებად
+route('POST', '/api/items/:id/icon/redraw', async (req, res, p) => {
+  const u = await requireUser(req);
+  const item = rowToItem(await getItem(u.id, +p.id));
+  const img = parseImage((await readJson(req)).image);
+  if (!aiEnabled()) throw new HttpError(503, 'no_ai');
+  await limit('icon', { req, userId: u.id });
+  try { return { svg: await drawProduct({ image: img, item }) }; }
+  catch (err) { console.error('product redraw failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
+});
+
+// 3) მზა ხატულის შენახვა. how: photo | redrawn (სუფთაა) | full | flood | template | recolor
+route('PUT', '/api/items/:id/icon', async (req, res, p) => {
+  const u = await requireUser(req);
+  const item = rowToItem(await getItem(u.id, +p.id));
+  const b = await readJson(req);
+  const ver = Number.isInteger(b.ver) && b.ver >= 0 && b.ver <= 100 ? b.ver : 0;
+  if (b.keep) {
+    if (!item.icon_at) throw new HttpError(404, 'not_found');
+    await q('UPDATE item_icons SET ver = $2 WHERE item_id = $1', [item.id, ver]);
+    return { item: rowToItem(await getItem(u.id, item.id)) };
   }
-  if (!item.has_image) throw new HttpError(422, 'no_photo');
-  const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id]);
-  let icon;
-  try { icon = await makeIcon({ mediaType: img.media_type, base64: img.data }, item, photoInfo(item)); }
-  catch (err) { console.error('pixel icon failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
-  // AI-მ ფოტოზე სხვა სახეობის ქურთუკი დაინახა: ვინახავთ, რომ ბრაუზერმაც იგივე შაბლონი აირჩიოს
-  if (icon.subtype) { await q('UPDATE items SET subtype = $2 WHERE id = $1', [item.id, icon.subtype]); item.subtype = icon.subtype; }
-  await q(`INSERT INTO item_icons (item_id, data, ver, texts) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, texts = EXCLUDED.texts, created_at = now()`,
-    [item.id, icon.base64, icon.tpl ? tplIconVer(item) : ICON_VERSION, icon.texts?.length ? JSON.stringify(icon.texts) : null]);
+  const img = parseImage(b.image);
+  if (img.mediaType !== 'image/png' || img.base64.length > 1.5e6) throw new HttpError(400, 'bad_image');
+  const num = v => Math.min(1, Math.max(0, +v || 0));
+  const texts = (Array.isArray(b.texts) ? b.texts : []).slice(0, 12).filter(t => t && typeof t.text === 'string')
+    .map(t => ({ text: t.text.slice(0, 60), x: num(t.x), y: num(t.y), w: num(t.w), h: num(t.h),
+      color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' }));
+  const how = String(b.how || '');
+  const good = ['photo', 'redrawn', 'template', 'recolor'].includes(how);
+  // ფოტოდან დახატული, მაგრამ არასუფთა (ადამიანზე ჩაცმული, AI-მ ვერ გადახატა): შემდეგ ჯერზე თავიდან ვცდით
+  await saveIcon(item.id, img, { ver: good || !item.has_image ? ver : 0, texts });
   // ინტერნეტიდან აღებულ ფოტოს აღარ ვინახავთ: რჩება პიქსელური ხატულა და პროდუქტის ბმული.
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
-  // ვშლით მხოლოდ მაშინ, როცა ხატულა სუფთაა (ნივთი მარტო, ან AI-მ თავიდან დახატა); თორემ ფოტო რჩება და მერე ისევ ვცდით
-  const good = icon.how === 'photo' || icon.how === 'redrawn';
-  if (good && item.source === 'label') await q('DELETE FROM item_images WHERE item_id = $1', [item.id]);
-  else if (!good) await q('UPDATE item_icons SET ver = 0 WHERE item_id = $1', [item.id]); // შემდეგ ჯერზე თავიდან ვცდით
-  return { item: rowToItem(await getItem(u.id, item.id)), how: icon.how };
+  if (item.has_image && (how === 'photo' || how === 'redrawn') && item.source === 'label') await deleteImage(item.id);
+  return { item: rowToItem(await getItem(u.id, item.id)), how };
 });
 
 route('GET', '/api/items/:id/icon', async (req, res, p) => {
   const u = await requireUser(req);
   await getItem(u.id, +p.id);
-  const d = await one('SELECT data FROM item_icons WHERE item_id = $1', [+p.id]);
+  const d = await loadIcon(+p.id);
   if (!d) throw new HttpError(404, 'not_found');
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
-  res.end(Buffer.from(d.data, 'base64'));
+  res.end(d.bytes);
   return undefined;
 });
 

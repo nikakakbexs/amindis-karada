@@ -25,7 +25,7 @@ export const LIMITS = {
 
 export function clientIp(req) {
   const h = req.headers;
-  const ip = h['x-real-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+  const ip = h['cf-connecting-ip'] || h['x-real-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
   return String(ip).slice(0, 64) || 'unknown';
 }
 

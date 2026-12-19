@@ -1,6 +1,8 @@
 import { templateFor, watchGarments, tplIconVer, furFor } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
+import { makeItemIcon, iconReady } from './pix/icon.js';
+import { prepareGarmentPhoto } from './pix/photo.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
 
 // ამინდის გარდერობი: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
@@ -83,7 +85,7 @@ const errText = e => e.code === 'rate_limited' && e.retry ? t('err_rate_limited_
 const swatches = colors => `<div class="swatches">${colors.map(c =>
   `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
-// შაბლონის ტიპის ნივთი (მაგ. ჰუდი): სერვერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (icon_ver 3).
+// შაბლონის ტიპის ნივთი (მაგ. ჰუდი): ბრაუზერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (pix/icon.js).
 // სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= tplIconVer(it));
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}"${furFor(it) ? ' data-fur="1"' : ''} data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
@@ -118,7 +120,7 @@ const needIcon = items => items.filter(i => i.category !== 'accessory' && !templ
 async function iconsFor(items, onProgress) {
   for (const [n, it] of items.entries()) {
     onProgress?.(n, items.length, it);
-    try { Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item); } catch { /* ხატულის გარეშე არ ჩაეცმევა */ }
+    try { Object.assign(it, await makeItemIcon(it, api)); } catch { /* ხატულის გარეშე არ ჩაეცმევა */ }
   }
 }
 
@@ -391,12 +393,12 @@ async function makeIcons(view, render) {
   if (iconsRunning) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => (i.image_url && (!i.icon_url || i.icon_stale)) || (needsTplIcon(i) && (i.image_url || i.icon_url)));
+    const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();
         try {
-          Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item);
+          Object.assign(it, await makeItemIcon(it, api));
           const ph = view.isConnected && view.querySelector(`.ph[data-id="${it.id}"]`);
           if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = phInner(it); }
         } catch { /* ფოტო დარჩება */ }
@@ -737,13 +739,13 @@ function viewAdd(view) {
         : (!candidates.length ? (photoSearched ? t('step2_none') : '') : (photoSearched ? t('step2_found') : ''));
       // ნაჩვენებია მხოლოდ ნაპოვნი ფოტოები + მომხმარებლის მიერ არჩეული (საკუთარი ფოტო / ფოტოს გარეშე)
       const tiles = [...candidates.map((c, i) => `<button type="button" class="cand" data-i="${i}" aria-pressed="${choice.kind === 'web' && choice.i === i}">
-          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`),
+          <img src="${esc(c.pthumb)}" alt="${esc(c.title)}" loading="lazy"><span>${esc(c.source)}</span></button>`),
         ownPhoto ? `<button type="button" class="cand" data-ownpick="1" aria-pressed="${choice.kind === 'own'}"><img src="${ownPhoto}" alt=""><span>${t('photo_own_short')}</span></button>` : '',
         choice.kind === 'none' && !candidates.length && !ownPhoto ? '' : choice.kind === 'none' ? `<button type="button" class="cand opt" aria-pressed="true"><b>${EMOJI[$('#f_category', step2)?.value] || '👕'}</b><span>${t('photo_none')}</span></button>` : ''].join('');
       box.innerHTML = `${note ? `<p class="small muted" style="margin:0 0 8px">${esc(note)}</p>` : ''}${tiles.trim() ? `<div class="cands">${tiles}</div>` : ''}
       ${photoSearched && similar.length ? (showSimilar ? `<p class="small muted">${t('similar_hint')}</p><div class="cands">
         ${similar.map((c, i) => `<button type="button" class="cand" data-s="${i}" aria-pressed="${choice.kind === 'sim' && choice.i === i}">
-          <img src="${esc(c.thumb)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}</div>`
+          <img src="${esc(c.pthumb)}" alt="${esc(c.title)}" loading="lazy"><span>${esc(c.source)}</span></button>`).join('')}</div>`
         : `<button type="button" class="link" id="showsim">${t('show_similar')} (${similar.length})</button>`) : ''}`;
       // მე-2 ნაბიჯი: ნივთის ფოტო (იარლიყთან ერთად ახალი ძიება); ძიების შემდეგ უბრალოდ ფოტოს შეცვლა
       const sb = $('#step2box', step2);
@@ -832,12 +834,18 @@ function viewAdd(view) {
       $('#save', step2).disabled = true;
       try {
         const body = { item: data, source: mode };
-        if (!labelMode) body.image = image;
-        else if (choice.kind === 'own') body.image = ownPhoto;
+        // ფოტოს ბრაუზერი ამზადებს (public/pix/photo.js): ამცირებს და, თუ ნივთი ადამიანს აცვია, ჭრის
+        const prep = src => prepareGarmentPhoto(src, data, api, !!state.config.ai);
+        if (!labelMode) body.image = await prep(image);
+        else if (choice.kind === 'own') body.image = await prep(ownPhoto);
         else if (choice.kind === 'web' || choice.kind === 'sim') {
           const c = (choice.kind === 'sim' ? similar : candidates)[choice.i];
-          body.image_url = c.image;
-          body.image_thumb = c.thumb;
+          // ინტერნეტის ფოტო მოდის ჩვენი სერვერის გავლით; დიდი თუ ვერ ჩამოვიდა, ძებნის სისტემის პატარა ასლი
+          try { body.image = await prep(c.pimage); }
+          catch (err) {
+            if (err.code === 'rate_limited') throw err;
+            try { body.image = await prep(c.pthumb); } catch { const e = new Error('image_download_failed'); e.code = 'image_download_failed'; throw e; }
+          }
           if (!data.product_url && c.link) data.product_url = c.link;
         }
         const saved = (await api('POST', '/api/items', body)).item;
@@ -865,7 +873,7 @@ function viewAdd(view) {
       <p><span class="spinner"></span> ${t('drawing_now')}</p></div>`;
     step2.scrollIntoView({ behavior: 'smooth' });
     try {
-      Object.assign(it, (await api('POST', `/api/items/${it.id}/icon`)).item);
+      Object.assign(it, await makeItemIcon(it, api));
       done(true);
     } catch { done(false); }
   }
