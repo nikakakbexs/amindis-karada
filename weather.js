@@ -6,7 +6,7 @@
 import { q, one } from './db.js';
 
 const API = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
-const UA = 'gardari/1.0 https://amindis-karada.vercel.app';
+const UA = 'gardari/1.0 https://gardari.gardari.workers.dev';
 const MIN_CACHE = 60 * 60 * 1000; // მინიმუმ 1 საათი ერთ ადგილზე ერთი მოთხოვნა
 const DEFAULT_TZ = 'Asia/Tbilisi';
 

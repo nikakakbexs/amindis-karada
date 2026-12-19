@@ -33,6 +33,7 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 
 ## ინტერნეტში განთავსება (Cloudflare Workers)
 `wrangler.toml` + `worker.js`. საიტის ფაილები (`public/`) Cloudflare-ის Static Assets-ითაა, API worker-ით, ფოტოები R2-ში (`PHOTOS`).
+Site: https://gardari.gardari.workers.dev. The old Vercel address only redirects there (`vercel.json` redirects).
 1. `npx wrangler@4 r2 bucket create gardari-photos`
 2. საიდუმლოები: `npx wrangler@4 secret put DATABASE_URL` (იგივე Neon), `GEMINI_API_KEY`, `SERPER_API_KEY`, `PROXY_SECRET`, `ADMIN_TOKEN`
 3. `npx wrangler@4 deploy`
