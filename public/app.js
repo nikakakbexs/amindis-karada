@@ -221,8 +221,11 @@ async function viewToday(view) {
 
   if (!state.coords) {
     const saved = JSON.parse(localStorage.getItem('coords') || 'null');
-    try { state.coords = await getCoords(); localStorage.setItem('coords', JSON.stringify(state.coords)); }
-    catch { if (saved) state.coords = saved; }
+    const fresh = getCoords().then(c => { localStorage.setItem('coords', JSON.stringify(c)); return c; });
+    // შენახული ადგილი უკვე გვაქვს: ამინდს მაშინვე ვტვირთავთ (GPS-ს რამდენიმე წამი არ ველოდებით),
+    // ახალი ადგილი ფონზე ინახება შემდეგი გახსნისთვის
+    if (saved) { state.coords = saved; fresh.catch(() => {}); }
+    else { try { state.coords = await fresh; } catch { /* ქალაქს ვკითხავთ */ } }
   }
   if (!view.isConnected) return;
   if (!state.coords) return askCity(view);
@@ -415,8 +418,9 @@ function sceneKind(cur) {
 async function sceneCoords() {
   if (state.coords) return state.coords;
   const saved = JSON.parse(localStorage.getItem('coords') || 'null');
-  try { state.coords = await getCoords(); localStorage.setItem('coords', JSON.stringify(state.coords)); }
-  catch { state.coords = saved || { lat: CITIES[0][1], lon: CITIES[0][2] }; }
+  const fresh = getCoords().then(c => { localStorage.setItem('coords', JSON.stringify(c)); return c; });
+  if (saved) { fresh.catch(() => {}); return (state.coords = saved); }
+  try { state.coords = await fresh; } catch { state.coords = { lat: CITIES[0][1], lon: CITIES[0][2] }; }
   return state.coords;
 }
 
@@ -907,8 +911,10 @@ async function start() {
   document.querySelectorAll('.top a[href^="#/"]').forEach(a => a.addEventListener('click', () => {
     if (location.hash === a.getAttribute('href')) router();
   }));
-  try { state.user = (await api('GET', '/api/me')).user; } catch { state.user = null; }
-  state.config = await api('GET', '/api/config').catch(() => ({}));
+  // ორივე ერთად (ადრე ერთმანეთის მერე)
+  const [me, config] = await Promise.all([api('GET', '/api/me').catch(() => null), api('GET', '/api/config').catch(() => ({}))]);
+  state.user = me?.user || null;
+  state.config = config;
   window.addEventListener('hashchange', router);
   watchGarments();
   router();

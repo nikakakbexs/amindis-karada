@@ -2,7 +2,7 @@
 // ინტერნეტში (Vercel): DATABASE_URL -> Neon Postgres (უფასო).
 // კომპიუტერზე DATABASE_URL-ის გარეშე: ჩაშენებული Postgres (PGlite) ფაილში ./data/pg.
 // ფოტოებიც ბაზაში ინახება, რომ Vercel-ზე არაფერი დაიკარგოს.
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 
@@ -26,7 +26,21 @@ async function connect() {
     const pg = new PGlite(dir);
     queryFn = async (text, params = []) => (await pg.query(text, params)).rows;
   }
+  await migrate();
+}
+
+// სქემა (ცხრილები) მხოლოდ მაშინ ეშვება, როცა შეიცვალა. ადრე ყოველ „ცივ“ გაშვებაზე ~25 ბრძანება
+// სათითაოდ მიდიოდა ბაზაში და პირველი მოთხოვნა 2+ წამი იტვირთებოდა; ახლა ერთი მოკლე შემოწმებაა.
+const SCHEMA_VER = () => createHash('sha1').update(SCHEMA.join('\n')).digest('hex').slice(0, 16);
+async function migrate() {
+  const ver = SCHEMA_VER();
+  try {
+    const r = await queryFn(`SELECT value FROM app_meta WHERE key = 'schema'`);
+    if (r[0]?.value === ver) return;
+  } catch { /* ცხრილი ჯერ არ არსებობს */ }
   for (const stmt of SCHEMA) await queryFn(stmt);
+  await queryFn(`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  await queryFn(`INSERT INTO app_meta (key, value) VALUES ('schema', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [ver]);
 }
 
 const SCHEMA = [
