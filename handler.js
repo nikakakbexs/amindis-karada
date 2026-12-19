@@ -12,6 +12,7 @@ import {
 } from './db.js';
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, BODY_VERSION } from './ai.js';
+import { limit, RateLimitError } from './ratelimit.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // Vercel-ის ლიმიტი 4.5MB-ია; ფოტოებს ბრაუზერი ამცირებს
@@ -105,6 +106,7 @@ const route = (method, pattern, fn) =>
 route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), image_search: imageSearchEnabled(), languages: ['ka'] }));
 
 route('POST', '/api/register', async (req, res) => {
+  await limit('register', { req });
   const { email, password, name } = await readJson(req);
   const e = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, 'bad_email');
@@ -120,7 +122,10 @@ route('POST', '/api/register', async (req, res) => {
 
 route('POST', '/api/login', async (req, res) => {
   const { email, password } = await readJson(req);
-  const u = await one('SELECT * FROM users WHERE email = $1', [String(email || '').trim().toLowerCase()]);
+  const e = String(email || '').trim().toLowerCase();
+  await limit('login', { req });
+  await limit('login_email', { req, key: e.slice(0, 120) });
+  const u = await one('SELECT * FROM users WHERE email = $1', [e]);
   if (!u || !checkPassword(String(password || ''), u.password_hash)) throw new HttpError(401, 'bad_login');
   const token = await createSession(u.id);
   res.setHeader('Set-Cookie', sessionCookie(req, token));
@@ -149,6 +154,7 @@ route('POST', '/api/items/analyze', async req => {
   const { image, mode } = body;
   const img = parseImage(image);
   if (!aiEnabled()) return { ai: false, item: null };
+  await limit('search', { req, userId: u.id });
   try {
     const item = await analyzeItem({ imageBase64: img.base64, mediaType: img.mediaType,
       mode: mode === 'label' ? 'label' : 'photo', lang: u.lang });
@@ -172,9 +178,10 @@ route('POST', '/api/items/analyze', async req => {
 // ფოტოს ხელახალი ძებნა მომხმარებლის ტექსტით
 // ხელახალი ძებნა: ან მომხმარებლის ტექსტით (q), ან ნივთის მონაცემებით (მაგ. ფერის შეცვლის შემდეგ)
 route('POST', '/api/images/search', async req => {
-  await requireUser(req);
+  const u = await requireUser(req);
   const b = await readJson(req);
   if (!imageSearchEnabled()) return { candidates: [], image_search: false };
+  await limit('search', { req, userId: u.id });
   const str = (v, n = 80) => (v ? String(v).slice(0, n) : null);
   try {
     const found = await findGarmentImages({ query: str(b.q, 150), brand: str(b.brand), brand_domain: str(b.brand_domain),
@@ -196,6 +203,7 @@ route('POST', '/api/images/search-photo', async req => {
   const u = await requireUser(req);
   const b = await readJson(req);
   const img = parseImage(b.image);
+  await limit('search', { req, userId: u.id });
   const lab = b.label || {};
   const str = (v, n = 80) => (v ? String(v).slice(0, n) : null);
   const label = { brand: str(lab.brand), article_code: str(lab.article_code), subtype: str(lab.subtype), material: str(lab.material),
@@ -344,6 +352,7 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   const item = rowToItem(await getItem(u.id, +p.id));
   if (!item.has_image && !item.icon_at) throw new HttpError(422, 'no_photo');
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
+  await limit('ai', { req, userId: u.id });
   // ნიმუში: ფოტო, ან (თუ ინტერნეტის ფოტო აღარ ინახება) პიქსელური ხატულა
   const img = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [item.id])
     || await one(`SELECT 'image/png' AS media_type, data FROM item_icons WHERE item_id = $1`, [item.id]);
@@ -360,6 +369,9 @@ route('POST', '/api/items/:id/icon', async (req, res, p) => {
   const u = await requireUser(req);
   const item = rowToItem(await getItem(u.id, +p.id));
   const tpl = templateFor(item);
+  // ხატულა უკვე მზადაა: თავიდან აღარ ვხატავთ (AI-ს ტყუილად არ ვხარჯავთ)
+  if (item.icon_at && item.icon_ver > 0 && !item.icon_stale && item.icon_ver >= (tpl ? tplIconVer(item) : ICON_VERSION)) return { item, how: 'cached' };
+  await limit('icon', { req, userId: u.id });
   // ფოტო აღარ გვაქვს, მაგრამ ძველი ხატულა არის: შაბლონის ტიპის ნივთს ხატულიდან გადავხატავთ შაბლონზე
   if (!item.has_image && tpl && item.icon_at && !(item.icon_ver >= tplIconVer(item))) {
     const old = await one('SELECT data FROM item_icons WHERE item_id = $1', [item.id]);
@@ -416,8 +428,9 @@ function coords(lat, lon) {
 }
 
 route('GET', '/api/weather', async (req, res, p, query) => {
-  await requireUser(req);
+  const u = await requireUser(req);
   const { lat, lon } = coords(query.get('lat'), query.get('lon'));
+  await limit('weather', { req, userId: u.id });
   try { return await getForecast(lat, lon); }
   catch (err) { console.error('weather failed:', err.message); throw new HttpError(502, 'weather_failed'); }
 });
@@ -426,6 +439,7 @@ route('POST', '/api/outfit', async req => {
   const u = await requireUser(req);
   const body = await readJson(req);
   const { lat, lon } = coords(body.lat, body.lon);
+  await limit('ai', { req, userId: u.id });
   let forecast;
   try { forecast = await getForecast(lat, lon); }
   catch { throw new HttpError(502, 'weather_failed'); }
@@ -474,6 +488,7 @@ export default async function handler(req, res) {
     throw new HttpError(404, 'not_found');
   } catch (err) {
     if (err instanceof HttpError) send(res, err.status, { error: err.code });
+    else if (err instanceof RateLimitError) send(res, 429, { error: err.code, retry_after: err.retryAfter }, { 'Retry-After': String(err.retryAfter) });
     else if (err.message === 'no_database') send(res, 503, { error: 'no_database' });
     else { console.error(err); send(res, 500, { error: 'server_error' }); }
   }

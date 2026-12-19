@@ -86,6 +86,14 @@ const SCHEMA = [
   `ALTER TABLE items ADD COLUMN IF NOT EXISTS laundry_at TIMESTAMPTZ`,
   // ნივთის აღწერა მოიხსნა (2026-12-17)
   `ALTER TABLE items DROP COLUMN IF EXISTS description`,
+  // მოთხოვნების მრიცხველი (ratelimit.js): ვინ, რა ტიპის და როდის. 2 დღეზე ძველი იშლება.
+  `CREATE TABLE IF NOT EXISTS rate_events (
+    id BIGSERIAL PRIMARY KEY,
+    bucket TEXT NOT NULL,
+    key TEXT NOT NULL,
+    at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS rate_events_key ON rate_events (bucket, key, at)`,
+  `CREATE INDEX IF NOT EXISTS rate_events_at ON rate_events (bucket, at)`,
 ];
 
 // ყველა მოთხოვნა: აბრუნებს სტრიქონების მასივს

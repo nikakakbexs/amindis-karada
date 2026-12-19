@@ -69,11 +69,14 @@ async function api(method, url, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && !url.match(/login|register|\/api\/me/)) { state.user = null; location.hash = '#/login'; }
-    const err = new Error(data.error || 'generic'); err.code = data.error || 'generic'; throw err;
+    const err = new Error(data.error || 'generic'); err.code = data.error || 'generic'; err.retry = data.retry_after; throw err;
   }
   return data;
 }
-const errText = e => state.dict[`err_${e.code}`] || t('err_generic');
+// ძალიან ბევრი მოთხოვნა: ვეუბნებით, რამდენი ხანი მოიცადოს
+const waitText = sec => sec < 60 ? t('wait_seconds', { n: sec }) : sec < 3600 ? t('wait_minutes', { n: Math.ceil(sec / 60) }) : t('wait_hours', { n: Math.ceil(sec / 3600) });
+const errText = e => e.code === 'rate_limited' && e.retry ? t('err_rate_limited_wait', { wait: waitText(e.retry) })
+  : state.dict[`err_${e.code}`] || t('err_generic');
 const swatches = colors => `<div class="swatches">${colors.map(c =>
   `<span class="sw" title="${esc(t('color_' + c))}" style="background:${COLOR_HEX[c] || '#ccc'}"></span>`).join('')}</div>`;
 // სიებში ნივთი ჩანს პიქსელური ხატულით (მოდელის გარეშე); ნამდვილი ფოტო ჩანს, სანამ ხატულა მზადდება
