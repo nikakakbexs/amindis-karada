@@ -6,7 +6,7 @@ import { templateFor, tplIconVer, furFor, ICON_VERSION } from '../garments.js';
 import { photoOnTemplate, iconOnTemplate } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
-import { cutLogos } from './logos.js';
+import { cutLogos, isPattern } from './logos.js';
 import { toJpeg, svgToPng } from './codec.js';
 
 const HANGER_CATS = ['top', 'outer', 'dress'];
@@ -48,12 +48,14 @@ export async function makeItemIcon(item, api) {
   // ლოგოები ფოტოდან ამოჭრილი, პიქსელების გარეშე (logos.js); მათ ქვეშ პიქსელური ვერსია იშლება, როგორც წარწერისას
   const logos = ai ? await cutLogos(item.image_url, g.box, graphics, g.texts || []).catch(() => []) : [];
   const texts = [...logos, ...(g?.texts || [])];
+  // პიქსელებში ფოტოს ფერები ნარჩუნდება მხოლოდ დიდი ნახატის ადგილზე; სხვაგან ყველა პატარა ლაქა ქსოვილი ხდება
+  const patterns = graphics.filter(isPattern);
   const tpl = templateFor(it);
   // შარვალი: გრძელია თუ მუხლამდე, AI ფოტოზე ხედავს (bottom kind); თორემ ფოტოს პროპორციით
   const long = g?.kind === 'trousers' ? true : ['shorts', 'knee'].includes(g?.kind) ? false : undefined;
   const paint = (src, photo = true) => tpl
-    ? photoOnTemplate(src, tpl, texts, { colors, graphics, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
-    : pixelate(src, { kind: it.category, texts, graphics, colors, photo });
+    ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
+    : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
 
   let r = null, how = null;
   if (!ai || (g.found && !g.worn && g.complete)) {

@@ -2,7 +2,7 @@
 // შაბლონი მხოლოდ „ჩონჩხია“: ფორმა, კონტური, ნაკეცები და ჩრდილები. ფერებს, წარწერებს, ნახატს და
 // ზოლებს ვიღებთ ნივთის საკუთარი ფოტოდან და ვსვამთ შაბლონის შესაბამის ადგილას.
 import { TEMPLATES } from '../garments.js';
-import { cutout, maskBox, kmeans } from './pixel.js';
+import { cutout, maskBox, kmeans, innerMask } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric } from './colors.js';
 import { decodeRgba, encodePng } from './codec.js';
@@ -58,6 +58,9 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const { w: tw, h: th, data: td } = tpl;
   const lb = rgbToHsl(meta.base)[2];
 
+  // ფერს ვიღებთ მხოლოდ ნივთის შიგნიდან: კიდეზე ფოტოს პიქსელები ფონთან არეულია (თეთრი ლაქები კიდეებზე და სახელოებზე).
+  // ძველი ხატულიდან გადახატვისას (fromIcon) კიდე სუფთაა. კიდის უჯრებს ქვემოთ უახლოესი შევსებული უჯრა ავსებს.
+  const inner = fromIcon ? mask : innerMask(mask, w, src.h || Math.round(mask.length / w));
   // 1) შაბლონის თითო პიქსელს ვუსაბამებთ ფოტოს შესაბამის ნაწილს (ნივთის ჩარჩო -> შაბლონის ჩარჩო)
   const cell = new Float64Array(tw * th * 3), has = new Uint8Array(tw * th);
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
@@ -67,7 +70,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     const sx0 = x0 + Math.floor(tx * bw / tw), sx1 = Math.max(sx0 + 1, x0 + Math.floor((tx + 1) * bw / tw));
     let r = 0, g = 0, b = 0, n = 0;
     for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) {
-      const i = y * w + x; if (!mask[i]) continue;
+      const i = y * w + x; if (!inner[i]) continue;
       r += rgb[i * 3]; g += rgb[i * 3 + 1]; b += rgb[i * 3 + 2]; n++;
     }
     if (n) { has[t] = 1; cell[t * 3] = r / n; cell[t * 3 + 1] = g / n; cell[t * 3 + 2] = b / n; }

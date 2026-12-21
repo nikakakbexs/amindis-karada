@@ -116,6 +116,36 @@ export async function cutout(img) {
   if (!(m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92)) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
   return { rgb, w, h, mask: m.mask, how, ...maskBox(m.mask, w, h) };
 }
+// ნიღბის შიგნითა ნაწილი (კიდიდან r პიქსელით შორს). კიდეზე ფოტოს პიქსელები ფონთან არეულია (ღია/თეთრი ზოლი),
+// ამიტომ ფერს ვიღებთ მხოლოდ შიგნიდან; კიდის უჯრები ფერს მეზობლისგან იღებს. ეს თეთრ ლაქებს თავიდანვე აჩერებს.
+export function innerMask(mask, w, h, r = 2) {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!mask[y * w + x]) continue;
+    let ok = true;
+    for (let dy = -r; dy <= r && ok; dy++) for (let dx = -r; dx <= r; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X < 0 || Y < 0 || X >= w || Y >= h || !mask[Y * w + X]) { ok = false; break; }
+    }
+    out[y * w + x] = ok ? 1 : 0;
+  }
+  return out;
+}
+// კიდის უჯრები (core = 0: შიგნითა პიქსელი არ ჰქონდა) ფერს იღებს უახლოესი შიგნითა უჯრიდან (8 უჯრამდე)
+export function fillEdgeCells(cell, on, core, gw, gh) {
+  const out = [];
+  for (let c = 0; c < gw * gh; c++) {
+    if (!on[c] || core[c]) continue;
+    const x = c % gw, y = (c / gw) | 0; let hit = -1;
+    for (let d = 1; d <= 8 && hit < 0; d++) for (let dy = -d; dy <= d && hit < 0; dy++) for (let dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+      const X = x + dx, Y = y + dy, k = Y * gw + X;
+      if (X >= 0 && Y >= 0 && X < gw && Y < gh && on[k] && core[k]) { hit = k; break; }
+    }
+    if (hit >= 0) out.push([c, hit]);
+  }
+  for (const [c, h] of out) for (let k = 0; k < 3; k++) cell[c * 3 + k] = cell[h * 3 + k];
+}
 export function maskBox(mask, w, h) {
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) {
@@ -128,24 +158,31 @@ export function maskBox(mask, w, h) {
 export async function pixelate(img, info = {}) {
   const cut = await cutout(img), { rgb, w, mask, how, x0, y0, bw, bh } = cut;
   if (info.photo) info = { ...info, texts: inGarment(info.texts || [], cut) }; // ლოგოები ფოტოს ნიღბით ზუსტდება
-  const m = { mask };
+  const m = { mask }, inner = innerMask(mask, w, cut.h);
   const s = GRID / Math.max(bw, bh);
   const gw = Math.max(4, Math.round(bw * s)), gh = Math.max(4, Math.round(bh * s));
 
   // 2) შემცირება: ფერი = ნივთის პიქსელების საშუალო თითო უჯრაში; უჯრა ნივთია, თუ ნახევარზე მეტი ნივთია
-  const cellRgb = new Float64Array(gw * gh * 3), cellOn = new Uint8Array(gw * gh);
+  const cellRgb = new Float64Array(gw * gh * 3), cellOn = new Uint8Array(gw * gh), core = new Uint8Array(gw * gh);
   for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
     const sx0 = x0 + Math.floor(gx * bw / gw), sx1 = x0 + Math.max(Math.floor((gx + 1) * bw / gw), Math.floor(gx * bw / gw) + 1);
     const sy0 = y0 + Math.floor(gy * bh / gh), sy1 = y0 + Math.max(Math.floor((gy + 1) * bh / gh), Math.floor(gy * bh / gh) + 1);
-    let r = 0, g = 0, b = 0, on = 0, tot = 0;
+    let r = 0, g = 0, b = 0, on = 0, tot = 0, n = 0, ri = 0, gi = 0, bi = 0;
     for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) {
       tot++; const i = y * w + x;
       if (!m.mask[i]) continue;
       on++; r += rgb[i * 3]; g += rgb[i * 3 + 1]; b += rgb[i * 3 + 2];
+      if (inner[i]) { n++; ri += rgb[i * 3]; gi += rgb[i * 3 + 1]; bi += rgb[i * 3 + 2]; }
     }
     const c = gy * gw + gx;
-    if (on && on / tot >= 0.45) { cellOn[c] = 1; cellRgb[c * 3] = r / on; cellRgb[c * 3 + 1] = g / on; cellRgb[c * 3 + 2] = b / on; }
+    if (on && on / tot >= 0.45) {
+      cellOn[c] = 1;
+      if (n) { core[c] = 1; cellRgb[c * 3] = ri / n; cellRgb[c * 3 + 1] = gi / n; cellRgb[c * 3 + 2] = bi / n; }
+      else { cellRgb[c * 3] = r / on; cellRgb[c * 3 + 1] = g / on; cellRgb[c * 3 + 2] = b / on; }
+    }
   }
+  // კიდის უჯრები (შიგნითა პიქსელი არ ჰქონდათ): ფერი უახლოესი შიგნითა უჯრიდან
+  fillEdgeCells(cellRgb, cellOn, core, gw, gh);
   // ფერების შემცირება (მხოლოდ ნივთის უჯრებზე)
   const idx = []; for (let c = 0; c < gw * gh; c++) if (cellOn[c]) idx.push(c);
   if (idx.length < 12) throw new Error('garment too small');

@@ -3,19 +3,19 @@
 // სტილის წესები: public/clothes/STYLE.md
 
 // ჩვეულებრივი პიქსელური ხატულის ვერსია (pix/pixel.js). 3: წარწერები, 4: ნაგვის მოშორება
-export const ICON_VERSION = 5; // 5: ლოგოები ფოტოდან, პიქსელების გარეშე (pix/logos.js)
+export const ICON_VERSION = 6; // 5: ლოგოები ფოტოდან, პიქსელების გარეშე (pix/logos.js)
 // ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული (pix/template.js)
-export const TEMPLATE_ICON_VER = 9; // 9: ლოგოები ფოტოდან; შარვლის სიგრძე AI-დან
+export const TEMPLATE_ICON_VER = 10; // 9: ლოგოები ფოტოდან; შარვლის სიგრძე AI-დან, 10: ყველა პატარა ლაქა ქსოვილია
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
-export const OUTER_ICON_VER = 13; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
+export const OUTER_ICON_VER = 14; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
 // ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
-export const TURTLE_ICON_VER = 10;
+export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
-export const ZIP_ICON_VER = 11; // 10: მომრგვალებული ყელი
+export const ZIP_ICON_VER = 12; // 10: მომრგვალებული ყელი
 // მოსაცმელი 12: ადრე ბუმბულის ქურთუკად იხატებოდა, ახლა თავისი შაბლონი აქვს
-export const ZIPUP_ICON_VER = 14; // 13: თეთრი ფონის ლაქები კიდეებზე
+export const ZIPUP_ICON_VER = 15; // 13: თეთრი ფონის ლაქები კიდეებზე
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
 const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };

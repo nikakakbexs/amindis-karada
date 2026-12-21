@@ -5,6 +5,9 @@ import { loadImage } from './codec.js';
 const MAX = 220;          // შენახული ლოგოს უდიდესი მხარე (პიქსელები)
 const NEAR = 26, FAR = 62; // ქსოვილის ფერიდან დაშორება: NEAR-მდე გამჭვირვალე, FAR-იდან სრულად ჩანს
 
+// მთელ ნივთზე გაშლილი ნახატი (ზოლები, უჯრები, დიდი პრინტი): პიქსელებად რჩება და ლაქების წმენდა მას არ ეხება
+export const isPattern = g => g.w > 0.6 || g.h > 0.45 || g.w * g.h > 0.18;
+
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
   * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
@@ -20,7 +23,7 @@ export async function cutLogos(src, box, graphics = [], texts = []) {
   const out = [];
   for (const g of graphics) {
     // მთელ ნივთზე გაშლილი ნახატი (ზოლები, უჯრები, ყვავილები) პიქსელურად რჩება; აქ მხოლოდ ლოგო/ემბლემაა
-    if (g.w > 0.6 || g.h > 0.45 || g.w * g.h > 0.18) continue;
+    if (isPattern(g)) continue;
     // ძირითადად წარწერაა, რომელიც AI-მ ზუსტად ამოიკითხა: ის მკაფიო შრიფტით იწერება
     if (texts.some(t => t.text && overlap(t, g) > 0.6 * g.w * g.h)) continue;
     const px = bx + g.x * bw, py = by + g.y * bh, pw = g.w * bw, ph = g.h * bh;
