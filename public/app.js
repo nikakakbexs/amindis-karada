@@ -312,7 +312,7 @@ function wearItem(view, it) {
 async function viewWardrobe(view, focusId) {
   view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
-    <p class="small muted" style="margin:0">👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
+    <p class="small muted" id="wear-hint" style="margin:0" hidden>👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
   state.items = (await api('GET', '/api/items')).items;
   if (!view.isConnected) return;
   // მთავარი გვერდის არჩეული სეტიდან მოვედით: ჯერ მხოლოდ ეს სეტი ჩანს, კაცუნას აცვია
@@ -322,6 +322,9 @@ async function viewWardrobe(view, focusId) {
   const render = () => {
     const nl = state.items.filter(i => i.laundry).length;
     $('#count', view).textContent = t('items_count', { n: state.items.length }) + (nl ? ` · 🧺 ${t('laundry_count', { n: nl })}` : '');
+    const has = state.items.length > 0;
+    $('#wear-hint', view).hidden = !has;
+    $('#filters', view).hidden = !has;
     const present = CATEGORIES.filter(c => state.items.some(i => i.category === c));
     $('#filters', view).innerHTML = [...(setIds.size ? ['set'] : []), 'all', ...present].map(c =>
       `<button class="chip${c === 'set' ? ' set-chip' : ''}" data-c="${c}" aria-pressed="${c === filter}">${c === 'set' ? `👕 ${t('filter_set')}` : c === 'all' ? t('filter_all') : t('cat_short_' + c)}</button>`).join('');
