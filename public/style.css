@@ -398,3 +398,6 @@ dialog.confirm.closing::backdrop { animation: cf-fade .18s ease-in reverse forwa
 @keyframes cf-up { from { transform: translateY(100%); } }
 @keyframes cf-down { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .confirm-box, dialog.confirm::backdrop { animation: none !important; } }
+.items > .empty-note { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 28px 20px; }
+.empty-note p { margin: 0; max-width: 34ch; line-height: 1.6; text-wrap: balance; }
+.empty-note .empty-ico { font-size: 2.4rem; line-height: 1; opacity: .85; }

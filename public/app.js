@@ -338,7 +338,7 @@ async function viewWardrobe(view, focusId) {
         <div class="actions"><a class="btn secondary" style="padding:8px 12px;font-size:.85rem;border:1px solid var(--line);background:none;color:var(--ink)" href="#/edit/${it.id}">${t('edit')}</a>
           ${it.laundry ? '' : `<button class="washer-btn" data-wash="${it.id}" title="${esc(t('laundry_btn'))}" aria-label="${esc(t('laundry_btn'))}">${WASHER}</button>`}
           <button class="danger" data-del="${it.id}">${t('delete')}</button></div></article>`).join('')
-      : `<div class="card stack"><p>${t('empty_wardrobe')}</p></div>`;
+      : `<div class="card empty-note"><div class="empty-ico" aria-hidden="true">👕</div><p>${t('empty_wardrobe')}</p><a class="btn" href="#/add">+ ${t('nav_add')}</a></div>`;
     markWorn(view);
     view.querySelectorAll('[data-back], .item [data-wash]').forEach(b => b.onclick = async () => {
       const on = !!b.dataset.wash, id = +(b.dataset.wash || b.dataset.back);
