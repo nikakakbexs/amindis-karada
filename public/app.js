@@ -4,6 +4,8 @@ import { attach3d } from './man3d.js';
 import { makeItemIcon, iconReady } from './pix/icon.js';
 import { prepareGarmentPhoto } from './pix/photo.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
+import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor } from './tour.js';
+import { SAMPLE_ITEM } from './tour-sample.js';
 
 // ამინდის გარდერობი: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
@@ -120,7 +122,7 @@ const needIcon = items => items.filter(i => i.category !== 'accessory' && !templ
 async function iconsFor(items, onProgress) {
   for (const [n, it] of items.entries()) {
     onProgress?.(n, items.length, it);
-    try { Object.assign(it, await makeItemIcon(it, api)); } catch { /* ხატულის გარეშე არ ჩაეცმევა */ }
+    try { Object.assign(it, await makeItemIcon(it, apiFor(it, api))); } catch { /* ხატულის გარეშე არ ჩაეცმევა */ }
   }
 }
 
@@ -163,6 +165,7 @@ async function router() {
   if (!authed && !['login', 'register'].includes(name)) { location.hash = '#/login'; return; }
   if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
   $('#top').hidden = !authed;
+  if (authed && state.user.tutorial && !tourActive()) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
   document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
   // ყოველ გადასვლაზე ახალი ელემენტი: ძველი გვერდის დაგვიანებული პასუხი (ამინდი, სია...) ახალ გვერდს ვეღარ შეეხება
   const page = document.createElement('div');
@@ -196,7 +199,7 @@ function authForm(view, mode) {
       const body = { email: $('#email').value, password: $('#pw').value };
       if (reg) body.name = $('#name').value;
       state.user = (await api('POST', reg ? '/api/register' : '/api/login', body)).user;
-      location.hash = reg ? '#/add' : '#/today';
+      location.hash = '#/today';
     } catch (err) { $('#err').textContent = errText(err); btn.disabled = false; }
   };
 }
@@ -221,6 +224,8 @@ async function viewToday(view) {
     <section class="card" id="wx"><span class="spinner"></span> <span class="muted">${t('locating')}</span></section>
     <section id="scene" class="dress-area"></section></div>`;
 
+  await afterWelcome(); // ტუტორიალი ჯერ მიესალმება, მერე ვეკითხებით მდებარეობას
+  if (!view.isConnected) return;
   if (!state.coords) {
     const saved = JSON.parse(localStorage.getItem('coords') || 'null');
     const fresh = getCoords().then(c => { localStorage.setItem('coords', JSON.stringify(c)); return c; });
@@ -401,7 +406,7 @@ async function makeIcons(view, render) {
       while (todo.length) {
         const it = todo.shift();
         try {
-          Object.assign(it, await makeItemIcon(it, api));
+          Object.assign(it, await makeItemIcon(it, apiFor(it, api)));
           const ph = view.isConnected && view.querySelector(`.ph[data-id="${it.id}"]`);
           if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = phInner(it); }
         } catch { /* ფოტო დარჩება */ }
@@ -619,7 +624,7 @@ function itemForm(item = {}) {
 
 // ---------- დამატება ----------
 function viewAdd(view) {
-  let mode = 'label', image = null;
+  let mode = 'label', image = null, sample = false; // sample: ტუტორიალის სატესტო მაისური, AI არ ირთვება
   view.innerHTML = `<div class="stack"><h1>${t('add_title')}</h1>
     <div class="modes">
       <button class="mode" data-m="label" aria-pressed="true"><b>🏷️ ${t('mode_label')}</b><span class="small muted">${t('mode_label_desc')}</span></button>
@@ -646,10 +651,17 @@ function viewAdd(view) {
   const onFile = async e => {
     const f = e.target.files[0]; if (!f) return;
     $('#photo_err', view).textContent = '';
-    image = await resizeImage(f);
+    image = await resizeImage(f); sample = false;
+    showImage();
+  };
+  const showImage = () => {
     $('#drop', view).innerHTML = `<img src="${image}" alt="">`;
     $('#analyze', view).disabled = false;
   };
+  $('#step1', view).addEventListener('sample-photo', async () => { // public/tour.js
+    try { image = await resizeImage(await (await fetch('/tour-tshirt.jpg')).blob()); sample = true; showImage(); }
+    catch { $('#photo_err', view).textContent = t('err_generic'); }
+  });
   $('#drop', view).onclick = () => $('#file_gal', view).click();
   $('#file_cam', view).onchange = $('#file_gal', view).onchange = e => onFile(e).catch(() => {
     $('#photo_err', view).textContent = t('err_bad_image');
@@ -662,7 +674,8 @@ function viewAdd(view) {
     step2.scrollIntoView({ behavior: 'smooth' });
     try {
       const barcode = mode === 'label' ? await detectBarcode(image) : null;
-      const r = await api('POST', '/api/items/analyze', { image, mode, barcode });
+      const r = sample ? await new Promise(ok => setTimeout(ok, 1100, { ai: true, item: { ...SAMPLE_ITEM, name: t('tour_sample_name'), material: t('tour_sample_material') } }))
+        : await api('POST', '/api/items/analyze', { image, mode, barcode });
       let msg = '';
       if (!r.ai) msg = t('ai_off');
       else if (!r.item) msg = t('ai_failed');
@@ -836,10 +849,11 @@ function viewAdd(view) {
       if (!data.name) { $('#err2', step2).textContent = t('err_no_name'); return; }
       $('#save', step2).disabled = true;
       try {
-        const body = { item: data, source: mode };
+        const body = { item: data, source: sample ? 'tutorial' : mode };
         // ფოტოს ბრაუზერი ამზადებს (public/pix/photo.js): ამცირებს და, თუ ნივთი ადამიანს აცვია, ჭრის
         const prep = src => prepareGarmentPhoto(src, data, api, !!state.config.ai);
-        if (!labelMode) body.image = await prep(image);
+        if (sample) body.image = image;
+        else if (!labelMode) body.image = await prep(image);
         else if (choice.kind === 'own') body.image = await prep(ownPhoto);
         else if (choice.kind === 'web' || choice.kind === 'sim') {
           const c = (choice.kind === 'sim' ? similar : candidates)[choice.i];
@@ -876,7 +890,7 @@ function viewAdd(view) {
       <p><span class="spinner"></span> ${t('drawing_now')}</p></div>`;
     step2.scrollIntoView({ behavior: 'smooth' });
     try {
-      Object.assign(it, await makeItemIcon(it, api));
+      Object.assign(it, await makeItemIcon(it, apiFor(it, api)));
       done(true);
     } catch { done(false); }
   }
@@ -913,8 +927,16 @@ async function start() {
   state.dict = await (await fetch(`/i18n/${state.lang}.json`, { cache: "no-cache" })).json();
   document.documentElement.lang = state.lang;
   applyT();
+  setupTour({ state, t, esc, api, toast, reload: router });
+  $('#help').title = t('tour_replay'); $('#help').setAttribute('aria-label', t('tour_replay'));
+  $('#help').onclick = async () => { // ტუტორიალის თავიდან ნახვა
+    try { await api('POST', '/api/tutorial', { active: true }); } catch (e) { toast(errText(e)); return; }
+    state.user.tutorial = true;
+    if (location.hash === '#/today') router(); else location.hash = '#/today';
+  };
   $('#logout').onclick = async () => {
     await api('POST', '/api/logout').catch(() => {});
+    stopTour();
     Object.assign(state, { user: null, items: [], outfit: null, forecast: null });
     location.hash = '#/login';
   };

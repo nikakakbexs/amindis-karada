@@ -54,7 +54,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS items (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    source TEXT NOT NULL,              -- 'label' (იარლიყი) ან 'photo' (ფოტო)
+    source TEXT NOT NULL,              -- 'label' (იარლიყი), 'photo' (ფოტო) ან 'tutorial' (ტუტორიალის სატესტო მაისური)
     name TEXT NOT NULL,
     brand TEXT,
     category TEXT NOT NULL,            -- top, bottom, outer, dress, shoes, accessory
@@ -104,6 +104,8 @@ const SCHEMA = [
     at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE INDEX IF NOT EXISTS rate_events_key ON rate_events (bucket, key, at)`,
   `CREATE INDEX IF NOT EXISTS rate_events_at ON rate_events (bucket, at)`,
+  // ტუტორიალი: true = მომხმარებელმა ჯერ არ გაიარა (ახალი ანგარიში). ძველ მომხმარებლებს არ ვაწუხებთ
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS tutorial BOOLEAN NOT NULL DEFAULT false`,
   // ამინდის ქეში (weather.js): MET Norway-ს პასუხი თითო ადგილზე, Expires-მდე
   `CREATE TABLE IF NOT EXISTS weather_cache (
     key TEXT PRIMARY KEY,
@@ -138,7 +140,7 @@ export async function createSession(userId) {
 
 export async function userFromToken(token) {
   if (!token) return null;
-  return one(`SELECT u.id, u.email, u.name, u.lang FROM sessions s
+  return one(`SELECT u.id, u.email, u.name, u.lang, u.tutorial FROM sessions s
     JOIN users u ON u.id = s.user_id WHERE s.token = $1`, [token]);
 }
 

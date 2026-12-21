@@ -118,7 +118,7 @@ route('POST', '/api/register', async (req, res) => {
   if (String(password || '').length < 8) throw new HttpError(400, 'short_password');
   if (!String(name || '').trim()) throw new HttpError(400, 'no_name');
   if (await one('SELECT 1 FROM users WHERE email = $1', [e])) throw new HttpError(409, 'email_taken');
-  const u = await one('INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id',
+  const u = await one('INSERT INTO users (email, name, password_hash, tutorial) VALUES ($1, $2, $3, true) RETURNING id',
     [e, String(name).trim().slice(0, 60), hashPassword(password)]);
   const token = await createSession(u.id);
   res.setHeader('Set-Cookie', sessionCookie(req, token));
@@ -145,6 +145,20 @@ route('POST', '/api/logout', async (req, res) => {
 });
 
 route('GET', '/api/me', async req => ({ user: await requireUser(req) }));
+
+// ტუტორიალის სატესტო მაისური დროებითია: იშლება ტუტორიალის ბოლოს, გამოტოვებისას ან თავიდან დაწყებისას
+async function dropTutorialItems(userId) {
+  const rows = await q(`DELETE FROM items WHERE user_id = $1 AND source = 'tutorial' RETURNING id`, [userId]);
+  for (const r of rows) await deleteItemFiles(r.id).catch(err => console.error('delete files failed:', err.message));
+}
+// active: true = თავიდან ნახვა, false = დასრულდა ან გამოტოვა
+route('POST', '/api/tutorial', async req => {
+  const u = await requireUser(req);
+  const active = (await readJson(req)).active === true;
+  await dropTutorialItems(u.id);
+  await q('UPDATE users SET tutorial = $2 WHERE id = $1', [u.id, active]);
+  return { user: { ...u, tutorial: active } };
+});
 
 route('GET', '/api/items', async req => {
   const u = await requireUser(req);
@@ -322,10 +336,12 @@ route('POST', '/api/items', async req => {
   if (!it.name) throw new HttpError(400, 'no_name');
   // ფოტო ბრაუზერმა უკვე მოამზადა (შემცირება, ამოჭრა: public/pix/photo.js)
   const img = body.image ? parseImage(body.image) : null;
+  const source = ['label', 'tutorial'].includes(body.source) ? body.source : 'photo';
+  if (source === 'tutorial') await dropTutorialItems(u.id);
   const row = await one(`INSERT INTO items
     (user_id, source, name, brand, category, subtype, colors, material, warmth, waterproof, style, product_url)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, [
-    u.id, body.source === 'label' ? 'label' : 'photo', it.name, it.brand, it.category, it.subtype,
+    u.id, source, it.name, it.brand, it.category, it.subtype,
     JSON.stringify(it.colors), it.material, it.warmth, it.waterproof, it.style, it.product_url]);
   if (img) await saveImage(row.id, img);
   return { item: rowToItem(await getItem(u.id, row.id)) };
