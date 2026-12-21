@@ -6,6 +6,7 @@ import { templateFor, tplIconVer, furFor, ICON_VERSION } from '../garments.js';
 import { photoOnTemplate, iconOnTemplate } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
+import { cutLogos } from './logos.js';
 import { toJpeg, svgToPng } from './codec.js';
 
 const HANGER_CATS = ['top', 'outer', 'dress'];
@@ -41,13 +42,18 @@ export async function makeItemIcon(item, api) {
   try { g = await api('POST', `/api/items/${item.id}/icon/check`, { image: small }); }
   catch (err) { if (err.code === 'rate_limited') throw err; }
   let it = item;
-  if (g?.subtype) it = { ...item, subtype: g.subtype };
+  if (g?.subtype) it = { ...item, subtype: g.subtype, name: g.name || item.name };
   const ai = !!g?.ai;
-  const texts = g?.texts || [], graphics = g?.graphics || [];
+  const graphics = g?.graphics || [];
+  // ლოგოები ფოტოდან ამოჭრილი, პიქსელების გარეშე (logos.js); მათ ქვეშ პიქსელური ვერსია იშლება, როგორც წარწერისას
+  const logos = ai ? await cutLogos(item.image_url, g.box, graphics, g.texts || []).catch(() => []) : [];
+  const texts = [...logos, ...(g?.texts || [])];
   const tpl = templateFor(it);
-  const paint = src => tpl
-    ? photoOnTemplate(src, tpl, texts, { colors, graphics, fur: furFor(it, g?.fur) }).then(r => ({ ...r, tpl: true }))
-    : pixelate(src, { kind: it.category, texts, graphics, colors });
+  // შარვალი: გრძელია თუ მუხლამდე, AI ფოტოზე ხედავს (bottom kind); თორემ ფოტოს პროპორციით
+  const long = g?.kind === 'trousers' ? true : ['shorts', 'knee'].includes(g?.kind) ? false : undefined;
+  const paint = (src, photo = true) => tpl
+    ? photoOnTemplate(src, tpl, texts, { colors, graphics, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
+    : pixelate(src, { kind: it.category, texts, graphics, colors, photo });
 
   let r = null, how = null;
   if (!ai || (g.found && !g.worn && g.complete)) {
@@ -57,7 +63,7 @@ export async function makeItemIcon(item, api) {
   if (!r && ai) {
     try { // სრული ნივთი ადამიანის გარეშე: AI ხატავს, ჩვენ ვაქცევთ პიქსელებად
       const { svg } = await api('POST', `/api/items/${item.id}/icon/redraw`, { image: small });
-      r = await paint(await svgToPng(svg)); how = 'redrawn';
+      r = await paint(await svgToPng(svg), false); how = 'redrawn';
     } catch (err) { if (err.code === 'rate_limited') throw err; r = null; }
   }
   if (!r) { r = await paint(small); how = r.how; }

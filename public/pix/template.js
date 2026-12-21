@@ -6,6 +6,7 @@ import { cutout, maskBox, kmeans } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric } from './colors.js';
 import { decodeRgba, encodePng } from './codec.js';
+import { inGarment } from './logos.js';
 
 const SCALE = 6;
 const COLORS = 16;
@@ -49,10 +50,10 @@ const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d)
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long: longAi } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
-  const long = !!meta.stretch && bh / bw >= meta.stretch.minRatio; // გრძელი შარვალი
+  const long = !!meta.stretch && (typeof longAi === 'boolean' ? longAi : bh / bw >= meta.stretch.minRatio); // გრძელი შარვალი
   const tpl = await loadTemplate(key, long);
   const { w: tw, h: th, data: td } = tpl;
   const lb = rgbToHsl(meta.base)[2];
@@ -244,13 +245,14 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     }
     out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 255;
   }
-  return { png: encodePng(out, tw, th, SCALE), texts: texts.filter(t => t.text) };
+  return { png: encodePng(out, tw, th, SCALE), texts: texts.filter(t => t.text || t.logo) };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
+// opts.photo: img არის ნივთის საკუთარი ფოტო (და არა AI-ს ნახატი): ლოგოები ფოტოს ნიღბით ზუსტდება
 export async function photoOnTemplate(img, key, texts = [], opts = {}) {
   const src = await cutout(img);
-  return { ...(await paintOnTemplate(src, key, texts, opts)), how: src.how };
+  return { ...(await paintOnTemplate(src, key, opts.photo ? inGarment(texts, src) : texts, opts)), how: src.how };
 }
 
 // ძველი პიქსელური ხატულიდან (როცა ინტერნეტის ფოტო აღარ ინახება): ვაშორებთ საკიდს და შავ კონტურს

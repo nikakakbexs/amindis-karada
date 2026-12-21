@@ -3,7 +3,7 @@
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js), და Cloudflare-ზეც (worker.js).
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
-import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind } from './public/garments.js';
+import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix } from './public/garments.js';
 import { saveImage, loadImage, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64, moveDbFilesToR2, inR2 } from './store.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
@@ -403,9 +403,12 @@ route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
   try { g = await garmentBox({ image: img, ...photoInfo(item) }); }
   catch (err) { console.error('garment check failed:', err.message); return { ai: false }; }
   // AI-მ ფოტოზე სხვა სახეობის ქურთუკი დაინახა (მაგ. სახელით „ზამთრის ქურთუკი“, ფოტოზე პარკაა): ვინახავთ
-  const subtype = subtypeForKind(item, g.kind);
+  let subtype = subtypeForKind(item, g.kind), name;
   if (subtype) await q('UPDATE items SET subtype = $2 WHERE id = $1', [item.id, subtype]);
-  return { ai: true, found: g.found, worn: g.worn, complete: g.complete, fur: g.fur, texts: g.texts, graphics: g.graphics, subtype };
+  // ქვედა: AI-მ ფოტოზე გრძელი შარვალი დაინახა, ნივთი კი შორტად იყო ჩაწერილი (ან პირიქით)
+  const fix = bottomFix(item, g.kind);
+  if (fix) { ({ subtype, name } = fix); await q('UPDATE items SET subtype = $2, name = $3 WHERE id = $1', [item.id, subtype, name || item.name]); }
+  return { ai: true, found: g.found, worn: g.worn, complete: g.complete, fur: g.fur, texts: g.texts, graphics: g.graphics, box: g.box, kind: g.kind, subtype, name };
 });
 
 // 2) ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს: AI ხატავს სრულ ნივთს (SVG), ბრაუზერი აქცევს პიქსელებად
@@ -433,9 +436,15 @@ route('PUT', '/api/items/:id/icon', async (req, res, p) => {
   const img = parseImage(b.image);
   if (img.mediaType !== 'image/png' || img.base64.length > 1.5e6) throw new HttpError(400, 'bad_image');
   const num = v => Math.min(1, Math.max(0, +v || 0));
-  const texts = (Array.isArray(b.texts) ? b.texts : []).slice(0, 12).filter(t => t && typeof t.text === 'string')
-    .map(t => ({ text: t.text.slice(0, 60), x: num(t.x), y: num(t.y), w: num(t.w), h: num(t.h),
-      color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' }));
+  // წარწერები (მკაფიო შრიფტით) და ლოგოები (ფოტოდან ამოჭრილი პატარა PNG, pix/logos.js)
+  const isLogo = t => typeof t.logo === 'string' && t.logo.length < 120000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.logo);
+  const all = (Array.isArray(b.texts) ? b.texts : []).filter(t => t && typeof t === 'object');
+  const texts = [
+    ...all.filter(isLogo).slice(0, 4).map(t => ({ logo: t.logo, x: num(t.x), y: num(t.y), w: num(t.w), h: num(t.h) })),
+    ...all.filter(t => typeof t.text === 'string' && t.text).slice(0, 12)
+      .map(t => ({ text: t.text.slice(0, 60), x: num(t.x), y: num(t.y), w: num(t.w), h: num(t.h),
+        color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' })),
+  ];
   const how = String(b.how || '');
   const good = ['photo', 'redrawn', 'template', 'recolor'].includes(how);
   // ფოტოდან დახატული, მაგრამ არასუფთა (ადამიანზე ჩაცმული, AI-მ ვერ გადახატა): შემდეგ ჯერზე თავიდან ვცდით

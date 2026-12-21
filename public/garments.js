@@ -3,19 +3,19 @@
 // სტილის წესები: public/clothes/STYLE.md
 
 // ჩვეულებრივი პიქსელური ხატულის ვერსია (pix/pixel.js). 3: წარწერები, 4: ნაგვის მოშორება
-export const ICON_VERSION = 4;
+export const ICON_VERSION = 5; // 5: ლოგოები ფოტოდან, პიქსელების გარეშე (pix/logos.js)
 // ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული (pix/template.js)
-export const TEMPLATE_ICON_VER = 8;
+export const TEMPLATE_ICON_VER = 9; // 9: ლოგოები ფოტოდან; შარვლის სიგრძე AI-დან
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
-export const OUTER_ICON_VER = 12; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
+export const OUTER_ICON_VER = 13; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
 // ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
-export const TURTLE_ICON_VER = 9;
+export const TURTLE_ICON_VER = 10;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
-export const ZIP_ICON_VER = 10; // 10: მომრგვალებული ყელი
+export const ZIP_ICON_VER = 11; // 10: მომრგვალებული ყელი
 // მოსაცმელი 12: ადრე ბუმბულის ქურთუკად იხატებოდა, ახლა თავისი შაბლონი აქვს
-export const ZIPUP_ICON_VER = 13; // 13: თეთრი ფონის ლაქები კიდეებზე
+export const ZIPUP_ICON_VER = 14; // 13: თეთრი ფონის ლაქები კიდეებზე
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
 const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
@@ -23,6 +23,16 @@ const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sh
 export const TOP_KINDS = { tee: 't-shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
   turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck', zipup: 'zip-up jacket' };
 const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
+// ქვედა: AI ფოტოზე ხედავს, გრძელია თუ შორტი (მაგ. სახელით „შორტი“ ჩაითვალა, ფოტოზე კი გრძელი შარვალია)
+export function bottomFix(it, kind) {
+  if (it.category !== 'bottom') return null;
+  const text = `${it.subtype || ''} ${it.name || ''}`;
+  if (kind === 'trousers' && /short|შორტ|ბრიჯ/i.test(text))
+    return { subtype: /jean|denim|ჯინს/i.test(text) ? 'jeans' : 'trousers',
+      name: String(it.name || '').replace(/შორტ[ა-ჰ]*/g, 'შარვალი').replace(/ბრიჯ[ა-ჰ]*/g, 'შარვალი').replace(/\bshorts?\b/gi, 'trousers') };
+  if (kind === 'shorts' && templateFor(it) === 'pants') return { subtype: 'shorts', name: it.name };
+  return null;
+}
 export function subtypeForKind(it, kind) {
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
@@ -261,6 +271,15 @@ export async function drawTexts(src, texts) {
   const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
   const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0);
   for (const t of texts) {
+    if (t.logo) { // ლოგო: ფოტოდან ამოჭრილი, რბილად (პიქსელების გარეშე), ზუსტად თავის ადგილას
+      const li = await loadImage(t.logo).catch(() => null); if (!li) continue;
+      const bw = t.w * cv.width, bh = t.h * cv.height, s = Math.min(bw / li.width, bh / li.height);
+      const lw = li.width * s, lh = li.height * s;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(li, t.x * cv.width + (bw - lw) / 2, t.y * cv.height + (bh - lh) / 2, lw, lh);
+      ctx.imageSmoothingEnabled = false;
+      continue;
+    }
     const bw = t.w * cv.width, bh = t.h * cv.height, cx = (t.x + t.w / 2) * cv.width, cy = (t.y + t.h / 2) * cv.height;
     // ასოების ნამდვილი სიმაღლე ყუთს უნდა ავსებდეს (შრიფტის ზომა ასოზე დიდია)
     ctx.font = `800 100px system-ui, "Noto Sans Georgian", "Segoe UI", Arial, sans-serif`;
@@ -282,7 +301,8 @@ function hydrate(root) {
   root.querySelectorAll?.('img[data-texts]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';
     let texts; try { texts = JSON.parse(img.dataset.texts); } catch { return; }
-    drawTexts(img.getAttribute('src'), texts).then(url => { img.src = url; }).catch(() => {});
+    // ლოგოიანი ხატულა პატარა ზომაზე რბილად მცირდება, რომ ლოგო არ დაიკბილოს
+    drawTexts(img.getAttribute('src'), texts).then(url => { img.src = url; if (texts.some(t => t.logo)) img.classList.add('has-logo'); }).catch(() => {});
   });
   root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';

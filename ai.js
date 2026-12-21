@@ -103,7 +103,8 @@ const ITEM_SCHEMA_TEXT = `{
   "name": string,                     // short item name, in ${'{LANG}'}, e.g. "თეთრი ბამბის მაისური"
   "brand": string | null,
   "category": one of ${JSON.stringify(CATEGORIES)},
-  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "hoodie", "sneakers"
+  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "trousers", "hoodie", "sneakers"
+                                      // bottoms: "shorts" ONLY if the legs clearly end above the knee; full-length legs are "trousers"/"jeans"
   "colors": array of 1-3 from ${JSON.stringify(COLORS)},
   "material": string | null,          // e.g. "100% cotton"
   "warmth": integer 1-5,              // 1 = very light summer, 2 = light, 3 = mid-season, 4 = warm, 5 = heavy winter.
@@ -388,7 +389,11 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `For a top (not a jacket), "kind" is one of: "tee" (short-sleeve t-shirt or polo), "longsleeve" (long-sleeve crew or v-neck top, no high collar), `
       + `"sweater" (knit sweater or sweatshirt with a round neck), "hoodie" (has a hood), "turtleneck" (long sleeves, high folded or roll collar, no zipper), `
       + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "zipup" (zipper all the way down the front, no hood), "other" (button shirt, blouse, tank top, anything else). `
-      + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. "" for other garments. `
+      + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. `
+      + `For a bottom garment (trousers, jeans, shorts), "kind" is one of: "trousers" (the legs reach the ankles or close to them, full length; `
+      + `also when the legs are folded, bunched or the photo is taken from an angle), "knee" (legs end around the knee or mid-calf: capri, bermuda), `
+      + `"shorts" (legs end clearly above the knee), "skirt", "other". Judge the leg length relative to the waistband width and the rise, not the photo's shape. `
+      + `"" for other garments. `
       + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);

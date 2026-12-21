@@ -249,6 +249,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 
 /* პიქსელური ხატულები */
 img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; padding: 6%; background: #fff; }
+img.pixel.has-logo, .confirm-thumb img.pixel.has-logo { image-rendering: auto; }
 .item .ph.flip { position: relative; cursor: pointer; }
 .item .ph.flip .real { position: absolute; inset: 0; display: none; background: #fff; }
 .item .ph.flip .real img { width: 100%; height: 100%; box-sizing: border-box; padding: 4%; object-fit: contain; }

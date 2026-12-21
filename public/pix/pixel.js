@@ -6,6 +6,7 @@
 // 3) გარშემო შავი კონტური, ზედა ტანსაცმელს საკიდი, და ვადიდებთ მკვეთრად (nearest).
 // ყველაფერი ბრაუზერში ხდება (codec.js); AI-ს კითხვები სერვერზე მიდის (icon.js).
 import { cleanLabels, gridBoxes } from './cleanup.js';
+import { inGarment } from './logos.js';
 import { chosenFabric, shiftShade } from './colors.js';
 import { decodeRgb, encodePng } from './codec.js';
 const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
@@ -125,7 +126,8 @@ export function maskBox(mask, w, h) {
 }
 
 export async function pixelate(img, info = {}) {
-  const { rgb, w, mask, how, x0, y0, bw, bh } = await cutout(img);
+  const cut = await cutout(img), { rgb, w, mask, how, x0, y0, bw, bh } = cut;
+  if (info.photo) info = { ...info, texts: inGarment(info.texts || [], cut) }; // ლოგოები ფოტოს ნიღბით ზუსტდება
   const m = { mask };
   const s = GRID / Math.max(bw, bh);
   const gw = Math.max(4, Math.round(bw * s)), gh = Math.max(4, Math.round(bh * s));
@@ -211,7 +213,7 @@ export async function pixelate(img, info = {}) {
   }
   const png = encodePng(out, W, H, SCALE);
   // წარწერების ადგილი მთელი ხატულის მიმართ (ხატულას კიდეები და საკიდი აქვს)
-  const iconTexts = texts.filter(t => t.text).map(t => ({ ...t, x: (ox + t.x * gw) / W, y: (top + t.y * gh) / H, w: t.w * gw / W, h: t.h * gh / H }));
+  const iconTexts = texts.filter(t => t.text || t.logo).map(t => ({ ...t, x: (ox + t.x * gw) / W, y: (top + t.y * gh) / H, w: t.w * gw / W, h: t.h * gh / H }));
   return { png, how, texts: iconTexts };
 }
 
