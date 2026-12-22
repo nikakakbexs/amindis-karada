@@ -295,7 +295,7 @@ function colorClash(a, b) {
 export function ruleOutfits({ items, day, occasion }) {
   const feels = (day.feels_min + day.feels_max) / 2;
   const tw = targetWarmth(feels);
-  const wet = day.rain_chance >= 50 || ['rain', 'heavy_rain', 'storm', 'snow', 'drizzle'].includes(day.condition);
+  const wet = day.rain_chance >= 50 || ['rain', 'heavy_rain', 'storm', 'sleet', 'snow', 'heavy_snow', 'drizzle'].includes(day.condition);
   const by = c => items.filter(i => i.category === c);
   const styleOk = i => !occasion || occasion === 'everyday' || i.style === occasion || i.style === 'smart';
   const fit = (i, w) => -Math.abs(i.warmth - w) + (styleOk(i) ? 0.5 : 0);

@@ -35,7 +35,7 @@ export async function tourOutfits() {
   const l = look(), day = deps.state.forecast?.next24;
   if (!l) return null;
   await new Promise(ok => setTimeout(ok, 700));
-  return { demo: l.items, by: 'rules', hints: { need_waterproof: day.rain_chance >= 50 && day.condition !== 'snow' },
+  return { demo: l.items, by: 'rules', hints: { need_waterproof: day.rain_chance >= 50 && !['snow', 'heavy_snow'].includes(day.condition) },
     outfits: [{ item_ids: l.items.map(i => i.id), title: deps.t('tour_look_name', { kind: l.kind }), reason: deps.t('tour_look_reason', l) }] };
 }
 

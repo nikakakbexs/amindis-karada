@@ -1,608 +1,269 @@
-// ამინდის პეიზაჟი კაცუნას უკან: პიქსელური ბუნება (მთები, გორები, ხეები, ბილიკი, ტბორი, ბალახი, ყვავილები),
-// რომელიც ცოცხლობს (ბალახი და ხეები ქანაობს, ჩიტები, პეპლები, ციცინათელები) და იცვლება
-// ამინდის (მზე, ღრუბლები, წვიმა, ჭექა, თოვლი, ნისლი, ქარი), დღე-ღამის (განთიადი, დღე, დაისი, ღამე) და სეზონის მიხედვით.
-// ყველაფერი კოდითაა დახატული, სურათები არ სჭირდება. ერთი პიქსელი = P ეკრანის პიქსელი, ~20 კადრი წამში,
-// ეკრანს გარეთ ან დამალულ ჩანართში ჩერდება.
+// ამინდის პეიზაჟი კაცუნას უკან (პიქსელ-არტი): კავკასიონი, ტბა ნამდვილი არეკვლით, ხეები, მდელო.
+// ცოცხლობს და იცვლება ამინდის (მზე, ღრუბლები, ჟინჟღილი, წვიმა, კოკისპირული, ჭექა, თოვლჭყაპი, თოვლი, ქარბუქი, ნისლი),
+// ყინვის, სიცხის, ქარის, დღე-ღამის და სეზონის მიხედვით. აქ მოძრაობაა; უძრავი ნახატი landscape-art.js-შია.
+// ერთი პიქსელი = P ეკრანის პიქსელი, ~20 კადრი წამში, ეკრანს გარეთ ან დამალულ ჩანართში ჩერდება.
+// ორი ტილოა: უკანა (პეიზაჟი) და წინა, კაცუნას წინ (ახლო წვეთები, ფანტელები, ნისლი, ორთქლი პირიდან).
+import { build, css, clamp, rng } from './landscape-art.js';
 
-const P = 3;
+const P = 2;
 const FPS = 20;
 
-// ---------- ფერები ----------
-const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-const css = (c, a = 1) => a >= 1 ? `rgb(${c.map(v => Math.round(v)).join(',')})` : `rgba(${c.map(v => Math.round(v)).join(',')},${a.toFixed(3)})`;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function rng(seed) {
-  return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-}
-const hash = (x, y, k = 0) => { const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
-const tri = v => 1 - 2 * Math.abs((v - Math.floor(v)) - .5);
-
-const SKY = { clear: ['#3f8fe0', '#bfe2fb'], partly: ['#5aa3e4', '#cfe8f8'], cloudy: ['#8395a8', '#cfd8e0'], fog: ['#aab4bc', '#e2e6e9'],
-  drizzle: ['#6b7d90', '#b3bfca'], rain: ['#57687b', '#a0aebb'], storm: ['#2c3444', '#646f7d'], snow: ['#9fb2c4', '#e6edf3'] };
-const OVERCAST = { clear: 0, partly: 0, cloudy: .3, fog: .35, drizzle: .4, rain: .45, storm: .62, snow: .22 };
-
-const SEASONS = {
-  spring: { grass: ['#86c95c', '#6aae48', '#a6dc78'], trees: [['#5aa845', '#8ccd5e', '#3a7d35']], blossom: true, flowers: 1,
-    fcol: ['#ffffff', '#f7d54a', '#f49ac1', '#b48ae0', '#e8453c'], leaves: ['#f6c0d0', '#8fd06a'] },
-  summer: { grass: ['#6db24b', '#539839', '#93cc62'], trees: [['#3f8f3a', '#6cb64c', '#2a6630']], flowers: .85,
-    fcol: ['#e8453c', '#f7d54a', '#ffffff', '#5b8de8', '#f08a3c'], leaves: ['#6cb64c'] },
-  autumn: { grass: ['#a3aa4e', '#848d3e', '#c2c26a'], trees: [['#e08a2c', '#f2b048', '#a95a22'], ['#e8c23a', '#f6dc6a', '#b08a26'],
-    ['#c4532e', '#e07a46', '#8a3420'], ['#5f9a3e', '#86b855', '#3f7230']], flowers: .3,
-    fcol: ['#b48ae0', '#f7d54a', '#ffffff'], leaves: ['#e08a2c', '#e8c23a', '#c4532e'] },
-  winter: { grass: ['#87a05c', '#6b8546', '#a4b874'], trees: [['#9a7a4a', '#b8975e', '#6e5434']], sparse: true, flowers: 0,
-    fcol: [], leaves: ['#b08a50', '#9a7a4a'] },
-};
-const PINE = ['#2f6b47', '#4a8a5c', '#1d4a33'];
-const SNOW = ['#f5f8fc', '#dbe6f0', '#bccbdc'];
-const SNOWC = SNOW.map(hex);
-
-// ---------- პატარა ტილო, რომელზეც პიქსელებს ვხატავთ ----------
-class Bmp {
-  constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8ClampedArray(w * h * 4); }
-  set(x, y, c, a = 1) {
-    x |= 0; y |= 0; if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
-    const i = (y * this.w + x) * 4, d = this.d;
-    if (a >= 1 || d[i + 3] === 0) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = Math.round(255 * a); return; }
-    d[i] += (c[0] - d[i]) * a; d[i + 1] += (c[1] - d[i + 1]) * a; d[i + 2] += (c[2] - d[i + 2]) * a; d[i + 3] = Math.max(d[i + 3], 255 * a);
-  }
-  has(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h && this.d[(y * this.w + x) * 4 + 3] > 0; }
-  canvas() {
-    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
-    c.getContext('2d').putImageData(new ImageData(this.d, this.w, this.h), 0, 0); return c;
-  }
-}
-
-// ---------- განწყობა: ცის ფერები და საერთო განათება ----------
-function mood(o) {
-  const ov = OVERCAST[o.kind] ?? .3;
-  let [top, bot] = (SKY[o.kind] || SKY.cloudy).map(hex);
-  if (o.phase === 'dawn' || o.phase === 'dusk') {
-    const w = clamp(1 - ov * 1.2, .15, 1);
-    const warm = o.phase === 'dusk' ? ['#4b4f9e', '#ff9560'] : ['#7d8fd0', '#ffbf8a'];
-    top = mix(top, hex(warm[0]), w * .8); bot = mix(bot, hex(warm[1]), w * .85);
-  }
-  if (o.phase === 'night') {
-    if (ov < .2) { top = hex('#081130'); bot = hex('#2a3c6c'); } else { top = hex('#121925'); bot = hex(o.kind === 'snow' ? '#4a5568' : '#343d4e'); }
-  }
-  let tint = null, tintA = 0;
-  if (o.phase === 'night') { tint = hex('#0b1430'); tintA = .6; }
-  else if (o.phase === 'dusk') { tint = hex('#ff8450'); tintA = .2; }
-  else if (o.phase === 'dawn') { tint = hex('#ffae7a'); tintA = .15; }
-  const fog = o.kind === 'fog' ? .35 : 0;
-  return { top, bot, ov, tint, tintA, fog, haze: mix(top, bot, .78) };
-}
-function shader(m) {
-  return (h, haze = 0) => {
-    let c = typeof h === 'string' ? hex(h) : h.slice();
-    if (m.ov) { const g = c[0] * .3 + c[1] * .59 + c[2] * .11; c = mix(c, [g * .93, g * .96, g], m.ov * .75); c = c.map(v => v * (1 - m.ov * .2)); }
-    const hz = clamp(haze + m.fog * (haze > 0 ? 1.3 : .3), 0, .92);
-    if (hz) c = mix(c, m.haze, hz);
-    if (m.tint) c = mix(c, m.tint, m.tintA * (1 - hz * .5));
-    return c;
-  };
-}
-
-// ---------- სპრაიტები ----------
-// ხის ვარჯი: რამდენიმე წრის გაერთიანება, განათება ზემოდან-მარცხნიდან, ფოთლების „გროვები“ და შავი კონტური ახლოს.
-function crownSprite(r, cols, { outline = true, sparse = false, blossom = false, bcol = ['#f7bfd2', '#fde9f0'].map(hex), snow = false, seed = 1 } = {}) {
-  const R = rng(seed), pad = 2, w = Math.ceil(r * 2.6) + pad * 2, h = Math.ceil(r * 2.2) + pad * 2;
-  const cx = w / 2, cy = h / 2 + r * .1;
-  const blobs = [[0, 0, r], [-r * .62, r * .22, r * .62], [r * .6, r * .18, r * .66], [-r * .2, -r * .42, r * .7], [r * .32, -r * .3, r * .55]]
-    .map(([x, y, rr]) => [x + (R() - .5) * r * .2, y + (R() - .5) * r * .2, rr * (.9 + R() * .2)]);
-  const inside = (x, y) => blobs.some(([bx, by, br]) => (x - cx - bx) ** 2 + (y - cy - by) ** 2 <= br * br);
-  const b = new Bmp(w, h);
-  const [mid, light, dark] = cols, ol = mix(dark, [20, 24, 30], .5);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!inside(x + .5, y + .5)) continue;
-    if (sparse && hash(x >> 1, y >> 1, seed) > .5) continue;
-    const edge = !inside(x + 1.5, y + .5) || !inside(x - .5, y + .5) || !inside(x + .5, y + 1.5) || !inside(x + .5, y - .5);
-    if (edge && outline && !sparse) { b.set(x, y, ol); continue; }
-    const clump = hash(x >> 1, y >> 1, seed + 3) - .5;
-    const l = (-(x - cx) * .45 - (y - cy) * .85) / r + clump * .7;
-    let c = l > .38 ? light : l < -.3 ? dark : mid;
-    if (blossom && l > -.1 && hash(x, y, seed + 9) > .55) c = bcol[hash(x, y, seed + 2) > .4 ? 0 : 1];
-    b.set(x, y, c);
-  }
-  if (snow) for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-    if (!b.has(x, y)) continue;
-    if (!b.has(x, y - 1) || (y > 1 && !b.has(x, y - 2) && hash(x, y, 5) > .4)) b.set(x, y, SNOWC[!b.has(x - 1, y) ? 0 : hash(x, y) > .5 ? 0 : 1]);
-  }
-  return { cv: b.canvas(), w, h };
-}
-// ნაძვი: იარუსებად, მარცხენა მხარე ნათელი
-function pineSprite(hgt, { outline = true, snow = false, cols = PINE } = {}) {
-  const w = Math.ceil(hgt * .7) | 1, h = hgt + 2, b = new Bmp(w, h), cx = (w - 1) / 2;
-  const tiers = clamp(Math.round(hgt / 9), 2, 8), tl = hgt / tiers;
-  const [mid, light, dark] = cols, ol = mix(dark, [15, 20, 25], .45);
-  for (let y = 0; y < hgt; y++) {
-    const k = (y % tl) / tl, d = y / hgt;
-    const hw = Math.max(.5, (.35 + .65 * k) * (.25 + .75 * d) * w * .5);
-    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
-      const edge = x === Math.round(cx - hw) || x === Math.round(cx + hw);
-      const c = edge && outline ? ol : x < cx - hw * .3 ? light : x > cx + hw * .35 ? dark : mid;
-      b.set(x, y, snow && k < (tl > 8 ? .18 : .3) && !edge ? SNOWC[x < cx ? 0 : 1] : c);
-    }
-  }
-  b.set(cx, hgt, hex('#5a3b24')); b.set(cx, hgt + 1, hex('#5a3b24'));
-  if (snow) b.set(cx, 0, SNOWC[0]);
-  return { cv: b.canvas(), w, h };
-}
-// ღრუბელი: ბრტყელი ძირით, სამი ტონი
-function cloudSprite(cw, R, cols) {
-  const ch = Math.ceil(cw * .42), b = new Bmp(cw, ch);
-  const nb = 3 + Math.floor(cw / 14) + Math.floor(R() * 2);
-  const bumps = Array.from({ length: nb }, (_, i) => {
-    const x = cw * (.2 + .6 * i / (nb - 1)); const r = cw * (.14 + R() * .12) * (1 - Math.abs(i / (nb - 1) - .5) * .7);
-    return [x, ch - cw * .1 - r * .55, r];
-  });
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-    const inB = bumps.some(([bx, by, br]) => (x - bx) ** 2 + (y - by) ** 2 <= br * br);
-    const rb = cw * .11, dx = Math.max(0, Math.abs(x - cw / 2) - (cw * .4 - rb));
-    const base = dx * dx + (y - (ch - rb)) ** 2 <= rb * rb && y >= ch - rb * 1.6;
-    if (!inB && !base) continue;
-    const top = !bumps.some(([bx, by, br]) => (x - bx) ** 2 + (y - 2 - by) ** 2 <= br * br) && !base;
-    b.set(x, y, y > ch - 3 ? cols[2] : top ? cols[0] : y > ch * .62 ? cols[2] : cols[1]);
-  }
-  return { cv: b.canvas(), w: cw, h: ch };
-}
-
-// ---------- სცენის აგება ----------
-function build(W, H, o) {
-  const m = mood(o), S = shader(m), R = rng(7);
-  const season = SEASONS[o.season] || SEASONS.summer;
-  const snowy = o.kind === 'snow';
-  const frozen = o.temp != null && o.temp <= -1;
-  const wet = ['drizzle', 'rain', 'storm'].includes(o.kind);
-  const sc = {};
-
-  // ცა: გრადიენტი პიქსელურ ზოლებად (დიზერინგით)
-  const sky = new Bmp(W, H);
-  for (let y = 0; y < H; y++) {
-    const t = clamp(y / (H * .62), 0, 1), q = t * 9;
-    for (let x = 0; x < W; x++) {
-      const step = Math.floor(q) + ((q % 1) > BAYER[(y & 3) * 4 + (x & 3)] ? 1 : 0);
-      sky.set(x, y, mix(m.top, m.bot, Math.min(1, step / 9)));
-    }
-  }
-  sc.sky = sky.canvas();
-
-  // პერსპექტივა: ჰორიზონტი კამერის სიმაღლეზეა (~1 მ). კაცუნა (1.75 მ) დგას ქვემოთ, ფეხები ~0.9H-ზე.
-  // ნებისმიერი საგანი, რომლის ძირიც y-ზეა, 1 მეტრზე იღებს pm(y) პიქსელს, ასე რომ ხეები, ბუჩქები, ბალახი
-  // და ბილიკი კაცუნასთან შედარებით ნამდვილ ზომაშია (შორს პატარა, ახლოს დიდი).
-  const bk = new Bmp(W, H);
-  // კაცუნა 0.1H..0.9H = 1.75 მ; კამერა 1 მ სიმაღლეზე => ჰორიზონტი 0.9H - 0.8H/1.75, pm(y) = (y - yh) / 1 მ
-  const yh = Math.round(H * .9 - H * .8 / 1.75), pm = y => Math.max(0, y - yh);
-  const p1 = R(), p2 = R(), p3 = R(), p4 = R(), p5 = R();
-  const mtn = x => { const u = x / W; return H * .41 - H * .19 * (.55 * tri(u * 1.6 + p1) + .3 * tri(u * 3.7 + p2) + .15 * tri(u * 8.3 + p3)); };
-  const ridge = x => { const u = x / W; return H * .435 - H * .05 * (.6 * tri(u * 2.4 + p4) + .4 * tri(u * 6.1 + p5)); };
-  const hills = x => { const u = x / W; return yh - H * .008 - H * .01 * (1 + Math.sin(u * 7 + p2 * 6)) - H * .005 * Math.sin(u * 17 + p3 * 6); };
-  sc.meadow = () => yh; sc.yh = yh;
-  const mtnS = x => { const u = x / W; return -(.55 * tri(u * 1.6 + p1) + .3 * tri(u * 3.7 + p2)); };
-  const ridgeS = x => { const u = x / W; return -(.6 * tri(u * 2.4 + p4) + .4 * tri(u * 6.1 + p5)); };
-  const rockL = S('#8e9bb4', .5), rockD = S('#6c7a96', .55), snowL = S(SNOW[0], .35), snowD = S('#c6d3e6', .4);
-  for (let x = 0; x < W; x++) {
-    const top = Math.round(mtn(x)), snowLine = H * .3 + (hash(x, 1) - .5) * 3;
-    for (let y = top; y < yh + 1; y++) {
-      const xs = x + (y - top) * .7, lit = mtnS(xs + 1) < mtnS(xs - 1);
-      const isSnow = y < snowLine + (snowy ? H * .06 : 0) || (o.season === 'winter' && y < snowLine + H * .03);
-      bk.set(x, y, isSnow ? (lit ? snowL : snowD) : (lit ? rockL : rockD));
-    }
-  }
-  const rgL = S(snowy ? SNOW[1] : '#5f7f86', .38), rgD = S(snowy ? SNOW[2] : '#4b6971', .42);
-  for (let x = 0; x < W; x++) {
-    const top = Math.round(ridge(x));
-    for (let y = top; y < yh + 1; y++) { const xs = x + (y - top) * .7; bk.set(x, y, ridgeS(xs + 1) < ridgeS(xs - 1) ? rgL : rgD); }
-  }
-  // შორეული გორები ტყით ჰორიზონტზე
-  const hillC = S(snowy ? SNOW[1] : season.grass[1], .3), hillT = S(snowy ? '#46625d' : PINE[2], .28), hillT2 = S(snowy ? '#5b7671' : PINE[0], .28);
-  for (let x = 0; x < W; x++) { const top = Math.round(hills(x)); for (let y = top; y < yh + 1; y++) bk.set(x, y, hillC); }
-  for (let x = 0; x < W; x++) {
-    if (Math.sin(x / W * 9 + p1 * 6) + Math.sin(x / W * 23 + p4 * 6) * .5 < -.2) continue; // ტყეს ღიობები აქვს
-    if (hash(x, 3) > .6) continue;
-    const top = Math.round(hills(x)) + 1, th = 2 + Math.floor(hash(x, 5) * 4);
-    for (let i = 0; i < th; i++) {
-      const c = i < th * .5 ? hillT : hillT2;
-      bk.set(x, top - i, c);
-      if (i < th - 1) { bk.set(x - 1, top - i + Math.round(i * .3), hillT); bk.set(x + 1, top - i + Math.round(i * .3), hillT); }
-    }
-  }
-  // მდელო: შორს მკრთალი და წვრილი, ახლოს მუქი და მსხვილი ტექსტურა
-  const g = season.grass.map(c => S(c));
-  const gSnow = SNOW.map(c => S(c));
-  for (let y = yh; y < H; y++) {
-    const d = (y - yh) / (H - yh), hz = .3 * Math.pow(1 - d, 3);
-    const row = snowy ? SNOW.map(c => S(c, hz * .5)) : season.grass.map(c => S(c, hz));
-    const cell = 1 + Math.floor(d * 3.2);
-    for (let x = 0; x < W; x++) {
-      const r = hash(Math.floor(x / cell), Math.floor(y / Math.max(1, cell - 1)), 9);
-      if (snowy) bk.set(x, y, r > .88 ? row[1] : row[0]);
-      else bk.set(x, y, y === yh ? row[2] : r > .8 ? row[1] : r < .08 ? row[2] : row[0]);
-    }
-  }
-  // ბილიკი: კაცუნას ფეხებიდან ჰორიზონტისკენ ვიწროვდება (0.7 მ სიგანე)
-  const vx = W * .34, pathTop = yh + 2, footY = H * .9;
-  const pathAt = y => { const d = (y - yh) / (footY - yh);
-    return { cx: vx + (W * .5 - vx) * d + Math.sin(d * 3.4) * W * .05 * (1 - d) * 2, hw: .35 * pm(y) }; };
-  sc.pathAt = pathAt; sc.pathTop = pathTop;
-  const dirt = S(snowy ? '#e4ebf2' : '#c9a46a'), dirtD = S(snowy ? '#cdd8e4' : '#a8824e'), dirtL = S(snowy ? '#f7fafc' : '#dcbd86');
-  for (let y = pathTop; y < H; y++) {
-    const { cx, hw } = pathAt(y), cell = 1 + Math.floor((y - yh) / (H - yh) * 2);
-    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
-      const edge = x <= Math.round(cx - hw) || x >= Math.round(cx + hw);
-      const r = hash(Math.floor(x / cell), Math.floor(y / cell), 2);
-      bk.set(x, y, edge ? dirtD : r > .88 ? dirtD : r < .07 ? dirtL : dirt);
-    }
-  }
-  // წვიმისას გუბეები ბილიკზე
-  sc.puddles = [];
-  if (wet) for (const s of [.45, .78]) {
-    const y = Math.round(yh + (footY - yh) * s), { cx, hw } = pathAt(y), pw = Math.max(2, Math.round(hw * .45)), ph = Math.max(1, Math.round(pw * .22));
-    const px = Math.round(cx + (s > .7 ? -hw * .25 : hw * .2));
-    for (let x = -pw; x <= pw; x++) for (let yy = -ph; yy <= ph; yy++) if ((x / pw) ** 2 + (yy / ph) ** 2 <= 1) bk.set(px + x, y + yy, S(mix(m.top, m.bot, .5)));
-    sc.puddles.push({ x: px, y, w: pw });
-  }
-  // ტბორი მარჯვნივ (ბრტყელი, პერსპექტივაში)
-  const pdY = Math.round(H * .6), pd = { x: Math.round(W * .8), y: pdY, rx: Math.max(6, Math.round(1.3 * pm(pdY))) };
-  pd.ry = Math.max(2, pd.rx * .2); sc.pond = pd; sc.frozen = frozen || snowy && o.temp != null && o.temp <= 0;
-  const water = sc.frozen ? [S('#cfe3ef'), S('#b5cfe0'), S('#eaf4fa')] : [S(mix(m.top, m.bot, .35)), S(mix(m.top, [20, 40, 70], .35)), S(mix(m.bot, [255, 255, 255], .3))];
-  for (let y = -Math.ceil(pd.ry) - 1; y <= Math.ceil(pd.ry) + 1; y++) for (let x = -pd.rx - 1; x <= pd.rx + 1; x++) {
-    const e = (x / pd.rx) ** 2 + (y / pd.ry) ** 2;
-    if (e <= 1) bk.set(pd.x + x, pd.y + y, y > pd.ry * .4 ? water[1] : (hash(x, y, 11) > .93 || (sc.frozen && hash(x >> 2, y, 3) > .8)) ? water[2] : water[0]);
-    else if (e <= 1.3 && y >= 0) bk.set(pd.x + x, pd.y + y, snowy ? gSnow[1] : g[1]);
-  }
-  // ბუჩქები (ნამდვილი ზომით: ~1 მ), ორი დიდი წინა პლანზე კუთხეებში
-  sc.bushes = [];
-  for (const [bx, by, bm] of [[.3, .475, 1], [.62, .468, .9], [.1, .56, 1.2], [.99, .86, .4], [.0, .95, .35]]) {
-    const y = Math.round(H * by), r = Math.max(2, Math.round(bm / 2 * pm(y)));
-    const bc = snowy ? ['#e2eaf2', '#ffffff', '#a9bccb'] : o.season === 'winter' ? ['#4f7a46', '#6b9a5a', '#355a32'] : season.trees[0];
-    const hz = clamp(.3 - (y - yh) / H * 2, 0, .3);
-    const spr = crownSprite(r, bc.map(c => S(c, hz)), { seed: Math.round(bx * 100), outline: by > .6 });
-    sc.bushes.push({ spr, x: Math.round(W * bx - spr.w / 2), y: Math.round(y - spr.h * .85), berries: o.season === 'winter' && !snowy });
-  }
-  // შორეული ყვავილები მდელოზე (წერტილებად)
-  if (!snowy && season.flowers) for (let i = 0; i < W * 1.4 * season.flowers; i++) {
-    const x = Math.floor(R() * W), y = Math.floor(yh + 2 + R() * (H * .14));
-    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) <= hw + 1) continue;
-    bk.set(x, y, S(season.fcol[Math.floor(R() * season.fcol.length)], .15));
-  }
-  sc.back = bk.canvas();
-
-  // ხეები ნამდვილი ზომით: ჩარჩოს დიდი ხე მარცხნივ, მაღალი ნაძვი მარჯვნივ, რამდენიმე უკან ჰორიზონტთან
-  sc.trees = [];
-  const hazeAt = y => clamp(.3 - (y - yh) / H * 2.2, 0, .3);
-  const addPine = (x, baseY, meters) => {
-    const hz = hazeAt(baseY), near = baseY > H * .48;
-    const spr = pineSprite(Math.max(4, Math.round(meters * pm(baseY))), { outline: near, snow: snowy, cols: PINE.map(c => S(c, hz)) });
-    sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - spr.h + 1), crownH: spr.h - 2, amp: .4 + spr.h * .02, ph: R() * 6 });
-  };
-  const addRound = (x, baseY, meters, i) => {
-    // ზამთარში ფოთლოვანი ხეები შიშველია, ამიტომ სცენაში მარადმწვანე ნაძვები დგას
-    if (season.sparse) return addPine(x, baseY, meters * 1.05);
-    const k = pm(baseY), hz = hazeAt(baseY), near = baseY > H * .48;
-    const r = Math.max(2, Math.round(meters * .24 * k));
-    const spr = crownSprite(r, season.trees[i % season.trees.length].map(c => S(c, hz)),
-      { outline: near, blossom: season.blossom && i % 2 === 0, bcol: [S('#f7bfd2', hz), S('#fde9f0', hz)], snow: snowy, seed: i * 13 + 5 });
-    const trunkH = Math.round(meters * .42 * k), tw = Math.max(1, Math.round(meters * .035 * k));
-    sc.trees.push({ spr, x: Math.round(x - spr.w / 2), y: Math.round(baseY - trunkH - spr.h * .8), crownH: spr.h,
-      trunk: { x: Math.round(x - tw / 2), y: Math.round(baseY - trunkH - r * .4), w: tw, h: Math.round(trunkH + r * .4), branches: r > 7, size: r },
-      amp: .4 + r * .05, ph: R() * 6 });
-  };
-  [[.12, .462, 10, 'r'], [.22, .458, 12, 'p'], [.56, .465, 9, 'r'], [.7, .458, 13, 'p'], [.76, .47, 10, 'r'], [.88, .46, 11, 'r']]
-    .forEach(([u, v, mt, t], i) => { const x = (u + (R() - .5) * .04) * W, y = Math.round(H * v); t === 'p' ? addPine(x, y, mt) : addRound(x, y, mt, i); });
-  addPine(W * .95, Math.round(H * .5), 9);
-  addRound(W * .03, Math.round(H * .53), 8, 0);
-
-  // ბალახის ღეროები და ყვავილები: სიმაღლე მეტრებში, ამიტომ ახლოს დიდია, შორს პატარა
-  sc.blades = [];
-  const bladeCount = Math.round(W * (snowy ? .5 : 2.4));
-  for (let i = 0; i < bladeCount; i++) {
-    const x = Math.floor(R() * W), y = Math.round(yh + 3 + Math.sqrt(R()) * (H - yh - 3));
-    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw - 1) continue;
-    if ((x - pd.x) ** 2 / (pd.rx + 1) ** 2 + (y - pd.y) ** 2 / (pd.ry + 1) ** 2 < 1) continue;
-    const h = Math.round((.05 + R() * .08) * pm(y));
-    if (h < 2) continue;
-    sc.blades.push({ x, y, h, c: g[R() > .5 ? 1 : 2], ph: R() * 6 });
-  }
-  sc.flowers = [];
-  const fc = snowy ? 0 : Math.round(W * .6 * season.flowers);
-  for (let i = 0; i < fc; i++) {
-    const x = Math.floor(R() * W), y = Math.round(yh + 4 + Math.sqrt(R()) * (H - yh - 5));
-    const { cx, hw } = pathAt(y); if (Math.abs(x - cx) < hw + 1) continue;
-    if ((x - pd.x) ** 2 / (pd.rx + 2) ** 2 + (y - pd.y) ** 2 / (pd.ry + 2) ** 2 < 1) continue;
-    const k = pm(y), col = season.fcol[Math.floor(R() * season.fcol.length)];
-    sc.flowers.push({ x, y, h: Math.max(2, Math.round((.1 + R() * .12) * k)), r: .028 * k, c: S(col), cc: S(col === '#ffffff' ? '#f7d54a' : '#fff3b0'), ph: R() * 6 });
-  }
-  // ლერწამი ტბორთან
-  const reedH = Math.max(3, Math.round(.45 * pm(pd.y)));
-  sc.reeds = sc.frozen && snowy ? [] : Array.from({ length: 6 }, (_, i) => ({ x: pd.x - pd.rx + 1 + i, y: pd.y - 1 + (i % 2), h: reedH - (i * 5) % 4, ph: i }));
-
-  // ღრუბლები
-  const cc = o.phase === 'night'
-    ? (o.kind === 'storm' || wet ? ['#3c4556', '#2f3747', '#252c3a'] : ['#59647e', '#465069', '#3a4259'])
-    : o.kind === 'storm' ? ['#7d8796', '#646e7d', '#4c5564']
-      : wet ? ['#c9d1da', '#aeb9c5', '#8f9cab']
-        : o.kind === 'cloudy' || o.kind === 'fog' || snowy ? ['#f4f6f8', '#dde3ea', '#bcc6d1'] : ['#ffffff', '#eef4fa', '#cfdcea'];
-  const cloudCols = cc.map(c => { let x = hex(c); if (o.phase === 'dusk' || o.phase === 'dawn') x = mix(x, hex('#ffb08a'), .35 * (1 - m.ov)); return x; });
-  const nClouds = { clear: 1, partly: 3, cloudy: 6, fog: 3, drizzle: 6, rain: 8, storm: 9, snow: 6 }[o.kind] ?? 4;
-  sc.clouds = Array.from({ length: nClouds }, (_, i) => {
-    const deck = m.ov > .25 && i < nClouds / 2;
-    const spr = cloudSprite(Math.round(W * (deck ? .45 + R() * .3 : .18 + R() * .2)), R, cloudCols);
-    return { spr, x: R() * (W + spr.w) - spr.w, y: Math.round(deck ? -spr.h * .35 + R() * H * .06 : H * (.05 + R() * .22)), v: .4 + R() * .8 };
-  });
-  // ვარსკვლავები
-  sc.stars = o.phase === 'night' && m.ov < .35 ? Array.from({ length: Math.round(W * .35) }, () => ({ x: Math.floor(R() * W), y: Math.floor(R() * H * .42), ph: R() * 6, big: R() > .88 })) : [];
-  // ნისლის ზოლი
-  if (o.kind === 'fog') {
-    const fb = new Bmp(W * 2, Math.round(H * .16));
-    for (let i = 0; i < 26; i++) {
-      const bx = R() * W * 2, by = fb.h * (.3 + R() * .4), br = H * (.03 + R() * .05);
-      for (let y = 0; y < fb.h; y++) for (let x = Math.floor(bx - br * 2); x < bx + br * 2; x++) {
-        const e = ((x - bx) / (br * 2)) ** 2 + ((y - by) / br) ** 2;
-        if (e < 1 && (1 - e) * .5 > BAYER[(y & 3) * 4 + (((x % (W * 2)) + W * 2) & 3)] * .5) fb.set(((x % (W * 2)) + W * 2) % (W * 2), y, hex('#eef1f3'), .5);
-      }
-    }
-    sc.fog = fb.canvas();
-  }
-  // სახლი
-  sc.S = S; sc.m = m; sc.season = season; sc.snowy = snowy; sc.wet = wet;
-  return sc;
-}
-
-// ---------- ანიმაცია ----------
+// kind: clear | partly | cloudy | fog | drizzle | rain | heavy | storm | sleet | snow | blizzard
+// showers: ხანმოკლე წვიმა (დღისით მზე და ცისარტყელა); thunder: ელვა თოვლშიც; heavySnow: ხშირი თოვა
 export function mountLandscape(stage, opts) {
-  const cv = document.createElement('canvas');
-  cv.className = 'landscape'; cv.setAttribute('aria-hidden', 'true');
-  stage.prepend(cv);
-  const ctx = cv.getContext('2d');
-  const o = { kind: 'partly', phase: 'day', season: 'summer', wind: 10, temp: 15, ...opts };
-  const wf = clamp((o.wind ?? 0) / 40, 0, 1.3);
+  const layer = cls => { const c = document.createElement('canvas'); c.className = cls; c.setAttribute('aria-hidden', 'true'); return c; };
+  const cv = layer('landscape'), fv = layer('landscape front');
+  stage.prepend(cv); stage.append(fv);
+  const back = cv.getContext('2d'), front = fv.getContext('2d');
+  const o = { kind: 'partly', phase: 'day', season: 'summer', wind: 10, temp: 15, now: Date.now(), ...opts };
+  const wf = clamp((o.wind ?? 0) / 40, 0, 1.4), night = o.phase === 'night';
+  const rainy = { drizzle: 70, rain: 170, heavy: 330, storm: 270, sleet: 80 }[o.kind] || 0;
+  const flaky = { snow: o.heavySnow ? 420 : 260, blizzard: 440, sleet: 75 }[o.kind] || 0;
+  const bolts = o.kind === 'storm' || !!o.thunder;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W = 0, H = 0, sc = null, parts = null, visible = true, last = 0, t0 = performance.now();
+  let W = 0, H = 0, sc = null, ps = null, visible = true, last = 0, clock = 0;
+  let ctx = back;
+  const px = (x, y, w = 1, h = 1) => ctx.fillRect(Math.round(x), Math.round(y), w, h);
 
   function setup() {
     const r = stage.getBoundingClientRect();
-    const w = Math.max(40, Math.round(r.width / P)), h = Math.max(60, Math.round(r.height / P));
+    const w = Math.max(60, Math.round(r.width / P)), h = Math.max(90, Math.round(r.height / P));
     if (w === W && h === H) return;
-    W = cv.width = w; H = cv.height = h;
+    W = cv.width = fv.width = w; H = cv.height = fv.height = h;
     sc = build(W, H, o);
-    const R = rng(99);
-    const day = o.phase !== 'night';
-    parts = {
-      drops: [], flakes: [], splashes: [], ripples: [], leaves: [],
-      birds: day && ['clear', 'partly', 'cloudy'].includes(o.kind) && wf < 1
-        ? Array.from({ length: 4 }, (_, i) => ({ x: R() * W, y: H * (.1 + R() * .16), v: 4 + R() * 3, ph: R() * 6, dx: i * 5, dy: (i % 2) * 2 })) : [],
-      flies: day && ['clear', 'partly'].includes(o.kind) && (o.temp ?? 0) >= 13 && wf < .7 && sc.season.flowers
-        ? Array.from({ length: 3 }, (_, i) => ({ x: R() * W, y: H * (.72 + R() * .2), ph: R() * 6, c: hex(['#ffffff', '#f7d54a', '#f08a3c'][i]) })) : [],
-      fireflies: !day && !sc.wet && !sc.snowy && (o.temp ?? 0) >= 12
-        ? Array.from({ length: 10 }, () => ({ x: R() * W, y: H * (.66 + R() * .3), ph: R() * 6 })) : [],
-      bolt: null, nextBolt: 2 + R() * 4, flash: 0, shoot: null, nextShoot: 4 + R() * 6, R,
-    };
-    const area = W * H / 20000;
-    const nDrops = { drizzle: 45, rain: 120, storm: 170 }[o.kind] || 0;
-    for (let i = 0; i < nDrops * area; i++) parts.drops.push(newDrop(R, true));
-    if (sc.snowy) for (let i = 0; i < 110 * area; i++) parts.flakes.push({ x: R() * W, y: R() * H, v: 4 + R() * 6, ph: R() * 6, big: R() > .75 });
-    const nLeaves = wf >= .5 ? 12 : o.season === 'autumn' ? 4 : 0;
-    for (let i = 0; i < nLeaves; i++) parts.leaves.push(newLeaf(R, true));
+    const R = rng(99), area = W * H / 50000, many = (n, f) => Array.from({ length: Math.round(n) }, (_, i) => f(i));
+    const calm = ['clear', 'partly', 'cloudy'].includes(o.kind), warm = o.temp >= 13;
+    ps = { R, splashes: [], ripples: [], breath: [], bolt: null, flash: 0, nextBolt: 1.5 + R() * 3, shoot: null, nextShoot: 3 + R() * 5, nextBreath: .5,
+      drops: many(rainy * area, i => newDrop({ front: i % 7 === 0 }, true)),
+      flakes: many(flaky * area, i => newFlake({ z: i % 9 === 0 ? 2 : i % 3 === 0 ? 1 : 0 }, true)),
+      leaves: many(sc.snowing ? 0 : wf >= .5 ? 16 : o.season === 'autumn' ? 8 : o.season === 'spring' && calm ? 9 : 0, () => newLeaf({}, true)),
+      gusts: many(wf >= .6 && !sc.snowing ? 4 : 0, i => ({ t: -i * .9, x: 0, y: 0 })),
+      birds: calm && !night && wf < 1 ? many(5, i => ({ ph: i * 1.3, dx: -Math.abs(i - 2) * 6, dy: (i - 2) * 3.4 })) : [],
+      flock: { x: W * .15, y: H * .2 },
+      flies: calm && !night && warm && wf < .7 && sc.flowers.length ? many(5, i => ({ x: R() * W, y: H * (.62 + R() * .32), ph: R() * 6, c: css(sc.S(['#ffffff', '#f7d54a', '#f08a3c', '#8fb4ff', '#f7a8c4'][i])) })) : [],
+      fireflies: night && calm && o.temp >= 12 ? many(22, () => ({ x: R() * W, y: H * (.52 + R() * .45), ph: R() * 6 })) : [],
+      // ყინვის ნაპერწკლები ჰაერში; გაზაფხულ-ზაფხულში მსუბუქი მტვერი მზეზე
+      glitter: many(sc.frost ? 75 * area : 0, () => ({ x: R() * W, y: H * (.12 + R() * .86), ph: R() * 6, v: 1 + R() * 2 })),
+      sparkle: many(sc.cover === 1 || sc.frost ? 40 * area : 0, () => ({ x: R() * W, y: sc.yh + 6 + R() * (H - sc.yh), ph: R() * 6 })),
+      seeds: many(calm && !night && warm && !sc.frost && wf < .8 ? 14 * area : 0, () => ({ x: R() * W, y: H * (.3 + R() * .6), ph: R() * 6 })) };
   }
-  function newDrop(R, anywhere) {
-    const x = R() * (W + 30) - 15;
-    return { x, y: anywhere ? R() * H : -R() * 20, v: (o.kind === 'drizzle' ? 70 : 120) + R() * 40, len: o.kind === 'drizzle' ? 2 : 3 + Math.round(R() * 2),
-      stop: sc.meadow(clamp(x, 0, W - 1)) + R() * (H - sc.meadow(clamp(x, 0, W - 1))) };
+  function newDrop(d, any) {
+    const R = ps?.R || Math.random, big = o.kind === 'heavy' || o.kind === 'storm', far = d.front ? 1 : R();
+    d.x = R() * (W * 1.5) - W * .4; d.y = any ? R() * H : -R() * 30;
+    d.v = (o.kind === 'drizzle' ? 95 : 190) * (.7 + far * .5) * (d.front ? 1.35 : 1); d.len = Math.round((o.kind === 'drizzle' ? 2.5 : big ? 8 : 5.5) * (.6 + far * .6) * (d.front ? 1.6 : 1));
+    d.a = d.front ? .5 : .28 + far * .34; d.stop = d.front ? H + 20 : sc.yh + 3 + far ** 1.4 * (H - sc.yh); return d;
   }
-  function newLeaf(R, anywhere) {
-    const fromTree = wf < .5;
-    return { x: fromTree ? W * (.02 + R() * .3) : anywhere ? R() * W : -5 - R() * 30, y: fromTree ? H * (.12 + R() * .15) : H * (.3 + R() * .5),
-      v: fromTree ? 2 + R() * 3 : 18 + wf * 25 + R() * 10, ph: R() * 6, c: hex(sc.season.leaves[Math.floor(R() * sc.season.leaves.length)]), fromTree };
+  function newFlake(f, any) {
+    const R = ps?.R || Math.random; f.x = R() * W; f.y = any ? R() * H : -3; f.ph = R() * 6; f.v = [9, 16, 27][f.z] * (.8 + R() * .4) * (o.kind === 'sleet' ? 2.6 : 1) * (o.temp > 0 ? 1.2 : 1);
+    f.stop = f.z ? H + 4 : H * (.5 + R() * .52); return f;
+  }
+  function newLeaf(l, any) {
+    const R = ps?.R || Math.random; l.tree = wf < .5; l.x = l.tree ? W * R() * .36 : any ? R() * W : -5 - R() * 40; l.y = l.tree ? (any ? R() * H * .9 : H * (.08 + R() * .22)) : H * (.2 + R() * .65);
+    l.v = l.tree ? 5 + R() * 6 : 34 + wf * 45 + R() * 20; l.ph = R() * 6; l.c = css(sc.S(sc.season.leaves[Math.floor(R() * sc.season.leaves.length)])); l.s = R() > .5 ? 2 : 1; return l;
   }
 
+  // ---------- კადრი ----------
   function draw(time, dt) {
-    const { S } = sc, R = parts.R;
-    ctx.clearRect(0, 0, W, H);
+    ctx = back; drawSky(time, dt);
+    ctx.drawImage(sc.back, 0, 0);
+    if (sc.rainbow) { ctx.globalAlpha = .8 + Math.sin(time * .5) * .2; ctx.drawImage(sc.rainbow, 0, 0); ctx.globalAlpha = 1; }
+    drawLake(time, dt);
+    if (sc.m.heat) shimmer(time);
+    cloudShadows(time);
+    for (const f of sc.fogs) if (!f.front && f.y < H * .4) band(f, time);
+    drawPlants(time);
+    for (const f of sc.fogs) if (!f.front && f.y >= H * .4) band(f, time);
+    drawLife(time, dt);
+    drawRain(time, dt); drawSnow(time, dt, false);
+    if (ps.flash > 0) flash(dt);
+    ctx = front; ctx.clearRect(0, 0, W, H);
+    for (const f of sc.fogs) if (f.front) band(f, time);
+    frontRain(dt); drawSnow(time, dt, true); drawBreath(time, dt);
+  }
+
+  function drawSky(time, dt) {
+    const { sun } = sc, R = ps.R;
     ctx.drawImage(sc.sky, 0, 0);
-    // ვარსკვლავები და მოწყვეტილი ვარსკვლავი
     for (const s of sc.stars) {
-      const a = .45 + .55 * Math.sin(time * 1.7 + s.ph) ** 2;
-      ctx.fillStyle = css([255, 250, 230], a); ctx.fillRect(s.x, s.y, 1, 1);
-      if (s.big && a > .8) { ctx.fillStyle = css([255, 250, 230], a * .45); ctx.fillRect(s.x - 1, s.y, 3, 1); ctx.fillRect(s.x, s.y - 1, 1, 3); }
+      const a = .4 + .6 * Math.sin(time * 1.5 + s.ph) ** 2;
+      ctx.fillStyle = css(s.c, a); px(s.x, s.y);
+      if (s.big) { ctx.fillStyle = css(s.c, a * .4); px(s.x - 1, s.y, 3, 1); px(s.x, s.y - 1, 1, 3); }
     }
     if (sc.stars.length) {
-      parts.nextShoot -= dt;
-      if (parts.nextShoot <= 0 && !parts.shoot) parts.shoot = { x: W * (.2 + R() * .5), y: H * (.04 + R() * .12), t: 0 };
-      if (parts.shoot) {
-        const s = parts.shoot; s.t += dt;
-        for (let i = 0; i < 6; i++) { ctx.fillStyle = css([255, 255, 240], (1 - i / 6) * (1 - s.t / .7)); ctx.fillRect(Math.round(s.x + s.t * 60 - i), Math.round(s.y + s.t * 22 - i * .37), 1, 1); }
-        if (s.t > .7) { parts.shoot = null; parts.nextShoot = 6 + R() * 10; }
+      ps.nextShoot -= dt;
+      if (ps.nextShoot <= 0 && !ps.shoot) ps.shoot = { x: W * (.1 + R() * .5), y: H * (.03 + R() * .12), t: 0 };
+      if (ps.shoot) {
+        const s = ps.shoot; s.t += dt;
+        for (let i = 0; i < 16; i++) { ctx.fillStyle = css([255, 255, 240], (1 - i / 16) * (1 - s.t / .8)); px(s.x + s.t * 110 - i, s.y + s.t * 40 - i * .37); }
+        if (s.t > .8) { ps.shoot = null; ps.nextShoot = 6 + R() * 9; }
       }
     }
-    // მზე ან მთვარე
-    drawSunMoon(time);
-    // ღრუბლები
+    if (sc.sunVisible && !sc.m.sunny) night ? moon(sun) : drawSun(time, sun);
+    else if (sc.sunPale) disc(sun.x, sun.y, sun.r, [255, 255, 250], .5);
+    for (const d of sc.decks) { const w = W * 2, x = Math.round((time * d.v * (1 + wf * 5)) % w); ctx.drawImage(d.cv, x - w, d.y); ctx.drawImage(d.cv, x, d.y); }
     for (const c of sc.clouds) {
-      c.x += c.v * (1 + wf * 5) * dt;
-      if (c.x > W + 2) { c.x = -c.spr.w - 2; }
+      c.x += c.v * (1 + wf * 6) * dt; if (c.x > W + 4) c.x = -c.spr.w - 4;
       ctx.drawImage(c.spr.cv, Math.round(c.x), c.y);
     }
-    // ელვა
-    if (o.kind === 'storm') {
-      parts.nextBolt -= dt;
-      if (parts.nextBolt <= 0) { parts.bolt = boltPath(R); parts.flash = .35; parts.nextBolt = 4 + R() * 6; }
-      if (parts.bolt) {
-        ctx.fillStyle = css([255, 255, 235], Math.min(1, parts.flash * 4));
-        for (const [x, y] of parts.bolt) ctx.fillRect(x, y, 1, 1);
+    if (bolts) {
+      ps.nextBolt -= dt;
+      if (ps.nextBolt <= 0) { ps.bolt = boltPath(R); ps.flash = .5; ps.nextBolt = 4 + R() * 6; }
+      if (ps.bolt) {
+        const a = Math.min(1, ps.flash * 3), g = ctx.createRadialGradient(ps.bolt.x, H * .16, 2, ps.bolt.x, H * .16, H * .4);
+        g.addColorStop(0, `rgba(205,200,255,${.75 * a})`); g.addColorStop(1, 'rgba(150,150,230,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, sc.yh);
+        ctx.fillStyle = `rgba(170,170,255,${a * .5})`; for (const [x, y, w] of ps.bolt.pts) px(x - 1, y, w + 2, 1);
+        ctx.fillStyle = `rgba(255,255,245,${a})`; for (const [x, y, w] of ps.bolt.pts) px(x, y, w, 1);
       }
     }
-    // ჩიტები
-    for (const b of parts.birds) {
-      b.x += b.v * dt; if (b.x > W + 20) { b.x = -25; b.y = H * (.08 + R() * .18); }
-      for (let k = 0; k < 3; k++) {
-        const x = Math.round(b.x - k * 4 - b.dx * .3), y = Math.round(b.y + k * 2 + b.dy), up = Math.sin(time * 9 + b.ph + k) > 0;
-        ctx.fillStyle = css(o.phase === 'day' ? [45, 52, 66] : [40, 30, 40]);
-        ctx.fillRect(x, y, 1, 1); ctx.fillRect(x - 1, y + (up ? -1 : 0), 1, 1); ctx.fillRect(x + 1, y + (up ? -1 : 0), 1, 1);
-        ctx.fillRect(x - 2, y + (up ? -2 : 1), 1, 1); ctx.fillRect(x + 2, y + (up ? -2 : 1), 1, 1);
-      }
+    if (ps.birds.length) {
+      const f = ps.flock; f.x += 7 * dt * (1 + wf); if (f.x > W + 50) { f.x = -30; f.y = H * (.1 + R() * .16); }
+      ctx.fillStyle = css(o.phase === 'day' ? [52, 62, 84] : [58, 36, 66]);
+      for (const b of ps.birds) { const x = f.x + b.dx, y = f.y + b.dy + Math.sin(time + b.ph) * 1.5, w = Math.round(Math.sin(time * 7 + b.ph) * 1.6); px(x, y, 2, 1); px(x - 1, y - (w > 0 ? 1 : 0)); px(x + 2, y - (w > 0 ? 1 : 0)); px(x - 3, y - w, 2, 1); px(x + 3, y - w, 2, 1); }
     }
-    ctx.drawImage(sc.back, 0, 0);
-    // ბუჩქები
-    for (const b of sc.bushes) {
-      ctx.drawImage(b.spr.cv, b.x, b.y);
-      if (b.berries) { ctx.fillStyle = css(S('#d23a3a')); for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 2 + (i * 5) % (b.spr.w - 3), b.y + 2 + (i * 3) % (b.spr.h - 3), 1, 1); }
+  }
+  function drawSun(time, s) {
+    const low = sc.m.warm, col = low ? [255, 176, 96] : [255, 226, 130], core = low ? [255, 226, 160] : [255, 250, 220], pulse = 1 + Math.sin(time * 1.2) * .05;
+    // სხივები
+    if (!low) for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2 + time * .035, l = s.r * (sc.m.heat ? 9 : 6.5) * (1 + Math.sin(time * .8 + i * 2) * .15), w = .1;
+      ctx.fillStyle = css([255, 250, 215], sc.m.heat ? .13 : .09); ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(a - w) * l, s.y + Math.sin(a - w) * l); ctx.lineTo(s.x + Math.cos(a + w) * l, s.y + Math.sin(a + w) * l); ctx.fill();
     }
-    // ტბორი: ბზინვა და წვიმის წრეები
-    const pd = sc.pond;
-    if (!sc.frozen) {
-      for (let i = 0; i < 3; i++) {
-        const sx = pd.x + Math.round(Math.sin(time * .6 + i * 2.1) * pd.rx * .6), sy = pd.y - 1 + (i % 2);
-        ctx.fillStyle = o.phase === 'night' ? 'rgba(240,235,200,.5)' : 'rgba(255,255,255,.55)'; ctx.fillRect(sx, sy, 2 + (i & 1), 1);
-      }
+    for (const [k, a] of [[2.6, .1], [1.9, .16], [1.4, .28]]) disc(s.x, s.y, s.r * k * pulse, col, a);
+    disc(s.x, s.y, s.r, col, 1); disc(s.x, s.y, s.r * .8, core, 1);
+  }
+  // მთვარე ნამდვილი ფაზით
+  function moon(s) {
+    const age = ((o.now / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, k = Math.cos(age * 2 * Math.PI), sgn = age < .5 ? 1 : -1, full = (1 - k) / 2;
+    for (const [q, a] of [[3.4, .05], [2.3, .07], [1.5, .1]]) disc(s.x, s.y, s.r * q, [214, 224, 255], a * (.4 + full));
+    for (let y = -s.r; y <= s.r; y++) { const hw = Math.sqrt(s.r * s.r - y * y); for (let x = -Math.floor(hw); x <= hw; x++) {
+      const on = sgn * x > k * hw - .5, spot = ((x * 3 + y * 5) % 11 + 11) % 11 < 2 && (x * x + y * y) < s.r * s.r * .6;
+      ctx.fillStyle = on ? spot ? '#d9d0b0' : x + y < -s.r * .5 ? '#fffbe6' : '#f4edcc' : 'rgba(70,84,130,.55)'; px(s.x + x, s.y + y); } }
+  }
+  function boltPath(R) {
+    const pts = [], x0 = W * (R() < .5 ? .2 + R() * .14 : .66 + R() * .2);
+    const go = (x, y, end, w, dir) => { while (y < end) { pts.push([x, y, w]); y++; if (R() < .6) x += (R() < .5 + dir ? 1 : -1) * (R() < .3 ? 2 : 1); if (w > 1 && R() < .09) go(x, y, Math.min(end, y + H * (.05 + R() * .1)), 1, R() < .5 ? .35 : -.35); } };
+    go(x0, H * .02, sc.yh - H * .02, 2, 0); return { x: x0, pts };
+  }
+  function flash(dt) {
+    ps.flash -= dt; const f = ps.flash, a = f > .4 ? .3 : f > .2 && f < .3 ? .16 : 0;
+    if (a) { ctx.fillStyle = `rgba(214,216,255,${a})`; ctx.fillRect(0, 0, W, H); }
+    if (f <= 0) ps.bolt = null;
+  }
+
+  function drawLake(time) {
+    const amp = sc.frozen ? 0 : .7 + wf * 1.8 + (rainy ? .6 : 0);
+    for (const [y, j, x, w] of sc.waterRows) {
+      const off = Math.round(Math.sin(time * 1.6 + j * .9) * amp * (.4 + j / sc.lake.ry * .5)), sx = clamp(x + off, 0, W - 1), sw = Math.min(w, W - sx);
+      ctx.drawImage(sc.water, sx, j, sw, 1, x, y, sw, 1); if (sw < w) ctx.drawImage(sc.water, W - (w - sw), j, w - sw, 1, x + sw, y, w - sw, 1);
+      if (sc.frozen) continue;
+      // ტალღის ათინათი, დაისზე და მთვარიან ღამეს კი შუქის ბილიკი
+      const n = Math.max(1, w / 34);
+      for (let i = 0; i < n; i++) { const q = Math.sin(j * 12.9 + i * 78.2) * 43758.5, u = q - Math.floor(q); const a = Math.sin(time * (1 + u) + u * 40); if (a > .55) { ctx.fillStyle = night ? 'rgba(170,190,240,.25)' : 'rgba(255,255,255,.34)'; px(x + u * w, y, 2 + (u * 7 | 0), 1); } }
+      if (sc.sunVisible && (sc.m.warm || night)) for (let i = 0; i < 4; i++) { const a = Math.sin(time * 3 + j * 2.3 + i * 1.9); if (a > -.2) { ctx.fillStyle = night ? 'rgba(244,238,208,.75)' : 'rgba(255,232,170,.85)'; const xx = sc.sun.x + Math.sin(i * 5.1 + j * 1.7 + time) * (2 + j * .55); if (xx > x && xx < x + w - 3) px(xx, y, 2, 1); } }
     }
-    // ხეები (ქანაობა: ვარჯის ზედა რიგები უფრო მეტად იხრება)
-    for (const tr of sc.trees) drawTree(tr, time);
-    // ლერწამი
-    for (const r of sc.reeds) {
-      const bend = Math.sin(time * 1.5 + r.ph) * (.5 + wf) + wf * 1.5;
-      ctx.fillStyle = css(S('#5f7d3a'));
-      for (let i = 0; i < r.h; i++) ctx.fillRect(Math.round(r.x + bend * (i / r.h) ** 2), r.y - i, 1, 1);
-      ctx.fillStyle = css(S('#6b4226')); ctx.fillRect(Math.round(r.x + bend), r.y - r.h - 1, 1, 2);
+    if (rainy && !sc.frozen && ps.R() < .75) { const [y, , x, w] = sc.waterRows[Math.floor(ps.R() * sc.waterRows.length)]; ps.ripples.push({ x: x + ps.R() * w, y, t: 0, s: 5 }); }
+  }
+  // სიცხეში ჰორიზონტთან ჰაერი „დნება“
+  function shimmer(time) {
+    for (let y = sc.yh - 16; y < sc.yh + 14; y++) { const k = 1 - Math.abs(y - sc.yh) / 17, off = Math.round(Math.sin(time * 5 + y * .8) * 1.5 * k); if (off) ctx.drawImage(cv, 0, y, W, 1, off, y, W, 1); }
+  }
+  function cloudShadows(time) {
+    if (o.kind !== 'partly' || night) return;
+    ctx.fillStyle = 'rgba(20,50,60,.13)';
+    for (let i = 0; i < 2; i++) { const w = W * (.5 + i * .3), x = (time * (3 + wf * 14) + i * W * .9) % (W + w * 2) - w, y = sc.yh + H * (.09 + i * .2), h = H * (.022 + i * .035); for (let j = -h; j < h; j++) { const q = Math.sqrt(1 - (j / h) ** 2) * w * .5 + Math.sin(j * 1.3) * 4; px(x - q, y + j, Math.round(q * 2), 1); } }
+  }
+  function band(f, time) { const w = W * 2, x = Math.round(((time * f.v * (1 + wf)) % w + w) % w); ctx.drawImage(f.cv, x - w, f.y); ctx.drawImage(f.cv, x, f.y); }
+
+  function drawPlants(time) {
+    for (const t of sc.trees) {
+      const a = t.amp * (.8 + wf * 2.2), sp = 1.1 + wf * 1.6, lean = wf * t.amp * 2.2, { cv: im, w, h } = t.spr, s = Math.sin(time * sp + t.ph) * a + lean, s2 = Math.sin(time * sp * 1.9 + t.ph) * a * .35;
+      // რიგები, რომლებიც ერთნაირად იხრება, ერთ ნაჭრად იხატება
+      let from = 0, cur = null; const at = y => { const f = 1 - y / h; return Math.round((s + s2 * Math.sin(y * .12)) * f * Math.sqrt(f)); };
+      for (let y = 0; y <= h; y++) { const q = y < h ? at(y) : NaN; if (cur === null) cur = q; else if (q !== cur) { ctx.drawImage(im, 0, from, w, y - from, t.x + cur, t.y + from, w, y - from); from = y; cur = q; } }
+      if (t.berries) { ctx.fillStyle = css(sc.S('#d8322f')); for (const [x, y] of t.berries) px(t.x + x, t.y + y, t.berryR, t.berryR); }
     }
-    // ბალახი და ყვავილები
-    const sp = 1.6 + wf * 2.5, amp = .5 + wf * 1.2, lean = wf * 1.6;
-    for (const b of sc.blades) {
-      const bend = (Math.sin(time * sp + b.ph + b.x * .15) * amp + lean) * Math.min(3, .4 + b.h * .18);
-      ctx.fillStyle = css(b.c);
-      for (let i = 1; i < b.h; i++) ctx.fillRect(Math.round(b.x + bend * (i / b.h) ** 2), b.y - i, 1, 1);
+    const sp = 1.6 + wf * 3, amp = .7 + wf * 1.5, lean = wf * 2.6;
+    const bend = (g, h) => (Math.sin(time * sp + g.ph * .3 + g.x * .06) * amp + lean) * Math.min(4, .3 + h * .11);
+    ctx.fillStyle = sc.reedC;
+    for (const r of sc.reeds) { const b = bend(r, r.h); for (let i = 0; i < r.h; i++) px(r.x + b * (i / r.h) ** 2, r.y - i); if (r.tail) { ctx.fillStyle = sc.reedD; px(r.x + b, r.y - r.h - 2, 1, 4); ctx.fillStyle = sc.reedC; } }
+    for (const g of sc.blades) {
+      const b = bend(g, g.h), m = Math.round(g.h * .45), q = Math.round(g.h * .28), n = g.h - m - q;
+      ctx.fillStyle = g.c; px(g.x, g.y - m, g.w, m); px(g.x + b * .4, g.y - m - q, g.w, q);
+      ctx.fillStyle = g.t; const n1 = Math.ceil(n / 2); px(g.x + b * .7, g.y - m - q - n1, 1, n1); px(g.x + b, g.y - g.h, 1, n - n1);
     }
     for (const f of sc.flowers) {
-      const bend = (Math.sin(time * sp + f.ph + f.x * .15) * amp + lean) * Math.min(3, .4 + f.h * .15);
-      ctx.fillStyle = css(S('#4c8c37'));
-      for (let i = 1; i < f.h; i++) ctx.fillRect(Math.round(f.x + bend * (i / f.h) ** 2), f.y - i, 1, 1);
-      const fx = Math.round(f.x + bend), fy = f.y - f.h;
-      ctx.fillStyle = css(f.c);
-      if (f.r >= 1.2) { disc(fx, fy, f.r, f.c, 1); ctx.fillStyle = css(f.cc); ctx.fillRect(fx, fy, 1, 1); }
-      else if (f.r >= .6) { ctx.fillRect(fx - 1, fy, 3, 1); ctx.fillRect(fx, fy - 1, 1, 3); ctx.fillStyle = css(f.cc); ctx.fillRect(fx, fy, 1, 1); }
-      else ctx.fillRect(fx, fy, 1, 1);
-    }
-    // პეპლები
-    for (const f of parts.flies) {
-      f.ph += dt;
-      const x = Math.round(f.x + Math.sin(f.ph * .7) * W * .12), y = Math.round(f.y + Math.sin(f.ph * 1.9) * 4), open = Math.sin(time * 18 + f.ph) > 0;
-      ctx.fillStyle = css(f.c); ctx.fillRect(x - (open ? 1 : 0), y, open ? 3 : 1, open ? 2 : 2);
-      ctx.fillStyle = 'rgba(40,30,30,.8)'; ctx.fillRect(x, y, 1, 1);
-    }
-    // ციცინათელები
-    for (const f of parts.fireflies) {
-      const a = Math.max(0, Math.sin(time * 1.3 + f.ph * 3)), x = Math.round(f.x + Math.sin(time * .4 + f.ph) * 6), y = Math.round(f.y + Math.cos(time * .5 + f.ph) * 3);
-      ctx.fillStyle = `rgba(220,255,120,${a * .25})`; ctx.fillRect(x - 1, y - 1, 3, 3);
-      ctx.fillStyle = `rgba(235,255,150,${a})`; ctx.fillRect(x, y, 1, 1);
-    }
-    // ფოთლები (ქარში ან შემოდგომაზე ხიდან ცვივა)
-    for (const l of parts.leaves) {
-      l.ph += dt * (l.fromTree ? 2 : 6);
-      if (l.fromTree) { l.y += l.v * dt; l.x += Math.sin(l.ph) * .4 - .15; if (l.y > H * .97) Object.assign(l, newLeaf(R, false)); }
-      else { l.x += l.v * dt; l.y += Math.sin(l.ph) * .6; if (l.x > W + 5) Object.assign(l, newLeaf(R, false)); }
-      ctx.fillStyle = css(S(l.c)); ctx.fillRect(Math.round(l.x), Math.round(l.y), Math.sin(l.ph) > 0 ? 2 : 1, 1);
-    }
-    // წვიმა
-    if (parts.drops.length) {
-      const slant = wf * .6;
-      ctx.fillStyle = o.phase === 'night' ? 'rgba(170,190,220,.55)' : 'rgba(225,238,250,.7)';
-      for (const d of parts.drops) {
-        d.y += d.v * dt; d.x += d.v * dt * slant;
-        for (let i = 0; i < d.len; i++) ctx.fillRect(Math.round(d.x - i * slant), Math.round(d.y - i), 1, 1);
-        if (d.y >= d.stop) {
-          if (parts.splashes.length < 60) parts.splashes.push({ x: Math.round(d.x), y: Math.round(d.stop), t: 0 });
-          Object.assign(d, newDrop(R, false));
-        }
-      }
-      ctx.fillStyle = 'rgba(230,240,250,.7)';
-      for (const s of parts.splashes) { s.t += dt; ctx.fillRect(s.x - 1, s.y - (s.t < .08 ? 1 : 0), 1, 1); ctx.fillRect(s.x + 1, s.y - (s.t < .08 ? 1 : 0), 1, 1); }
-      parts.splashes = parts.splashes.filter(s => s.t < .16);
-      // წრეები ტბორზე და გუბეებში
-      if (!sc.frozen && R() < dt * 6) parts.ripples.push({ x: pd.x + (R() - .5) * pd.rx * 1.4, y: pd.y + (R() - .5) * pd.ry, t: 0 });
-      for (const p of sc.puddles) if (R() < dt * 3) parts.ripples.push({ x: p.x + (R() - .5) * p.w, y: p.y, t: 0 });
-      ctx.fillStyle = 'rgba(235,245,255,.6)';
-      for (const r of parts.ripples) {
-        r.t += dt; const rr = 1 + r.t * 5;
-        ctx.fillRect(Math.round(r.x - rr), Math.round(r.y), 1, 1); ctx.fillRect(Math.round(r.x + rr), Math.round(r.y), 1, 1);
-        if (rr > 2) { ctx.fillRect(Math.round(r.x), Math.round(r.y - rr * .35), 1, 1); ctx.fillRect(Math.round(r.x), Math.round(r.y + rr * .35), 1, 1); }
-      }
-      parts.ripples = parts.ripples.filter(r => r.t < .45);
-    }
-    // თოვლი
-    for (const f of parts.flakes) {
-      f.y += f.v * (f.big ? 1.3 : 1) * dt; f.x += (Math.sin(time * 1.2 + f.ph) * 3 + wf * 14) * dt;
-      if (f.y > H) { f.y = -2; f.x = R() * W; } if (f.x > W) f.x -= W;
-      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(Math.round(f.x), Math.round(f.y), f.big ? 2 : 1, f.big ? 2 : 1);
-    }
-    // ნისლი
-    if (sc.fog) {
-      const off = (time * (1.5 + wf * 4)) % (W * 2);
-      ctx.drawImage(sc.fog, Math.round(off - W * 2), Math.round(H * .5)); ctx.drawImage(sc.fog, Math.round(off), Math.round(H * .5));
-      const off2 = (W * 2 - (time * 1.1) % (W * 2));
-      ctx.globalAlpha = .7; ctx.drawImage(sc.fog, Math.round(off2 - W * 2), Math.round(H * .66)); ctx.drawImage(sc.fog, Math.round(off2), Math.round(H * .66)); ctx.globalAlpha = 1;
-    }
-    // ელვის ციმციმი
-    if (parts.flash > 0) {
-      parts.flash -= dt;
-      const a = parts.flash > .25 || (parts.flash > .08 && parts.flash < .16) ? .45 : 0;
-      if (a) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(0, 0, W, H); }
-      if (parts.flash <= 0) parts.bolt = null;
+      const b = bend(f, f.h), m = f.h >> 1; ctx.fillStyle = sc.stem; px(f.x, f.y - m, 1, m); px(f.x + b * .5, f.y - f.h, 1, f.h - m);
+      if (f.leaf) { px(f.x + 1, f.y - m * .7, 2, 1); px(f.x - 2, f.y - m * .4, 2, 1); }
+      ctx.drawImage(f.spr.cv, Math.round(f.x + b * .8) - f.spr.c, f.y - f.h - f.spr.c);
     }
   }
 
-  function drawSunMoon(time) {
-    const ov = sc.m.ov;
-    if (o.phase === 'night') {
-      if (ov > .35) return;
-      const x = Math.round(W * .8), y = Math.round(H * .13), r = Math.max(4, Math.round(W * .035));
-      for (const [k, a] of [[3.2, .05], [2.2, .08], [1.5, .12]]) disc(x, y, r * k, [230, 235, 255], a);
-      disc(x, y, r, [246, 240, 210], 1);
-      ctx.fillStyle = 'rgba(200,190,160,.8)'; ctx.fillRect(x - 1, y - 1, 2, 1); ctx.fillRect(x + 1, y + 2, 1, 1); ctx.fillRect(x - 2, y + 1, 1, 1);
-      return;
+  function drawLife(time, dt) {
+    for (const f of ps.flies) {
+      f.ph += dt; const x = f.x + Math.sin(f.ph * .7) * W * .12, y = f.y + Math.sin(f.ph * 1.9) * 7, open = Math.sin(time * 16 + f.ph) > -.2;
+      ctx.fillStyle = f.c; if (open) { px(x - 2, y - 1, 2, 2); px(x + 1, y - 1, 2, 2); px(x - 1, y + 1); px(x + 1, y + 1); } else { px(x - 1, y - 2, 1, 3); px(x + 1, y - 2, 1, 3); }
+      ctx.fillStyle = 'rgba(40,30,30,.85)'; px(x, y - 1, 1, 3);
     }
-    if (!['clear', 'partly'].includes(o.kind)) return;
-    const low = o.phase === 'dawn' || o.phase === 'dusk';
-    const x = Math.round(W * (o.phase === 'dawn' ? .2 : .8)), y = Math.round(H * (low ? .4 : .13));
-    const r = Math.max(5, Math.round(W * (low ? .06 : .045)));
-    const col = low ? [255, 170, 90] : [255, 222, 110], core = low ? [255, 214, 140] : [255, 246, 200];
-    const pulse = 1 + Math.sin(time * 1.4) * .06;
-    for (const [k, a] of [[3.4, .06], [2.4, .1], [1.6, .18]]) disc(x, y, r * k * pulse, col, a * (1 - ov * 2));
-    disc(x, y, r, col, 1); disc(x - r * .2, y - r * .2, r * .62, core, 1);
+    for (const f of ps.fireflies) {
+      const a = Math.max(0, Math.sin(time * 1.3 + f.ph * 3)), x = f.x + Math.sin(time * .4 + f.ph) * 10, y = f.y + Math.cos(time * .5 + f.ph) * 5;
+      disc(Math.round(x), Math.round(y), 3, [205, 255, 110], a * .16); ctx.fillStyle = `rgba(220,255,130,${a * .5})`; px(x - 1, y, 3, 1); px(x, y - 1, 1, 3); ctx.fillStyle = `rgba(250,255,200,${a})`; px(x, y);
+    }
+    for (const s of ps.seeds) { s.x += (2 + wf * 14) * dt; s.y += Math.sin(time * .6 + s.ph) * .06; if (s.x > W) s.x = 0; ctx.fillStyle = `rgba(255,250,220,${.25 + .4 * Math.sin(time * 1.4 + s.ph) ** 2})`; px(s.x, s.y); }
+    for (const g of ps.glitter) { g.y += g.v * dt * 2; g.x += Math.sin(time * .7 + g.ph) * .1 + wf * 8 * dt; if (g.y > H) g.y = H * .1; if (g.x > W) g.x = 0; star(g, Math.sin(time * 2.6 + g.ph * 5), time); }
+    for (const g of ps.sparkle) star(g, Math.sin(time * 1.7 + g.ph * 7) - .25, time);
+    for (const l of ps.leaves) {
+      l.ph += dt * (l.tree ? 2.4 : 7);
+      if (l.tree) { l.y += l.v * dt; l.x += (Math.sin(l.ph) * 9 + 3 + wf * 20) * dt; if (l.y > H * .97) newLeaf(l); } else { l.x += l.v * dt; l.y += Math.sin(l.ph) * 1.1; if (l.x > W + 5) newLeaf(l); }
+      ctx.fillStyle = l.c; Math.sin(l.ph) > 0 ? px(l.x, l.y, l.s + 1, l.s) : px(l.x, l.y, l.s, l.s + (l.s > 1 ? 1 : 0));
+    }
+    // ქარის ხვეულები
+    for (const g of ps.gusts) {
+      g.t += dt; if (g.t < 0) continue; if (!g.x || g.t > 1.9) { g.t = 0; g.x = W * (ps.R() * .7 - .1) || 1; g.y = H * (.16 + ps.R() * .6); }
+      const head = g.t / 1.5, L = W * .42; for (let i = 0; i < 46; i++) { const u = i / 46; if (u > head || u < head - .55) continue; const c = u > .72 ? (u - .72) / .28 * 5.4 : 0, r = H * .02; ctx.fillStyle = `rgba(255,255,255,${.6 * (1 - (head - u) / .55)})`; px(g.x + Math.min(u, .72) * L + (c ? Math.sin(c) * r * (1 - c * .09) : 0), g.y + Math.sin(u * 5) * 2 - (c ? (1 - Math.cos(c)) * r * (1 - c * .09) : 0), 2, 1); }
+    }
+  }
+  function star(g, a) { if (a <= .35) return; ctx.fillStyle = `rgba(255,255,255,${a})`; px(g.x, g.y); if (a > .86) { ctx.fillStyle = `rgba(255,255,255,${a * .55})`; px(g.x - 1, g.y, 3, 1); px(g.x, g.y - 1, 1, 3); } }
+
+  const slant = wf * .55;
+  function rainColor(a) { return night ? `rgba(160,182,225,${a * .8})` : `rgba(226,238,250,${a})`; }
+  function drawRain(time, dt) {
+    if (!rainy) return;
+    for (const d of ps.drops) {
+      if (d.front) continue; d.y += d.v * dt; d.x += d.v * dt * slant;
+      ctx.fillStyle = rainColor(d.a); streak(d);
+      if (d.y >= d.stop) { if (ps.splashes.length < 90 && d.x > 0 && d.x < W) ps.splashes.push({ x: Math.round(d.x), y: Math.round(d.stop), t: 0, k: (d.stop - sc.yh) / (H - sc.yh) }); newDrop(d); }
+    }
+    ctx.fillStyle = rainColor(.75);
+    for (const s of ps.splashes) { s.t += dt; const r = 1 + s.t * 14 * (.4 + s.k), up = Math.sin(Math.min(1, s.t / .2) * Math.PI) * (1 + s.k * 2.5); px(s.x - r, s.y - up); px(s.x + r, s.y - up); if (s.k > .4) px(s.x, s.y - up * 1.5); }
+    ps.splashes = ps.splashes.filter(s => s.t < .2);
+    if (!sc.frozen) for (const p of sc.puddles) if (ps.R() < dt * (o.kind === 'drizzle' ? 3 : 8)) ps.ripples.push({ x: p.x + (ps.R() - .5) * p.w * 1.3, y: p.y + (ps.R() - .5) * p.h * .8, t: 0, s: p.w * .7 });
+    for (const r of ps.ripples) { r.t += dt; const q = 1 + r.t * r.s * 1.6; ctx.fillStyle = `rgba(240,248,255,${.6 * (1 - r.t / .55)})`; for (let a = 0; a < 12; a++) px(r.x + Math.cos(a / 6 * Math.PI) * q, r.y + Math.sin(a / 6 * Math.PI) * q * .28); }
+    ps.ripples = ps.ripples.filter(r => r.t < .55);
+  }
+  function streak(d) { if (slant < .12) px(d.x, d.y - d.len, 1, d.len); else for (let i = 0; i < d.len; i++) px(d.x - i * slant, d.y - i); }
+  function frontRain(dt) { if (rainy) for (const d of ps.drops) if (d.front) { d.y += d.v * dt; d.x += d.v * dt * slant; ctx.fillStyle = rainColor(d.a); streak(d); if (d.y >= d.stop) newDrop(d); } }
+  function drawSnow(time, dt, isFront) {
+    const drift = o.kind === 'blizzard' ? 150 : wf * 42;
+    for (const f of ps.flakes) {
+      if ((f.z === 2) !== isFront) continue;
+      f.y += f.v * dt; f.x += (Math.sin(time * 1.1 + f.ph) * (5 + f.z * 3) + drift * (.6 + f.z * .35)) * dt;
+      if (f.y > f.stop) newFlake(f); if (f.x > W + 3) f.x -= W + 6;
+      ctx.fillStyle = night ? 'rgba(206,218,245,.9)' : `rgba(255,255,255,${[.78, .95, .96][f.z]})`;
+      if (o.kind === 'blizzard' && f.z) { px(f.x - 3, f.y - 1, 3, 1); px(f.x, f.y, 2, 1); }
+      else if (f.z === 2) { px(f.x - 1, f.y, 3, 1); px(f.x, f.y - 1, 1, 3); if (f.ph > 3) { px(f.x - 1, f.y - 1, 3, 3); } }
+      else if (f.z) px(f.x, f.y, 2, 2); else px(f.x, f.y);
+    }
+  }
+  // სიცივეში პირიდან ორთქლი ამოდის (სახე სცენის ცენტრშია, ~0.18H-ზე)
+  function drawBreath(time, dt) {
+    if (o.temp > 3 || still) return;
+    ps.nextBreath -= dt; if (ps.nextBreath <= 0) { ps.nextBreath = 3.4; for (let i = 0; i < 9; i++) ps.breath.push({ x: W * .5 + 1, y: H * .183, vx: 5 + ps.R() * 9 + wf * 16, vy: -1 - ps.R() * 4, t: -i * .05 }); }
+    for (const b of ps.breath) { b.t += dt; if (b.t < 0) continue; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= .97; disc(Math.round(b.x), Math.round(b.y), 1 + b.t * 2.6, [240, 246, 255], .26 * (1 - b.t / 1.5)); }
+    ps.breath = ps.breath.filter(b => b.t < 1.5);
   }
   function disc(cx, cy, r, c, a) {
     ctx.fillStyle = css(c, a);
-    for (let y = Math.floor(-r); y <= r; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, r * r - y * y))); ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1); }
-  }
-  function boltPath(R) {
-    const pts = []; let x = Math.round(W * (.15 + R() * .7)), y = Math.round(H * .12);
-    while (y < H * .45) { pts.push([x, y]); y += 1; if (R() < .45) x += R() < .5 ? -1 : 1; if (R() < .06) { let bx = x, by = y; for (let i = 0; i < 5; i++) { bx += 1; by += 1; pts.push([bx, by]); } } }
-    return pts;
-  }
-  function drawTree(tr, time) {
-    const { S } = sc;
-    if (tr.trunk) {
-      const k = tr.trunk;
-      ctx.fillStyle = css(S('#6b4a30')); ctx.fillRect(k.x, k.y, k.w, k.h);
-      ctx.fillStyle = css(S('#4a321f')); if (k.w > 1) ctx.fillRect(k.x + k.w - 1, k.y, 1, k.h);
-      if (k.branches) {
-        ctx.fillStyle = css(S('#5a3d26'));
-        const sway = Math.round(Math.sin(time * (1 + wf) + tr.ph) * tr.amp * .4);
-        for (let i = 0; i < k.size * .9; i++) {
-          ctx.fillRect(k.x - Math.round(i * .8) + Math.round(sway * i / k.size), k.y + Math.round(k.size * .2) - i, 1, 1);
-          ctx.fillRect(k.x + k.w + Math.round(i * .7) + Math.round(sway * i / k.size), k.y + Math.round(k.size * .1) - i, 1, 1);
-          if (i < k.size * .6) ctx.fillRect(k.x + Math.round(k.w / 2) + Math.round(sway * i / k.size), k.y - i, 1, 1);
-        }
-      }
-    }
-    const a = tr.amp * (1 + wf * 1.8), sp = 1.1 + wf * 1.5, lean = wf * tr.amp * 1.2;
-    const { cv, w, h } = tr.spr;
-    for (let y = 0; y < h; y++) {
-      const f = 1 - y / tr.crownH;
-      const off = Math.round((Math.sin(time * sp + tr.ph) * a + lean) * Math.max(0, f));
-      ctx.drawImage(cv, 0, y, w, 1, tr.x + off, tr.y + y, w, 1);
-    }
+    for (let y = -Math.floor(r); y <= r; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, r * r - y * y))); ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1); }
   }
 
   function loop(ts) {
@@ -610,8 +271,8 @@ export function mountLandscape(stage, opts) {
     if (!still) requestAnimationFrame(loop);
     if (!visible || document.hidden) return;
     if (ts - last < 1000 / FPS - 2) return;
-    const dt = last ? Math.min(.1, (ts - last) / 1000) : 1 / FPS; last = ts;
-    draw((ts - t0) / 1000, dt);
+    const dt = last ? Math.min(.1, (ts - last) / 1000) : 1 / FPS; last = ts; clock += dt;
+    draw(clock, dt);
   }
   const ro = new ResizeObserver(() => { setup(); if (still) draw(0, 0); });
   const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; });

@@ -13,15 +13,17 @@ const DEFAULT_TZ = 'Asia/Tbilisi';
 // MET-ის ხატულის სახელი (symbol_code, მაგ. "lightrainshowers_day") -> ჩვენი მდგომარეობა
 function toCondition(symbol) {
   const s = String(symbol || '').replace(/_(day|night|polartwilight)$/, '');
+  if (s.includes('sleet')) return 'sleet';
+  if (s.startsWith('heavysnow')) return 'heavy_snow';
+  if (s.includes('snow')) return 'snow';
   if (s.includes('thunder')) return 'storm';
-  if (s.includes('snow') || s.includes('sleet')) return 'snow';
   if (s.startsWith('heavyrain')) return 'heavy_rain';
   if (s.startsWith('lightrain')) return 'drizzle';
   if (s.startsWith('rain')) return 'rain';
   return { clearsky: 'clear', fair: 'clear', partlycloudy: 'partly_cloudy', fog: 'fog' }[s] || 'cloudy';
 }
 // რაც უფრო მაღალია, მით უფრო მნიშვნელოვანია ჩაცმისთვის
-const SEVERITY = ['clear', 'partly_cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'heavy_rain', 'snow', 'storm'];
+const SEVERITY = ['clear', 'partly_cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'heavy_rain', 'sleet', 'snow', 'heavy_snow', 'storm'];
 
 export function validTz(tz) {
   try { if (tz) { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } } catch { /* არასწორი */ }
@@ -108,6 +110,8 @@ export function normalize(series, { lat, lon, tz }) {
       feels_like: feelsLike(d.air_temperature, d.relative_humidity, d.wind_speed),
       rain_chance: rainChance(n),
       condition: toCondition(n.summary?.symbol_code),
+      showers: /showers/.test(n.summary?.symbol_code), // ხანმოკლე ნალექი: შუალედში მზე ანათებს
+      thunder: /thunder/.test(n.summary?.symbol_code),
       wind: Math.round(d.wind_speed * 3.6), // მ/წ -> კმ/სთ
       humidity: d.relative_humidity,
     };
@@ -125,7 +129,7 @@ export function normalize(series, { lat, lon, tz }) {
   return {
     timezone: tz,
     current: {
-      temp: h0.temp, feels_like: h0.feels_like, condition: h0.condition, wind: h0.wind, humidity: h0.humidity,
+      temp: h0.temp, feels_like: h0.feels_like, condition: h0.condition, wind: h0.wind, humidity: h0.humidity, showers: h0.showers, thunder: h0.thunder,
       time: localTime(now, tz), // ადგილობრივი დრო (სცენის დღე/ღამისთვის)
     },
     // მზის ამოსვლა/ჩასვლა დღეს (ადგილობრივი დრო): სცენაში განთიადი, დაისი და ღამე
@@ -137,7 +141,7 @@ export function normalize(series, { lat, lon, tz }) {
       rain_chance: max('rain_chance'), wind_max: max('wind'),
       rainy_hours: hours.filter(x => x.rain_chance >= 50).length,
     },
-    hours: hours.map(({ humidity, ...h }) => h),
+    hours: hours.map(({ humidity, showers, thunder, ...h }) => h),
   };
 }
 

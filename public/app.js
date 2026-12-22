@@ -308,7 +308,15 @@ async function loadWeather(view) {
 }
 
 const COND_ICON = { clear: '☀️', partly_cloudy: '⛅', cloudy: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️',
-  heavy_rain: '🌧️', snow: '🌨️', storm: '⛈️' };
+  heavy_rain: '🌧️', sleet: '🌨️', snow: '🌨️', heavy_snow: '❄️', blizzard: '🌬️', storm: '⛈️' };
+// რა ამინდია ახლა, სიტყვებით და ხატულით: ქარიანი თოვა ქარბუქია, ხოლო ყინვა, სიცხე და ძლიერი ქარი ცალკე ეწერება
+const isBlizzard = cur => ['snow', 'heavy_snow'].includes(cur.condition) && cur.wind >= 30;
+function condText(cur) {
+  const c = isBlizzard(cur) ? 'blizzard' : cur.condition;
+  const extra = cur.temp <= -1 && !/snow|sleet/.test(cur.condition) ? '❄️ ' + t('extra_frost') : cur.temp >= 32 ? '🔥 ' + t('extra_heat')
+    : cur.wind >= 40 && c !== 'blizzard' ? '💨 ' + t('extra_wind') : '';
+  return `${COND_ICON[c] || ''} ${t('cond_' + c)}${extra && ` · ${extra}`}`;
+}
 
 function renderWeather(view) {
   const f = state.forecast, cur = f.current, n = f.next24;
@@ -316,7 +324,7 @@ function renderWeather(view) {
   $('#wx', view).innerHTML = `
     <div class="weather">
       <div class="temp">${Math.round(cur.temp)}°</div>
-      <div><div class="cond">${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}</div>
+      <div><div class="cond">${condText(cur)}</div>
         <div class="muted small">${t('feels_like', { t: Math.round(cur.feels_like) })} · ${t('wind', { w: Math.round(cur.wind) })}</div></div>
     </div>
     <div class="next24">
@@ -488,7 +496,8 @@ async function makeIcons(view) {
 // „ტანსაცმლის არჩევა“ -> AI არჩევს ჩაცმულობას, ნახატები (საჭიროებისას იხატება) კაცუნას ეცმევა.
 function sceneKind(cur) {
   const c = cur.condition;
-  return { storm: 'storm', heavy_rain: 'rain', rain: 'rain', drizzle: 'drizzle', snow: 'snow', fog: 'fog',
+  if (isBlizzard(cur)) return 'blizzard';
+  return { storm: 'storm', heavy_rain: 'heavy', sleet: 'sleet', heavy_snow: 'snow', rain: 'rain', drizzle: 'drizzle', snow: 'snow', fog: 'fog',
     cloudy: 'cloudy', partly_cloudy: 'partly', clear: 'clear' }[c] || 'cloudy';
 }
 async function sceneCoords() {
@@ -515,7 +524,7 @@ async function renderScene(view, { choose = false } = {}) {
   const windy = (cur?.wind ?? 0) >= 20;
   const phase = f ? dayPhase(f) : 'day', night = phase === 'night';
   box.innerHTML = `<div class="scene sky-${kind}${night ? ' night' : ''}${phase === 'dusk' || phase === 'dawn' ? ' ' + phase : ''}${windy ? ' windy' : ''}${cur && cur.temp < 8 ? ' cold' : ''}">
-      ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
+      ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${condText(cur)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
       <div class="figure-wrap">${manHtml()}</div>
       <button type="button" class="figure-btn" title="${esc(t('figure_change'))}" aria-label="${esc(t('figure_change'))}"><span class="figure-mini face-${state.user?.figure === 'woman' ? 'man' : 'woman'}"></span><span aria-hidden="true">⇄</span></button>
@@ -526,7 +535,8 @@ async function renderScene(view, { choose = false } = {}) {
       <button class="big" id="dress">👕 ${t('choose_clothes')}</button>
       <div id="dressed" class="stack"></div></div>` : ''}`;
   // ცოცხალი ბუნება კაცუნას უკან: ამინდის, დღე-ღამის და სეზონის მიხედვით (public/landscape.js)
-  mountLandscape($('.scene', box), { kind, phase, season: seasonOf(f, state.coords?.lat), wind: cur?.wind ?? 8, temp: cur?.temp ?? 15 });
+  mountLandscape($('.scene', box), { kind, phase, season: seasonOf(f, state.coords?.lat), wind: cur?.wind ?? 8, temp: cur?.temp ?? 15,
+    showers: cur?.showers, thunder: cur?.thunder, heavySnow: cur?.condition === 'heavy_snow' });
   attach3d($('.pxman', box), $('.scene', box)); // თითით/მაუსით ტრიალი (public/man3d.js)
   $('.figure-btn', box).onclick = pickFigure;
   if (!choose) return;

@@ -227,15 +227,16 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .scene.sky-partly { background: linear-gradient(#79b8ea, #d3e9f8 75%); }
 .scene.sky-cloudy { background: linear-gradient(#9fb3c4, #dde4ea 75%); }
 .scene.sky-fog { background: linear-gradient(#c4ccd2, #eef0f1 75%); }
-.scene.sky-drizzle, .scene.sky-rain { background: linear-gradient(#6f8193, #b9c5cf 75%); }
+.scene.sky-drizzle, .scene.sky-rain, .scene.sky-heavy, .scene.sky-sleet { background: linear-gradient(#6f8193, #b9c5cf 75%); }
 .scene.sky-storm { background: linear-gradient(#3e4859, #8692a1 75%); }
-.scene.sky-snow { background: linear-gradient(#b6c8d8, #eef4f8 75%); }
+.scene.sky-snow, .scene.sky-blizzard { background: linear-gradient(#b6c8d8, #eef4f8 75%); }
 .scene.night { background: linear-gradient(#0f1b3a, #34466e 75%); }
 /* კაცუნა სცენის შუქზე: ღამით ჩაბნელებული, დაისზე და განთიადზე თბილი */
 .scene.night .figure-wrap { filter: brightness(.72) saturate(.8) hue-rotate(-8deg); }
 .scene.dusk .figure-wrap, .scene.dawn .figure-wrap { filter: sepia(.18) saturate(1.1); }
 .scene .landscape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
   image-rendering: pixelated; image-rendering: crisp-edges; }
+.scene .landscape.front { z-index: 4; }
 .scene .figure-wrap { position: absolute; left: 50%; bottom: 10%; height: 82%; aspect-ratio: 87 / 254; transform: translateX(-50%); z-index: 3; }
 /* პიქსელური კაცუნა (pxman.js) */
 .pxman { position: relative; width: 100%; height: 100%; transform-origin: 50% 98%; }
