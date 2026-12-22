@@ -1,14 +1,7 @@
-// პიქსელური კაცუნა 3D-ში: თითით ან მაუსით ტრიალებს, ჩანს გვერდიდან და ზურგიდანაც.
-// როგორ: ყოველი რიგი (პიქსელის ხაზი) სხეულის ნაწილისთვის (თავი, ტანი, ხელი, ფეხი...) არის ოვალი,
-// რომლის წინა ზედაპირი წინა ნახატიდან იღებს ფერს, უკანა ზურგის ნახატიდან (public/man/*-back.png).
-// ტანსაცმელი იმავე ოვალებს ოდნავ დიდად ეკვრის. დახატვა ხდება 87x254 ბადეზე (იგივე პიქსელები),
-// ბოლოს გარე კონტური თავიდან ივლება, ამიტომ ნებისმიერ კუთხეზე პიქსელ-არტად რჩება.
-const MW = 87, MH = 254, CX = MW / 2, OX = 3, OY = 44;
-const OUTLINE = (255 << 24) | (37 << 16) | (22 << 8) | 26; // rgb(26,22,37), little-endian Uint32
+// კაცუნა 3D-ში: თითით ან მაუსით ტრიალებს, ჩანს გვერდიდან და ზურგიდანაც.
+// სხეული და დახატვა body3d.js-შია; აქ არის ტანსაცმელი (ნივთის ნახატი სხეულის ფორმას ეკვრის) და ტრიალი/ბარი.
+import { MW, MH, S, RW, RH, OX, OY, CX, MAT, PART, Cloud, bodyCloud, groupOf, armSlice, newBuffers, render } from './body3d.js';
 
-const loadImg = src => new Promise((ok, fail) => {
-  const im = new Image(); im.onload = () => ok(im); im.onerror = fail; im.src = src;
-});
 function grid(src, rect) { // სურათი -> 87x254 RGBA ბადე (უახლოესი პიქსელით)
   const cv = document.createElement('canvas'); cv.width = MW; cv.height = MH;
   const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingEnabled = false;
@@ -19,45 +12,6 @@ const alpha = c => c >>> 24;
 const luma = c => 0.3 * (c & 255) + 0.59 * (c >> 8 & 255) + 0.11 * (c >> 16 & 255);
 const nearOutline = c => Math.abs((c & 255) - 26) + Math.abs((c >> 8 & 255) - 22) + Math.abs((c >> 16 & 255) - 37) < 30;
 
-let base = null; // სხეულის ნახატები (ერთხელ იტვირთება)
-async function loadBase() {
-  if (base) return base;
-  const [bf, bb, hf, hb, pm] = await Promise.all(['/man/body.png', '/man/body-back.png', '/man/head.png', '/man/head-back.png', '/man/parts.png']
-    .map(loadImg));
-  const parts = grid(pm).map(c => c & 255);
-  return (base = { bf: grid(bf), bb: grid(bb), hf: grid(hf), hb: grid(hb), parts });
-}
-
-// სხეულის ნაწილის განივკვეთი რიგში: a ნახევარსიგანე -> { b სიღრმე, cz წინ წაწევა, n ფორმა (2 ოვალი, მეტი = კუთხოვანი) }
-// წინა (bf) და უკანა (bk) სიღრმე ცალ-ცალკეა, რომ გვერდიდან ადამიანის ფორმა ჩანდეს: მკერდი, მუცელი, წელის მოხრა, უკანალი, წვივი
-const lerpTab = (tab, v) => {
-  if (v <= tab[0][0]) return tab[0].slice(1);
-  for (let i = 1; i < tab.length; i++) if (v <= tab[i][0]) {
-    const [y0, ...a] = tab[i - 1], [y1, ...b] = tab[i], k = (v - y0) / (y1 - y0), e = k * k * (3 - 2 * k);
-    return a.map((x, j) => x + (b[j] - x) * e);
-  }
-  return tab[tab.length - 1].slice(1);
-};
-//            sy   წინ  უკან
-const TORSO = [[-3, 6, 6.5], [4, 9, 10], [12, 12.5, 12], [22, 14.5, 12.5], [32, 13.5, 11], [44, 12, 9.5], [56, 11.5, 10],
-  [66, 11.5, 12.5], [76, 11, 14.5], [84, 10, 12]];
-const LEG = [[70, 1.1, 1.15], [110, 1.1, 1.05], [130, 1, 0.95], [140, 1.05, 0.9], [152, 0.95, 1.3], [168, 0.95, 1.2], [185, 0.95, 0.95]];
-const HEAD = [[-44, 1, 1.15], [-30, 1.05, 1.2], [-20, 1.1, 1.05], [-10, 1.05, 0.85], [-4, 0.95, 0.8]];
-const fb = (f, k, n = 2) => ({ b: (f + k) / 2, cz: (f - k) / 2, n });
-function partShape(p, a, y) {
-  const sy = y - OY; // sweater-ის კოორდინატები (tools/draw-man.py)
-  switch (p) {
-    case 1: { const [f, k] = lerpTab(HEAD, sy); return fb(a * f, a * k); }   // თავი: კეფა უკან, სახე წინ
-    case 10: return { b: Math.min(a, 1.6), cz: -2, n: 2 };                     // ყური
-    case 2: return fb(a * 0.95, a * 1.05);                                     // კისერი
-    case 3: { const [f, k] = lerpTab(TORSO, sy); return fb(Math.min(f, a * 1.1), Math.min(k, a * 1.1)); } // ტანი
-    case 4: case 5: return fb(a * (sy > 79 ? 0.9 : 1.1), a * (sy > 79 ? 0.9 : 1.1)); // ხელი / მტევანი
-    case 6: case 7: { const [f, k] = lerpTab(LEG, sy); return fb(a * f, a * k); } // ფეხი: მუხლი წინ, წვივი უკან
-    case 8: case 9: { const t = Math.max(0, Math.min(1, (sy - 191) / 15)); // ტერფი წინ არის წაწეული
-      return { b: a * 0.9 + t * 6, cz: t * 4.5, n: 2.2 }; }
-  }
-  return { b: a * 0.8, cz: 0, n: 2 };
-}
 // ოვალის კონტური (აბსოლუტური x, z, წინაა თუ არა), საათის ისრის საწინააღმდეგოდ: მარჯვნიდან წინ, მარცხნივ, უკან
 function ovalPoly(x0, x1, { b, cz, n }) {
   const a = (x1 - x0 + 1) / 2, cx = x0 + a, out = [];
@@ -81,42 +35,47 @@ function isPatterned(tex) {
   return rows > 10 && hit > rows * 0.6;
 }
 
-// ზედაპირის წერტილები: რიგის ერთი მონაკვეთი (x0..x1) ოვალურ კონტურად, თანაბარი ბიჯით
-const P = { x: [], z: [], nx: [], nz: [], y: [], c: [], c2: [], bias: [], lid: [] };
-function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null, medSide = lid > 1 && lid < 255) {
+// ნახატის მუქი გარე ხაზი გვერდით კედელზე ფერად არ გამოდგება (გვერდიდან შავი იქნებოდა): კიდის მუქ პიქსელებს
+// უახლოესი შიდა ქსოვილის ფერი ეძლევა. კონტური დახატვისას თავიდან ივლება
+function noOutline(tex) {
+  const solid = o => alpha(tex[o]) >= 128, out = tex.slice();
+  let near = new Uint8Array(tex.length); // კიდესთან (3 პიქსელში)
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    if (!solid(y * MW + x)) continue;
+    for (let k = -3; k <= 3 && !near[y * MW + x]; k++) if (x + k < 0 || x + k >= MW || y + k < 0 || y + k >= MH || !solid(y * MW + x + k) || !solid((y + k) * MW + x)) near[y * MW + x] = 1;
+  }
+  let todo = [];
+  for (let o = 0; o < tex.length; o++) if (near[o] && solid(o) && (nearOutline(tex[o]) || luma(tex[o]) < 38)) todo.push(o);
+  const bad = new Set(todo);
+  for (let r = 0; r < 5 && todo.length; r++) {
+    const set = [];
+    for (const o of todo) for (const p of [o - 1, o + 1, o - MW, o + MW]) if (tex[p] !== undefined && solid(p) && !bad.has(p)) { set.push([o, out[p]]); break; }
+    if (!set.length) break;
+    for (const [o, v] of set) { out[o] = v; bad.delete(o); }
+    todo = todo.filter(o => bad.has(o));
+  }
+  return out;
+}
+// რიგის ტიპური (მედიანური) ფერი x0..x1-ში, მეზობელ რიგებთან ერთად (ერთ რიგზე დაყრდნობა ზოლებს ტოვებს)
+function typical(tex, y, x0, x1, dy = 3) {
+  const cs = [];
+  for (let t = Math.max(0, y - dy); t <= Math.min(MH - 1, y + dy); t++) for (let x = x0; x <= x1; x++) { const v = tex[t * MW + x]; if (alpha(v) >= 128) cs.push(v); }
+  if (!cs.length) return 0;
+  cs.sort((p, q) => luma(p) - luma(q));
+  return cs[Math.floor(cs.length * 0.6)];
+}
+
+// ზედაპირის ერთი რიგი: x0..x1 მონაკვეთი დახურულ კონტურად (sh.poly ან ოვალი sh.b, sh.cz, sh.n)
+// ny(x, წინაა) -> ზედაპირის დახრა ზემოთ/ქვემოთ (ჩრდილისთვის)
+let cloud = null;
+function ring(y, x0, x1, sh, front, back, lid, bias, part, sideF, sideB, ny) {
   const pts = sh.poly || (sh.b > 0 ? ovalPoly(x0, x1, sh) : null);
   if (!pts) return;
-  // კიდის მუქი კონტური ფერად არ გამოდგება (გვერდიდან მთლიანად შავი იქნებოდა): ვიღებთ შიდა პიქსელს
-  const row = y * MW;
-  // რიგის ტიპური (მედიანური) ფერი; მისი ნახევარზე მუქი კიდის პიქსელები კონტურია
-  const med = tex => {
-    const cs = [];
-    for (let x = x0; x <= x1; x++) { const v = tex[row + x]; if (alpha(v) >= 128) cs.push(v); }
-    if (!cs.length) return 0;
-    cs.sort((p, q) => luma(p) - luma(q));
-    return cs[Math.floor(cs.length * 0.6)];
-  };
-  const mF = med(front), dark = Math.min(70, luma(mF) * 0.55), maxSkip = medSide ? 3 : 2;
-  const inner = tex => {
-    let lo = x0, hi = x1;
-    for (let k = 0; k < maxSkip && hi - lo >= 3 && (luma(tex[row + lo]) < dark || nearOutline(tex[row + lo])); k++) lo++;
-    for (let k = 0; k < maxSkip && hi - lo >= 3 && (luma(tex[row + hi]) < dark || nearOutline(tex[row + hi])); k++) hi--;
-    return [lo, hi];
-  };
-  const [lo, hi] = inner(front), [loB, hiB] = inner(back);
-  // გვერდითი კედლის ფერი (მხოლოდ ტანსაცმელს): ტიპური ფერი, რომ კიდის ნაკერები ზოლებად არ გაიწელოს
-  const sideF = medSide ? mF : 0, sideB = medSide ? med(back) || sideF : 0;
-  const step = 0.42;
-  // ზოლიანი/უჯრედიანი ნივთი: გვერდით კედელზე ერთი ფერის მაგივრად იგივე ნახატია, გვერდიდან „დაპროექტებული“ (სვეტი
-  // სიღრმეზეა დამოკიდებული), ამიტომ ზოლები სწორია. ვიღებთ ზურგის ნახატს: იქ ღილები და ჯიბე არ არის
-  const mid = (x0 + x1 + 1) / 2;
+  const row = y * MW, step = 0.5, mid = (x0 + x1 + 1) / 2, N = pts.length, list = [];
   let acc = step;
-  const N = pts.length;
   for (let i = 1; i < N; i++) {
-    const [xa, za] = pts[i - 1], [xb, zb, isFront] = pts[i];
-    const L = Math.hypot(xb - xa, zb - za);
-    // ნორმალი კონტურის მიმართულებიდან (გარეთ)
-    const [xp, zp] = pts[Math.max(0, i - 2)], [xn, zn] = pts[Math.min(N - 1, i + 1)];
+    const [xa, za] = pts[i - 1], [xb, zb, isFront] = pts[i], L = Math.hypot(xb - xa, zb - za);
+    const [xp, zp] = pts[Math.max(0, i - 2)], [xn, zn] = pts[Math.min(N - 1, i + 1)]; // ნორმალი კონტურის მიმართულებიდან
     let nx = zn - zp, nz = -(xn - xp);
     const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
     acc += L;
@@ -124,19 +83,28 @@ function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null,
       acc -= step;
       const k = 1 - acc / (L || 1), x = xa + (xb - xa) * k, z = za + (zb - za) * k;
       const raw = Math.max(x0, Math.min(x1, Math.floor(x)));
-      if (hide && hide[row + raw]) continue; // ტანსაცმლის ქვეშაა: არსაიდან ჩანს
-      let color = isFront ? front[row + Math.max(lo, Math.min(hi, raw))] : back[row + Math.max(loB, Math.min(hiB, raw))];
-      if (alpha(color) < 128) color = front[row + Math.max(lo, Math.min(hi, raw))];
-      if (alpha(color) < 128) continue;
-      // გვერდიდან ყურებისას (კადრში კუთხე > 15°) გვერდითი კედელი რიგის ტიპურ ფერს იღებს
-      let side = Math.abs(nx) > 0.5 && sideF ? (isFront ? sideF : sideB) : color;
-      if (sh.pattern && Math.abs(nx) > 0.5) {
-        const v = back[row + Math.max(loB, Math.min(hiB, Math.floor(mid + z)))];
-        side = alpha(v) >= 128 && luma(v) >= dark && !nearOutline(v) ? v : side;
+      let color = (isFront ? front : back)[row + raw];
+      if (alpha(color) < 128) color = front[row + raw];
+      if (alpha(color) < 128 && !isFront) color = sideB;
+      if (alpha(color) < 128) { list.push(null); continue; }
+      // გვერდიდან ყურებისას გვერდითი კედელი რიგის ტიპურ ფერს იღებს (კიდის ნაკერები ზოლებად არ იწელება)
+      let side = Math.abs(nx) > 0.6 && sideF ? (isFront ? sideF : sideB) : color;
+      if (sh.pattern && Math.abs(nx) > 0.5) { // ზოლიანი/უჯრედიანი: იგივე ნახატი გვერდიდან „დაპროექტებული“ (ზურგიდან: იქ ღილები არ არის)
+        const v = back[row + Math.max(x0, Math.min(x1, Math.floor(mid + z)))];
+        if (alpha(v) >= 128 && !nearOutline(v)) side = v;
       }
       if (sh.side && Math.abs(nx) > 0.45) side = sh.side(z) || side;
-      P.x.push(x - CX); P.z.push(z); P.nx.push(nx); P.nz.push(nz); P.y.push(y);
-      P.c.push(color); P.c2.push(side); P.bias.push(isFront ? biasFront : biasBack); P.lid.push(lid);
+      const v = ny ? ny(x, isFront) : 0, q = Math.hypot(1, v);
+      list.push([x - CX, z, nx / q, v / q, nz / q, color, side]);
+    }
+  }
+  if (list.length > 1) list.push(list[0]);
+  for (let r = 0; r < S; r++) {
+    let gap = true;
+    for (const p of list) {
+      if (!p) { gap = true; continue; }
+      cloud.push(y * S + r, p[0], p[1], p[2], p[3], p[4], MAT.CLOTH, part, lid, gap, 1, p[5], p[6], bias);
+      gap = false;
     }
   }
 }
@@ -204,6 +172,7 @@ function shoeRings(g, gi, DF, DB) {
     }
   }
   g = { ...g, back };
+  const front = noOutline(g.front), back2 = noOutline(back);
   for (let y = 0; y < MH; y++) {
     runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
       const a = (x1 - x0 + 1) / 2, c = Math.round(x0 + a - 0.5);
@@ -235,136 +204,183 @@ function shoeRings(g, gi, DF, DB) {
           return 0;
         };
       }
-      ring(y, x0, x1, sh, g.front, g.back, 2 + gi, 0.4 * gi, 0.4 * gi);
+      const tf = typical(front, y, x0, x1, 0), tb = typical(back2, y, x0, x1, 0);
+      ring(y, x0, x1, sh, front, back2, 2 + gi, 0.4 * gi, x0 + x1 < MW ? PART.FOOT_L : PART.FOOT_R, tf, tb);
       for (let x = x0; x <= x1; x++) { const o = y * MW + x; DF[o] = Math.max(DF[o], sh.cz + sh.b); DB[o] = Math.max(DB[o], sh.b - sh.cz); }
     });
   }
 }
 
-// garments: [{ front: Uint32Array, back: Uint32Array }] ქვემოდან ზემოთ (ფეხსაცმელი, შარვალი, ზედა, ქურთუკი)
-function buildModel(B, garments) {
-  for (const k in P) P[k] = [];
-  const body = []; // body[y] = [{x0,x1,b,cz}]
-  // სხეულის ის ადგილები, რომლებიც წინიდან ტანსაცმლის ქვეშაა (თავის და კისრის გარდა), საერთოდ არ იხატება
-  const cover = new Uint8Array(MW * MH);
-  for (const g of garments) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128 && B.parts[i] !== 1 && B.parts[i] !== 2 && B.parts[i] !== 10) cover[i] = 1;
+// სხეულის სიღრმის რუკა ერთეულების ბადეზე: ჯგუფებად (თავი 1, ტანი და ფეხები 3, ხელები 4 და 5) რამდენად წინ (f) და უკან (k) არის
+let depth = null;
+function bodyDepth() {
+  if (depth) return depth;
+  const B = bodyCloud(), n = MW * MH, mk = () => ({ f: new Float32Array(n).fill(-99), k: new Float32Array(n).fill(-99) });
+  const G = { 1: mk(), 3: mk(), 4: mk(), 5: mk() }, part = new Uint8Array(n), top = new Float32Array(n).fill(-99);
+  for (let i = 0; i < B.n; i++) {
+    const x = Math.floor(B.f.x[i] + CX); if (x < 0 || x >= MW) continue;
+    const o = Math.floor(B.row[i] / S) * MW + x, z = B.f.z[i], p = B.part[i], g = G[groupOf(p)];
+    if (z > g.f[o]) g.f[o] = z; if (-z > g.k[o]) g.k[o] = -z;
+    if (z > top[o]) { top[o] = z; part[o] = p; }
+  }
+  return (depth = { G, part });
+}
+const blur = (v, r) => v.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) if (v[i + k] !== undefined) { s += v[i + k]; n++; } return s / n; });
+
+// ნივთის პიქსელები რომელ ნაწილს ეკუთვნის: სახელო (4/5) თუ ტანი (3) — რიგში უახლოესი სხეულის ნაწილით
+function sleeves(g, part) {
+  const lab = new Uint8Array(MW * MH);
   for (let y = 0; y < MH; y++) {
-    body[y] = [];
-    runs(y, i => alpha(B.bf[i]) >= 128 ? B.parts[i] || 3 : 0, (x0, x1, p) => {
-      const sh = partShape(p, (x1 - x0 + 1) / 2, y);
-      body[y].push({ x0, x1, p, ...sh });
-      ring(y, x0, x1, sh, B.bf, B.bb, 1, 0, 0, cover);
-    });
-    // თავი ტანსაცმლის ზემოთ ჩანს (წინიდან), ამიტომ წინა ზედაპირს უპირატესობა აქვს
-    runs(y, i => alpha(B.hf[i]) >= 128 ? B.parts[i] || 1 : 0, (x0, x1, p) => {
-      ring(y, x0, x1, partShape(p, (x1 - x0 + 1) / 2, y), B.hf, B.hb, 255, 4, 0.2);
-    });
-  }
-  // სხეულის (და უკვე ჩაცმულის) სიღრმის რუკა: თითო პიქსელზე რამდენად წინ (DF) და უკან (DB) არის ზედაპირი.
-  // ტანსაცმელი ამ ფორმას ედება ზემოდან, ამიტომ ნებისმიერი ნივთი სხეულის ფორმას მიჰყვება (მკერდი, უკანალი, წვივი...)
-  const DF = new Float32Array(MW * MH).fill(-1), DB = new Float32Array(MW * MH).fill(-1);
-  for (let y = 0; y < MH; y++) for (const r of body[y]) {
-    const a = (r.x1 - r.x0 + 1) / 2, cx = r.x0 + a;
-    for (let x = r.x0; x <= r.x1; x++) {
-      const u = Math.min(1, Math.abs(x + 0.5 - cx) / a), z = r.b * Math.pow(1 - Math.pow(u, r.n), 1 / r.n), o = y * MW + x;
-      // თავის გასწვრივ (კაპიუშონი, მაღალი საყელო) ტანსაცმელი თავის უკან დგას, სახეს არ ფარავს
-      DF[o] = Math.max(DF[o], r.p === 1 || r.p === 10 ? 0.5 : r.cz + z);
-      DB[o] = Math.max(DB[o], z - r.cz);
+    const sy = y - OY, src = Math.max(OY + 13, Math.min(OY + 80, y)) * MW, arms = g.cat === 'top' || g.cat === 'outer' || g.cat === 'dress';
+    // სახელოს და ტანს შორის ცარიელი სვეტი: საზღვარი ზუსტად იქ
+    for (let x = 0; x < MW; x++) {
+      if (alpha(g.front[y * MW + x]) < 128 && alpha(g.back[y * MW + x]) < 128) continue;
+      let L = 3;
+      if (arms && sy > 7 && sy <= 90) for (let k = 0; k < MW; k++) {
+        const a = part[src + x - k], b = part[src + x + k], p = (x - k >= 0 && a) || (x + k < MW && b) || 0;
+        if (p) { L = p === 4 || p === 5 ? p : 3; break; }
+      }
+      lab[y * MW + x] = L;
     }
   }
-  const blur = (v, r) => v.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) if (v[i + k] !== undefined) { s += v[i + k]; n++; } return s / n; });
-  garments.forEach((g, gi) => {
-    const pad = 1.3;
-    const upd = [], pattern = g.cat !== 'shoes' && isPatterned(g.front);
-    if (g.cat === 'shoes') { shoeRings(g, gi, DF, DB); return; }
-    for (let y = 0; y < MH; y++) {
-      runs(y, i => alpha(g.front[i]) >= 128 || alpha(g.back[i]) >= 128 ? 1 : 0, (x0, x1) => { // წინ გამჭვირვალე ადგილი (V საყელო) ზურგიდან ქსოვილია
-        const w = x1 - x0 + 1, a = w / 2, cx = x0 + a;
-        // უახლოესი რიგი, სადაც ქვეშ სხეულია (ფართო ბოლოები, კაპიუშონის თავი...)
-        let yy = -1;
-        for (let dy = 0; dy <= 16 && yy < 0; dy++) for (const t of dy ? [y - dy, y + dy] : [y]) {
-          if (t < 0 || t >= MH || yy >= 0) continue;
-          for (let x = x0; x <= x1; x++) if (DF[t * MW + x] >= 0) { yy = t; break; }
-        }
-        let f = new Array(w).fill(-1), k = new Array(w).fill(-1);
-        if (yy >= 0) for (let x = x0; x <= x1; x++) { f[x - x0] = DF[yy * MW + x]; k[x - x0] = DB[yy * MW + x]; }
-        // ცარიელი სვეტები (ქსოვილი სხეულს გარეთ): მეზობლებს შორის გადაბმა
-        const fill = v => {
-          const idx = v.map((z, i) => z >= 0 ? i : -1).filter(i => i >= 0);
-          if (!idx.length) return v.map((_, i) => Math.min(a * 0.6, 11) * Math.sqrt(Math.max(0, 1 - ((i + 0.5 - a) / a) ** 2)));
-          return v.map((z, i) => {
-            if (z >= 0) return z;
-            const l = idx.filter(j => j < i).pop(), r = idx.find(j => j > i);
-            if (l === undefined) return v[r]; if (r === undefined) return v[l];
-            return v[l] + (v[r] - v[l]) * (i - l) / (r - l);
-          });
-        };
-        // ქსოვილი ჩაღრმავებებში არ ჩადის (იღლია, ფეხებს შორის): ცოტა იჭიმება და რბილდება
-        const drape = v => {
-          let m = v;
-          for (let r = 0; r < 2; r++) m = m.map((z, i) => Math.max(z, m[i - 1] ?? z, m[i + 1] ?? z));
-          return blur(blur(m, 2), 2);
-        };
-        f = drape(fill(f)); k = drape(fill(k));
-        // ფართო ნივთი (პალტო, პარკა) კიდესთან თხელდება, მაგრამ ქვეშ მყოფს (ფეხი, შარვალი) მაინც ფარავს
-        const uf = [], ub = [];
-        for (let x = x0; x <= x1; x++) { uf.push(DF[y * MW + x]); ub.push(DB[y * MW + x]); }
-        const poly = [];
-        const edge = u => Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(u)), 6)), 1 / 6);
-        const zf = i => Math.max((f[i] + pad) * edge((i + 0.5 - a) / a), uf[i] >= 0 ? uf[i] + 0.7 : 0);
-        const zb = i => Math.max((k[i] + pad) * edge((i + 0.5 - a) / a), ub[i] >= 0 ? ub[i] + 0.7 : 0);
-        const mid = (zf(w - 1) - zb(w - 1)) / 2, midL = (zf(0) - zb(0)) / 2;
-        poly.push([x1 + 0.99, mid, true]);
-        // ზედაპირი სვეტებს შორის გლუვად (საფეხურების გარეშე)
-        const at = (fn, x) => { const t = Math.max(0, Math.min(w - 1, x - 0.5)), i = Math.floor(t), k = t - i; return fn(i) * (1 - k) + fn(Math.min(w - 1, i + 1)) * k; };
-        for (let x = w - 0.25; x > 0; x -= 0.5) poly.push([x0 + x, at(zf, x), true]);
-        poly.push([x0 + 0.01, midL, true], [x0 + 0.01, midL, false]);
-        for (let x = 0.25; x < w; x += 0.5) poly.push([x0 + x, -at(zb, x), false]);
-        poly.push([x1 + 0.99, mid, false]);
-        ring(y, x0, x1, { poly, pattern }, g.front, g.back, 2 + gi, 0.4 * gi, 0.4 * gi);
-        for (let i = 0; i < w; i++) upd.push([y * MW + x0 + i, zf(i), zb(i)]);
-      });
-    }
-    // შემდეგი (ზედა) ფენა ამ ნივთს ზემოდან ედება
-    for (const [o, zf, zb] of upd) { DF[o] = Math.max(DF[o], zf); DB[o] = Math.max(DB[o], zb); }
-  });
-  const N = P.x.length, f = k => Float32Array.from(P[k]);
-  return { N, x: f('x'), z: f('z'), nx: f('nx'), nz: f('nz'), bias: f('bias'), y: Uint16Array.from(P.y),
-    c: Uint32Array.from(P.c), c2: Uint32Array.from(P.c2), lid: Uint8Array.from(P.lid) };
+  return lab;
 }
 
-// ერთი კადრი კუთხეზე deg (0 = წინიდან, 180 = ზურგიდან)
-const zbuf = new Float32Array(MW * MH), lidb = new Uint8Array(MW * MH);
-function render(m, deg, out) {
-  const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
-  const shadeK = Math.min(1, Math.abs(s) * 1.4) * 0.8; // წინიდან და ზურგიდან ნახატის საკუთარი ჩრდილები საკმარისია
-  const cols = Math.abs(s) > 0.26 ? m.c2 : m.c;
-  zbuf.fill(-1e9); lidb.fill(0); out.fill(0);
-  for (let i = 0; i < m.N; i++) {
-    const x = m.x[i], z = m.z[i];
-    const col = Math.floor(x * c + z * s + CX);
-    if (col < 0 || col >= MW) continue;
-    const d = -x * s + z * c + m.bias[i], o = m.y[i] * MW + col;
-    if (d <= zbuf[o]) continue;
-    zbuf[o] = d; lidb[o] = m.lid[i];
-    let px = cols[i];
-    if (shadeK) {
-      const nx = m.nx[i] * c + m.nz[i] * s, nz = -m.nx[i] * s + m.nz[i] * c;
-      const lit = Math.max(0, -0.6 * nx + 0.8 * nz);
-      const k = 1 - shadeK * (1 - lit) * 0.55;
-      px = (px & 0xff000000) | (Math.round((px >> 16 & 255) * k) << 16) | (Math.round((px >> 8 & 255) * k) << 8) | Math.round((px & 255) * k);
+// შარვალი ზედას ქვეშ: სადაც ზედა ტანსაცმელი უფრო ვიწროა, შარვლის კიდე გვერდიდან აღარ გამოჩნდეს
+function tuck(g, lab, garments) {
+  for (const t of garments) if (t !== g && (t.cat === 'top' || t.cat === 'outer')) for (let y = OY + 40; y < OY + 100; y++) {
+    let l = MW, r = -1;
+    for (let x = Math.floor(CX) - 24; x <= CX + 24; x++) if (alpha(t.front[y * MW + x]) >= 128) { if (x < l) l = x; r = x; }
+    // სახელო ცალკე დგას: ტანის მონაკვეთი შუიდან გარეთ, პირველ ცარიელ სვეტამდე
+    const c = Math.floor(CX), on = (x, v = y) => alpha(t.front[v * MW + x]) >= 128 || alpha(t.back[v * MW + x]) >= 128;
+    if (r < 0 || !on(c - 12, y + 3)) continue; // ბოლო რიგები რჩება, რომ ღრეჩო არ გაჩნდეს
+    if (on(c)) { l = c; r = c; while (l > 0 && on(l - 1)) l--; while (r < MW - 1 && on(r + 1)) r++; }
+    for (let x = 0; x < MW; x++) if (x < l || x > r) lab[y * MW + x] = 0;
+  }
+}
+// ზურგის ნახატი: ელვა/ღილები და კაპიუშონის ღიობი მხოლოდ წინაა. შუა ზოლს მის გვერდით მყოფი ქსოვილი ფარავს,
+// კაპიუშონის მუქ შიგნეულს კი ნივთის ტიპური ფერი (ბეწვი რჩება)
+function backView(g, lab) {
+  if (!g.open && !g.hood) return g.back;
+  const out = g.back.slice(), c = Math.floor(CX), fab = typical(g.back, OY + 34, c - 16, c + 16, 14), W = 11, top = OY + 2;
+  const mix = (p, q, k) => { const f = s => Math.round((p >> s & 255) * (1 - k) + (q >> s & 255) * k) << s; return ((255 << 24) | f(16) | f(8) | f(0)) >>> 0; };
+  const mul = (v, k) => ((v & 0xff000000) | (Math.min(255, Math.round((v >> 16 & 255) * k)) << 16) | (Math.min(255, Math.round((v >> 8 & 255) * k)) << 8) | Math.min(255, Math.round((v & 255) * k))) >>> 0;
+  const pick = (y, sg) => { for (let q = 0; q < 4; q++) { const v = g.back[y * MW + c + sg * (W + q)]; if (alpha(v) >= 128 && !nearOutline(v)) return v; } return 0; };
+  for (let y = top; y < (g.open ? MH : OY + 48); y++) {
+    const l = pick(y, -1), r = pick(y, 1); if (!l && !r) continue;
+    for (let k = 1 - W; k < W; k++) { const o = y * MW + c + k; out[o] = mix(l || r, r || l, (k + W) / (2 * W)); lab[o] = lab[o] || 3; }
+  }
+  if (g.hood) for (let y = 0; y < OY + 8; y++) runs(y, i => (alpha(g.back[i]) >= 128 ? 1 : 0), (x0, x1) => {
+    for (let x = x0 + 1; x < x1; x++) { const o = y * MW + x, u = (x - (x0 + x1) / 2) / ((x1 - x0) / 2 || 1); if (luma(g.back[o]) < luma(fab) * 1.35) out[o] = mul(fab, Math.round((1.06 - 0.22 * u * u) * 16) / 16); }
+  });
+  return out;
+}
+
+// garments: [{ front, back, cat, side, open, hood }] ქვემოდან ზემოთ (ფეხსაცმელი, შარვალი, ზედა, ქურთუკი)
+function buildModel(garments) {
+  const B = bodyCloud(), { G, part } = bodyDepth();
+  cloud = new Cloud(300000);
+  // სხეულის ის ადგილები, რომლებიც წინიდან ტანსაცმლის ქვეშაა (თავის და კისრის გარდა), არ იხატება
+  const cover = new Uint8Array(MW * MH);
+  for (const g of garments) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128) cover[i] = 1;
+  const f0 = B.f;
+  cloud.append(B, i => {
+    const p = B.part[i]; if (p <= 2 || p >= 10) return true;
+    const x = Math.floor(f0.x[i] + CX), o = Math.floor(B.row[i] / S) * MW;
+    return !(cover[o + x] || (cover[o + x - 1] && cover[o + x + 1]));
+  });
+  // თავის წინა ზედაპირს წინიდან უპირატესობა აქვს: კაპიუშონი და საყელო სახეს არ ფარავს
+  for (let i = 0; i < cloud.n; i++) if (cloud.lid[i] === 255 && cloud.f.nz[i] >= -0.2) cloud.f.bias[i] = 4;
+  // ტანის ფენა: თავის გასწვრივ ტანსაცმელი თავის უკან დგას
+  const T = { f: G[3].f.slice(), k: G[3].k.slice() };
+  for (let o = 0; o < MW * MH; o++) if (G[1].k[o] > -99) { T.f[o] = Math.max(T.f[o], 0.5); T.k[o] = Math.max(T.k[o], G[1].k[o]); }
+  const DF = T.f, DB = T.k, under = { 4: [], 5: [] }; // under: ქვედა ფენის სახელოს სიღრმე რიგებად
+  for (let o = 0; o < DF.length; o++) { if (DF[o] <= -99) DF[o] = -1; if (DB[o] <= -99) DB[o] = -1; }
+
+  garments.forEach((g, gi) => {
+    if (g.cat === 'shoes') { shoeRings(g, gi, DF, DB); return; }
+    const pad = g.cat === 'outer' ? 1.7 : 1.2, pattern = isPatterned(g.front), lab = sleeves(g, part), lid = 2 + gi, bias = 0.4 * gi;
+    if (g.cat === 'bottom') tuck(g, lab, garments);
+    const front = noOutline(g.front), back = noOutline(backView(g, lab));
+    // 1) სახელოები: მილები ხელის გარშემო
+    const slv = { 4: [], 5: [] };
+    for (let y = 0; y < MH; y++) runs(y, i => (lab[i] === 4 || lab[i] === 5 ? lab[i] : 0), (x0, x1, p) => { const q = slv[p][y]; if (!q || x1 - x0 > q[1] - q[0]) slv[p][y] = [x0, x1]; });
+    const hidden = g.cat === 'top' && garments.some(t => t.cat === 'outer' && sleeves(t, part).some(v => v === 4)); // ქურთუკის სახელოში არ ჩანს
+    for (const p of [4, 5]) {
+      const ys = Object.keys(slv[p]).map(Number); if (!ys.length || hidden) continue;
+      const dep = ys.map(y => {
+        const a = armSlice(y - OY), w = (slv[p][y][1] - slv[p][y][0] + 1) / 2, d = pad, u = under[p][y];
+        const top = Math.min(1, Math.max(0.45, (y - ys[0] + 2) / 7)); // მხარზე მრგვლდება
+        const m = (a.zf + a.zb) / 2, h = Math.max((a.zf - a.zb) / 2 + d, w * 0.86) * Math.sqrt(top);
+        return u ? [Math.max(m + h, u[0] + 0.9), Math.max(h - m, u[1] + 0.9)] : [m + h, h - m];
+      });
+      const F = blur(dep.map(d => d[0]), 3), K = blur(dep.map(d => d[1]), 3);
+      ys.forEach((y, i) => { under[p][y] = [F[i], K[i]]; });
+      ys.forEach((y, i) => {
+        const [x0, x1] = slv[p][y], b = (F[i] + K[i]) / 2, cz = (F[i] - K[i]) / 2;
+        ring(y, x0, x1, { b, cz, n: 2.1, pattern }, front, back, lid, bias, p, typical(front, y, x0, x1), typical(back, y, x0, x1), i < 5 ? () => -0.6 + i * 0.12 : null);
+      });
     }
-    out[o] = px;
-  }
-  // კონტური: სილუეტის კიდე და ტანსაცმლის კიდე მის ქვეშ მყოფ ფენაზე
-  const edge = [];
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const o = y * MW + x, L = lidb[o];
-    if (!L) continue;
-    const nb = [x > 0 ? lidb[o - 1] : 0, x < MW - 1 ? lidb[o + 1] : 0, y > 0 ? lidb[o - MW] : 0, y < MH - 1 ? lidb[o + MW] : 0];
-    if (nb.some(v => !v) || (L >= 2 && L < 255 && nb.some(v => v && v < L))) edge.push(o);
-  }
-  for (const o of edge) out[o] = OUTLINE;
+    // 2) ტანი / ფეხები: სიღრმის რუკა, რომელიც სხეულს ზემოდან ედება
+    const rows = [], H = new Map(), KM = new Map();
+    for (let y = 0; y < MH; y++) runs(y, i => (lab[i] === 3 ? 1 : 0), (x0, x1) => {
+      const w = x1 - x0 + 1, a = w / 2;
+      let yy = -1; // უახლოესი რიგი, სადაც ქვეშ სხეულია (ფართო ბოლოები, კაპიუშონის თავი...)
+      for (let dy = 0; dy <= 16 && yy < 0; dy++) for (const t of dy ? [y - dy, y + dy] : [y]) {
+        if (t < 0 || t >= MH || yy >= 0) continue;
+        for (let x = x0; x <= x1; x++) if (DF[t * MW + x] >= 0) { yy = t; break; }
+      }
+      let f = new Array(w).fill(-1), k = new Array(w).fill(-1);
+      if (yy >= 0) for (let x = x0; x <= x1; x++) { f[x - x0] = DF[yy * MW + x]; k[x - x0] = DB[yy * MW + x]; }
+      const fill = v => { // ცარიელი სვეტები (ქსოვილი სხეულს გარეთ): მეზობლებს შორის გადაბმა
+        const idx = v.map((z, i) => z >= 0 ? i : -1).filter(i => i >= 0);
+        if (!idx.length) return v.map((_, i) => Math.min(a * 0.6, 11) * Math.sqrt(Math.max(0, 1 - ((i + 0.5 - a) / a) ** 2)));
+        return v.map((z, i) => {
+          if (z >= 0) return z;
+          const l = idx.filter(j => j < i).pop(), r = idx.find(j => j > i);
+          if (l === undefined) return v[r]; if (r === undefined) return v[l];
+          return v[l] + (v[r] - v[l]) * (i - l) / (r - l);
+        });
+      };
+      const drape = v => { // ქსოვილი ჩაღრმავებებში არ ჩადის (იღლია, ფეხებს შორის)
+        let m = v;
+        for (let r = 0; r < 2; r++) m = m.map((z, i) => Math.max(z, m[i - 1] ?? z, m[i + 1] ?? z));
+        return blur(blur(m, 2), 2);
+      };
+      f = drape(fill(f)); k = drape(fill(k));
+      if (g.cat === 'bottom') { // განიერი ტოტი გვერდიდანაც განიერია: სიღრმე წინა სიგანეს მიჰყვება
+        const leg = x0 < CX - 4 && x1 > CX + 4 ? a / 2 : a, add = 0.86 * leg - pad - (Math.max(...f) + Math.max(...k)) / 2;
+        if (add > 0) { f = f.map(v => v + add * 0.9); k = k.map(v => v + add * 1.1); }
+      }
+      rows.push({ y, x0, x1, w, a });
+      for (let i = 0; i < w; i++) { H.set(y * MW + x0 + i, f[i]); KM.set(y * MW + x0 + i, k[i]); }
+    });
+    // სიმძიმე: ქსოვილი მკერდიდან და დუნდულებიდან ქვემოთ თავისუფლად ეშვება (წელში აღარ ვარდება), მერე სიმაღლეშიც გლუვდება
+    for (const M of [H, KM]) {
+      const fall = g.cat === 'bottom' ? 0.2 : g.cat === 'outer' ? 0.07 : 0.11;
+      for (const [o, v] of M) { const u = M.get(o - MW); if (u !== undefined && o >= (OY + 8) * MW && u - fall > v) M.set(o, u - fall); }
+      const c = new Map(M);
+      for (const o of c.keys()) { let q = 0, n = 0; for (let k = -3; k <= 3; k++) { const v = c.get(o + k * MW); if (v !== undefined) { q += v; n++; } } M.set(o, q / n); }
+    }
+    const upd = [];
+    for (const { y, x0, x1, w, a } of rows) {
+      const edge = i => { const u = Math.min(1, Math.abs((i + 0.5 - a) / a)); return Math.pow(Math.max(0, 1 - Math.pow(u, 3.4)), 1 / 2.6); };
+      const o0 = y * MW + x0, sit = (v, u) => (u >= 0 ? Math.max(v, u + 0.7) : v);
+      const zf = i => sit((H.get(o0 + i) + pad) * edge(i), DF[o0 + i]), zb = i => sit((KM.get(o0 + i) + pad) * edge(i), DB[o0 + i]);
+      const at = (fn, x) => { const t = Math.max(0, Math.min(w - 1, x - 0.5)), i = Math.floor(t), k = t - i; return fn(i) * (1 - k) + fn(Math.min(w - 1, i + 1)) * k; };
+      const mid = (zf(w - 1) - zb(w - 1)) / 2, midL = (zf(0) - zb(0)) / 2, poly = [[x1 + 0.99, mid, true]];
+      for (let x = w - 0.25; x > 0; x -= 0.5) poly.push([x0 + x, at(zf, x), true]);
+      poly.push([x0 + 0.01, midL, true], [x0 + 0.01, midL, false]);
+      for (let x = 0.25; x < w; x += 0.5) poly.push([x0 + x, -at(zb, x), false]);
+      poly.push([x1 + 0.99, mid, false]);
+      const ny = (x, isF) => { const M = isF ? H : KM, o = y * MW + Math.floor(x), u = M.get(o - 2 * MW), d = M.get(o + 2 * MW); return u === undefined || d === undefined ? 0 : -(d - u) / 4; };
+      ring(y, x0, x1, { poly, pattern }, front, back, lid, bias, PART.TORSO, typical(front, y, x0, x1), typical(back, y, x0, x1), ny);
+      for (let i = 0; i < w; i++) upd.push([o0 + i, zf(i), zb(i)]);
+    }
+    for (const [o, f, k] of upd) { DF[o] = Math.max(DF[o], f); DB[o] = Math.max(DB[o], k); } // შემდეგი ფენა ამას ედება
+  });
+  const m = cloud; cloud = null;
+  return m;
 }
 
 // ---------- ტრიალი, ბარი ----------
@@ -375,9 +391,10 @@ const norm = d => ((d % 360) + 540) % 360 - 180; // -180..180
 export function attach3d(man, stage) {
   if (man._3d) return man._3d;
   const cv = document.createElement('canvas');
-  cv.className = 'pm-3d'; cv.width = MW; cv.height = MH;
+  cv.className = 'pm-3d'; cv.width = RW; cv.height = RH;
   man.append(cv);
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(MW, MH), out = new Uint32Array(img.data.buffer);
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(RW, RH), buf = newBuffers();
+  buf.out = new Uint32Array(img.data.buffer);
   const bar = document.createElement('div');
   bar.className = 'turn-bar';
   bar.innerHTML = `<div class="tb-track"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i>
@@ -387,34 +404,27 @@ export function attach3d(man, stage) {
   stage.append(bar);
   const dot = bar.querySelector('.tb-dot'), labels = [...bar.querySelectorAll('.tb-labels span')];
 
-  let angle = 0, model = null, building = null, dirty = true, vel = 0, raf = 0, hideT = 0, drag = null;
+  let angle = 0, model = null, dirty = true, vel = 0, raf = 0, hideT = 0, drag = null;
   const st = { get angle() { return angle; } };
 
   async function ensure() {
     if (model && !dirty) return model;
-    if (building) return building;
-    building = (async () => {
-      dirty = false;
-      const B = await loadBase();
-      const gs = [];
-      for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
-        const a = el._art; if (!a) continue;
-        const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
-        gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, side: a.side && sideTex(a.side) });
-      }
-      model = buildModel(B, gs);
-      building = null;
-      if (dirty) return ensure();
-      draw();
-      return model;
-    })().catch(e => { building = null; throw e; });
-    return building;
+    dirty = false;
+    const gs = [];
+    for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
+      const a = el._art; if (!a) continue;
+      const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
+      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, side: a.side && sideTex(a.side) });
+    }
+    model = buildModel(gs);
+    draw();
+    return model;
   }
   function draw() {
     const a = norm(angle), turned = Math.abs(a) > 0.5;
-    if (turned && (dirty || !model) && !building) ensure().catch(() => {});
+    if (turned && (dirty || !model)) { ensure().catch(() => {}); return; }
     man.classList.toggle('turned', turned && !!model);
-    if (turned && model) { render(model, a, out); ctx.putImageData(img, 0, 0); }
+    if (turned && model) { render(model, a, buf); ctx.putImageData(img, 0, 0); }
     dot.style.left = `${(a + 180) / 360 * 100}%`;
     const near = Math.round((a + 180) / 90); // უახლოესი წარწერა (ზურგი, გვერდი, წინ...) მუქდება
     labels.forEach((l, i) => l.classList.toggle('on', i === near));
@@ -455,7 +465,10 @@ export function attach3d(man, stage) {
     };
     raf = requestAnimationFrame(step);
   });
-  st.refresh = () => { dirty = true; if (Math.abs(norm(angle)) > 0.5) ensure().catch(() => {}); };
+  // ფორმა წინასწარ, თავისუფალ დროს იანგარიშება, რომ პირველი შემობრუნება არ დაყოვნდეს
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
+  const prepare = () => idle(() => { if (man.isConnected && dirty) ensure().catch(() => {}); }, { timeout: 3000 });
+  st.refresh = () => { dirty = true; if (Math.abs(norm(angle)) > 0.5) ensure().catch(() => {}); else prepare(); };
 
   // თითით/მაუსით ტრიალი (ჰორიზონტალური მოძრაობა; ვერტიკალური გვერდს ასქროლებს)
   stage.style.touchAction = 'pan-y';
@@ -508,6 +521,6 @@ export function attach3d(man, stage) {
   bar.addEventListener('pointerup', barEnd);
   bar.addEventListener('pointercancel', barEnd);
 
-  draw();
+  draw(); prepare();
   return (man._3d = st);
 }
