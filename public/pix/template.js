@@ -123,6 +123,8 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     if (ft.length) {
       const med = k => seen.fur ? seen.fur[k] : ft.map(t => cell[t * 3 + k]).sort((a, b) => a - b)[ft.length >> 1];
       furHsl = rgbToHsl([med(0), med(1), med(2)]);
+      // ძველ ნახატში ღია ბეწვი ხშირად ნაცრისფერია (ფოტოს ჩრდილი): ბუნებრივ კრემისფერს ვუბრუნებთ
+      if (fromIcon && !seen.fur && furHsl[2] > 0.72 && furHsl[1] < 0.25) furHsl = [0.11, 0.5, Math.max(0.88, furHsl[2])];
       furTplL = ft.map(t => rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2]).sort((a, b) => a - b)[ft.length >> 1];
     }
   }

@@ -448,13 +448,13 @@ async function viewWardrobe(view, focusId) {
   });
 }
 
-// გადადებული გადახატვა (AI დაკავებულია): იმავე ნივთს 3 საათი აღარ ვცდით, რომ ლიმიტი ტყუილად არ იხარჯებოდეს
-const LATER_MS = 3 * 3600e3;
+// გადადებული გადახატვა (AI დაკავებულია): იმავე ნივთის იმავე ვერსიას ნახევარი საათი აღარ ვცდით, რომ ლიმიტი ტყუილად არ იხარჯებოდეს
+const LATER_MS = 1800e3, laterKey = it => `${it.id}:${tplIconVer(it)}`;
 const laterMap = () => { try { return JSON.parse(localStorage.getItem('draw_later') || '{}'); } catch { return {}; } };
-const postponed = it => Date.now() - (laterMap()[it.id] || 0) < LATER_MS;
+const postponed = it => Date.now() - (laterMap()[laterKey(it)] || 0) < LATER_MS;
 function postpone(it) {
   const m = Object.fromEntries(Object.entries(laterMap()).filter(([, t0]) => Date.now() - t0 < LATER_MS));
-  m[it.id] = Date.now(); try { localStorage.setItem('draw_later', JSON.stringify(m)); } catch { /* */ }
+  m[laterKey(it)] = Date.now(); try { localStorage.setItem('draw_later', JSON.stringify(m)); } catch { /* */ }
 }
 
 // პიქსელური ხატულები: ფონურად ვქმნით იმ ნივთებისთვის, რომლებსაც ფოტო აქვთ და ხატულა ჯერ არა
