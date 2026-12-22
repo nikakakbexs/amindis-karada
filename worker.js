@@ -3,7 +3,6 @@
 import handler from './handler.js';
 import { setBucket } from './store.js';
 import { setDb } from './db.js';
-import { setWorkersAi } from './ai.js';
 
 function nodeReq(request, body) {
   const url = new URL(request.url);
@@ -34,7 +33,6 @@ export default {
   async fetch(request, env) {
     setBucket(env.PHOTOS);
     setDb(env.DB);
-    setWorkersAi(env.AI);
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     const body = ['GET', 'HEAD'].includes(request.method) ? new ArrayBuffer(0) : await request.arrayBuffer();

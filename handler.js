@@ -309,17 +309,6 @@ route('POST', '/api/search-compare', async req => {
   return { key: !!process.env.BRIGHTDATA_API_KEY, bd, serper: sp, usage: await q('SELECT * FROM search_usage') };
 });
 
-// დროებითი: AI-ს პარამეტრების შედარება (მხოლოდ სატესტო ანგარიშისთვის). შედარების შემდეგ იშლება.
-route('POST', '/api/ai-test', async req => {
-  const u = await requireUser(req);
-  if (u.id !== 11) throw new HttpError(404, 'not_found');
-  await limit('ai', { req, userId: u.id });
-  const b = await readJson(req), trace = {}, t = Date.now();
-  const fn = { draw: drawProduct, match: matchSameProduct, filter: filterGarmentImages, outfit: suggestOutfits }[b.op];
-  try { return { out: await fn({ ...b.args, trace }), trace, ms: Date.now() - t }; }
-  catch (err) { return { error: String(err.message).slice(0, 500), trace, ms: Date.now() - t }; }
-});
-
 route('GET', '/api/tmp/:token', async (req, res, p) => {
   if (!/^[a-f0-9]{48}$/.test(p.token)) throw new HttpError(404, 'not_found');
   const img = await loadTmp(p.token);
