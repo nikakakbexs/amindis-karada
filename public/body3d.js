@@ -218,7 +218,21 @@ function beard(v, X) {
 // ხაზი, სადამდეც თმა ჩამოდის (phi: 0 = წინ, 180 = კეფა)
 const HAIRLINE = curve([[0, -33.2], [22, -33.4], [38, -33.8], [50, -32], [60, -29.5], [68, -25], [74, -19.6], [84, -19.4], [88, -24], [94, -27.6], [112, -27.4], [124, -22], [136, -15.5], [152, -12.6], [180, -11.8]]);
 const phiOf = (x, z) => Math.atan2(Math.abs(x), z + 1.5) * 180 / Math.PI;
+// უკან გადავარცხნილი გრძელი თმა: ღერები შუბლიდან უკან მიდის, გვერდებზე ყურს ზემოთ უკან ეშვება
+const swept = (x, y, z) => {
+  const side = smooth(-34, -30, y) * smooth(-12, -5, z), a = x * 0.95 + 0.5 * Math.sin(y * 0.3 + 1), b = y * 0.95 + z * 0.5 + 60;
+  const n = u => 0.65 * noise(u) + 0.35 * noise(u * 2.7 + 9);
+  return n(a + 40) * (1 - side) + n(b) * side;
+};
+const wave = (x, y) => 1.5 * smooth(-24, -8, y) * Math.sin(y * 0.36 + x * 0.22); // მსუბუქი ტალღა ბოლოებისკენ
+const maneBump = (x, y, s, c, z) => { const zc = z + 8, r = Math.hypot(x, zc) || 1, k = (2.2 * (swept(x + wave(x, y), y, -20) - 0.5) + 0.75 * smooth(-22, -10, y) * Math.sin(y * 0.42 + x * 0.25)) / r; return [x * k, zc * k]; };
+function paintMane(v) { // კისერზე და მხრებზე ჩამოშლილი თმა
+  const n = swept(v.x + wave(v.x, v.y), v.y, -20), end = C.mane.end - 3 * noise(v.x * 0.55 + 13) - 0.9 * noise(v.x * 1.2 + 4) - 0.02 * v.x * v.x;
+  if (v.y > end) { v.skip = true; return; }
+  v.mat = MAT.HAIR; v.ao = (0.85 + 0.62 * (n - 0.5)) * (v.nz > 0 ? 0.74 : 1) * (1 - 0.12 * smooth(end - 3, end, v.y));
+}
 function hairBump(x, y, s, c, z) {
+  if (C.cut === 'back') { const r = Math.hypot(x, z + 1.5) || 1, k = 1.5 * (swept(x, y, z) - 0.5) / r; return [x * k, (z + 1.5) * k]; }
   if (C.waves) { // გრძელი ტალღოვანი თმა შუაში განაყოფით: კულულები გვერდებზე და უკან ეშვება
     const ph = Math.atan2(x, z + 1.5), a = Math.abs(ph), low = smooth(-40, -31, y);
     const w = (1 - 0.6 * smooth(-18, -12, y)) * 1.15 * low * Math.sin(y * 0.62 + a * 3.4 + 2.2 * noise(ph * 1.7 + 20)) + 1.1 * (noise(ph * 6 + 1.3 * Math.sin(y * 0.5 + a * 3) + 31) - 0.5) * (0.4 + low);
@@ -234,6 +248,14 @@ function hairBump(x, y, s, c, z) {
   return [x * k, (z + 1.5) * k];
 }
 function paintHair(v) {
+  if (C.cut === 'back') {
+    const ph = Math.atan2(v.x, v.z + 1.5), pd = phiOf(v.x, v.z), below = C.hairline(pd)[0] + (noise(ph * 14 + 3) - 0.5) * 0.9 - v.y;
+    if (below < 0) { v.skip = true; return; }
+    const k = 1 - (0.07 + 0.075 * smooth(14, 34, pd) * smooth(80, 66, pd)) * smooth(3.4, 0, below); v.x *= k; v.z = (v.z + 1.5) * k - 1.5;
+    v.mat = MAT.HAIR; v.ao = (0.86 + 0.6 * (swept(v.x, v.y, v.z) - 0.5) + 0.08 * smooth(-35, -41, v.y)) * (0.86 + 0.14 * smooth(0, 1.6, below));
+    if (below < 0.5 && hash(Math.round(v.x * 2) * 5.3 + Math.round(v.z * 2) * 7.7) < 0.4) { v.mat = MAT.BEARD; v.ao = 0.84; }
+    return;
+  }
   if (C.waves) {
     const ph = Math.atan2(v.x, v.z + 1.5), a = Math.abs(ph), pd = Math.abs((ph + 0.16) * 180 / Math.PI);
     const below = C.hairline(Math.min(180, pd))[0] + (noise(ph * 8 + 11) - 0.5) * 2.2 - v.y;
@@ -338,11 +360,25 @@ const CHARS = {
 CHARS.b = { ...CHARS[2], beard: true }; CHARS.b.ramps = CHARS[2].ramps.map((q, i) => (i === 7 ? mixSkin(0.27) : q));
 CHARS.c = { ...CHARS[2], cut: 'crop', hair: curve([[-43.4, 1.2, -4, -1.5, 3], [-42.7, 5.2, -8, -1.5, 8.2], [-41.3, 8.6, -11.4, -1.5, 11.6], [-39.2, 10.9, -13.8, -1.5, 13.4], [-36.5, 12.2, -15.3, -1.5, 13.9], [-33, 12.6, -16, -1.5, 13.4], [-28, 12.6, -16.1, -1.5, 13], [-23, 12.4, -15.3, -1, 12.6], [-18, 12, -13.2, -0.5, 12.2], [-13, 11, -9.6, 0, 12], [-9, 9.4, -8.6, 0, 12]]),
   hairline: curve([[0, -32.8], [25, -32.8], [40, -33.2], [50, -31.6], [58, -29], [66, -27.6], [72, -22.6], [84, -21.8], [90, -26.2], [112, -26.8], [124, -21.4], [140, -14.8], [180, -12.6]]) };
+const SWEPT = { cut: 'back', beard: true, ramps: CHARS.b.ramps,
+  hair: curve([[-43.6, 1.4, -5, -1.5, 1.6], [-43, 4.4, -8.4, -1.5, 6], [-41.6, 8, -11.8, -1.5, 10], [-39.4, 10.8, -14.4, -1.5, 12.6], [-36.5, 12.5, -16.1, -1.5, 13.5], [-33, 13.1, -17, -1.5, 13], [-28, 13.1, -17, -1.5, 12.9], [-23, 12.8, -16.4, -1, 12.6], [-18, 12.4, -14.6, -0.5, 12.2], [-13, 11.2, -10.4, 0, 12], [-9, 9.4, -8.8, 0, 12]]),
+  hairline: curve([[0, -34.4], [16, -34.8], [34, -36.6], [46, -34.6], [56, -30], [66, -27.4], [72, -22.6], [84, -21.6], [90, -26.8], [106, -27], [116, -22], [128, -17], [150, -13.4], [180, -12.6]]) };
+CHARS.d = { ...CHARS[2], ...SWEPT, mane: { top: -27, end: 0, form: curve([[-27, 12.4, -16.6, -7.5, -6], [-20, 12.5, -16, -7.5, -5.4], [-13, 12, -14.6, -7.5, -4.6], [-7, 11.2, -13.6, -7.5, -4], [-2, 10, -13, -8, -5], [1, 8.4, -12.4, -8.6, -6.4]]) } };
+CHARS.e = { ...CHARS[2], ...SWEPT, mane: { top: -27, end: 10, form: curve([[-27, 12.5, -16.8, -7.5, -6], [-20, 13, -16.6, -7.5, -5.2], [-13, 12.8, -15.4, -7.5, -4.2], [-6, 12.6, -14.6, -7.6, -3.2], [0, 13.4, -14.4, -8, -2.6], [5, 14.2, -14.4, -8.6, -3.4], [11, 13.4, -13.8, -9, -6]]) } };
+CHARS.f = { ...CHARS[2], ...SWEPT, bun: [-31, -18.8, 4.7] };
 let C = CHARS[1];
 function build() {
   const cl = new Cloud(260000);
   addPart(cl, PART.HEAD, -41.5, C.jaw ? -5.2 : -4.2, 210, center(C.head), { n: y => 2 + (C.jaw ? 0.45 : 0.25) * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, false) });
   addPart(cl, PART.HAIR, C.cut === 'buzz' ? -42 : -43.6, -9, 220, center(C.hair), { bump: hairBump, paint: paintHair });
+  if (C.mane) addPart(cl, PART.HAIR, C.mane.top, C.mane.end, 200, center(C.mane.form), { n: 2.3, bump: maneBump, paint: paintMane });
+  if (C.bun) { // კეფაზე შეკრული თმა
+    const [by, bz, br] = C.bun;
+    addPart(cl, PART.HAIR, by - br, by + br, 90, y => { const k = Math.sqrt(Math.max(0.01, 1 - ((y - by) / br) ** 2)) * br; return [0, k * 1.08, bz - k, bz, bz + k]; }, { paint: v => {
+      const a = Math.atan2(v.y - by, v.x), q = Math.hypot(v.x, v.y - by) / br;
+      v.mat = MAT.HAIR; v.ao = 0.84 + 0.4 * (noise(q * 5 + a * 1.1 + 20) - 0.5) - (v.z > bz + br * 0.45 ? 0.25 : 0);
+    } });
+  }
   for (const sg of [-1, 1]) {
     // ყური: ოდნავ უკან გადახრილი; ნიჟარის შიგნით მუქია
     const yc = -22.4, hh = 5.3;
