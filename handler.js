@@ -277,19 +277,18 @@ route('POST', '/api/images/search-photo', async req => {
   if (found.candidates.length && aiEnabled()) {
     try {
       // დეტალების შესადარებლად დიდი ფოტო ჯობია (პატარა ესკიზი თუ ვერ ჩამოვიდა)
-      const top = found.candidates.slice(0, 12);
+      // იარლიყზე ბრენდი წერია: სხვა ბრენდის ნივთი ზუსტი ვერ იქნება, ამიტომ AI-ს (ფასიანია) აღარ ვაჩვენებთ
+      const bl = (label.brand || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const ofBrand = c => !bl || bl.length < 2 || `${c.title} ${c.source} ${c.link || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(bl);
+      const top = found.candidates.filter(ofBrand).slice(0, 12);
       const thumbs = await Promise.all(top.map(async c => (await fetchThumb(c.image)) || fetchThumb(c.thumb)));
       const withImg = top.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
       if (withImg.length) {
         const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype });
-        // იარლიყზე ბრენდი წერია: სხვა ბრენდის ნივთი ზუსტი ვერ იქნება
-        const bl = (label.brand || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const ofBrand = c => !bl || bl.length < 2 || `${c.title} ${c.source} ${c.link || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(bl);
-        m.same = m.same.filter(i => ofBrand(withImg[i].c));
-        m.packshot = m.packshot.filter(i => m.same.includes(i));
         const order = [...m.packshot, ...m.same.filter(i => !m.packshot.includes(i))];
         exact = order.map(i => ({ ...withImg[i].c, exact: true, packshot: m.packshot.includes(i) }));
-        similar = [...withImg.filter((_, i) => !m.same.includes(i)).map(x => x.c), ...found.candidates.slice(12)].slice(0, 6);
+        const same = new Set(m.same.map(i => withImg[i].c)), noPhoto = new Set(top.filter((_, i) => !thumbs[i]));
+        similar = found.candidates.filter(c => !same.has(c) && !noPhoto.has(c)).slice(0, 6);
         if (b.debug === true) found.match = m;
       }
     } catch (err) { console.error('exact match failed:', err.message); }

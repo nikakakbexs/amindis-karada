@@ -32,7 +32,7 @@ const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, trace = null }) {
   const imgs = image ? [image, ...images] : images;
   const provider = aiProvider();
   if (provider === 'gemini') {
@@ -44,6 +44,8 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     const config = { httpOptions: { timeout: 30000 } };
     const started = Date.now();
     if (system) config.systemInstruction = system;
+    // პატარა ესკიზებს სრული დეტალები არ სჭირდება: ფოტოზე 1120-ის ნაცვლად 280 ტოკენი
+    if (lowRes) config.mediaResolution = 'MEDIA_RESOLUTION_LOW';
     // Google ძიება უფასო ლიმიტში ხშირად მიუწვდომელია (429): მაშინ ვცდით ძიების გარეშე
     let useSearch = search && process.env.GEMINI_SEARCH !== '0';
     if (useSearch) config.tools = [{ googleSearch: {} }];
@@ -51,6 +53,8 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     let res, lastErr;
     const models = model ? [model, GEMINI_MODEL, model] : [GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_MODEL];
     for (let i = 0; i < models.length; i++) {
+      // „ფიქრის“ დონე მხოლოდ ძლიერ მოდელს ეხება (სწრაფი ისედაც მინიმალურად ფიქრობს); ფიქრიც ფასიანი ტოკენია
+      if (think && models[i] === model) config.thinkingConfig = { thinkingLevel: think }; else delete config.thinkingConfig;
       try { res = await gemini.models.generateContent({ model: models[i], contents: [{ role: 'user', parts }], config }); break; }
       catch (err) {
         lastErr = err;
@@ -61,6 +65,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
       }
     }
     if (!res) throw lastErr;
+    if (trace) Object.assign(trace, { model: res.modelVersion, usage: res.usageMetadata });
     if (!res.text) throw new Error(`Gemini returned no text (${res.candidates?.[0]?.finishReason || 'unknown'})`);
     return res.text;
   }
@@ -340,6 +345,7 @@ const KEEP_SCHEMA = { type: 'object', additionalProperties: false, required: ['k
 export async function filterGarmentImages({ images, category, subtype, color }) {
   const text = await generate({
     images,
+    lowRes: true,
     schema: KEEP_SCHEMA,
     effort: 'low',
     prompt: `These ${images.length} images (numbered 0 to ${images.length - 1} in order) are web search results for a clothing item: `
