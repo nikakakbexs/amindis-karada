@@ -37,8 +37,14 @@ export async function makeItemIcon(item, api, known = null) {
     const r = await relength(item.icon_url, 'pants', await inlineLogos(item.icon_texts || []));
     if (r) return save({ image: r.png, ver: tplIconVer(item), how: 'template', texts: r.texts });
   }
+  // ფოტო აღარ გვაქვს: ბეწვიან ქურთუკს ორი ფერი უწერია (მაგ. ბეჟი და ზეთისხილისფერი), ღია ფერი ბეწვია და მეორე ქსოვილი
+  const oldLook = tpl => {
+    const light = colors.filter(c => c === 'beige' || c === 'white'), rest = colors.filter(c => c !== 'beige' && c !== 'white' && c !== 'black');
+    if (!['parka', 'hooded'].includes(tpl) || !furFor(item) || !light.length || rest.length !== 1) return null;
+    return { plain: true, fur: light.includes('beige') ? [240, 229, 208] : [240, 238, 233], lining: colors.includes('black') ? [42, 42, 46] : undefined };
+  };
   const fromOld = tpl => iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
-    { colors, fur: furFor(item), long: legsLong(item) });
+    { colors, fur: furFor(item), look: oldLook(tpl), long: legsLong(item) });
 
   // ფოტო აღარ გვაქვს (ინტერნეტის ფოტო არ ინახება), მაგრამ ხატულა არის
   if (!item.image_url) {
@@ -78,7 +84,9 @@ export async function makeItemIcon(item, api, known = null) {
 
   // კედი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს
   let r = null, how = null;
-  if (!ai || (g.found && !g.worn && g.complete && !(tpl === 'sneaker' && g.side === false))) {
+  // ერთფეროვანი ქურთუკი: ფორმას შაბლონი ხატავს, ფერები უკვე ვიცით (photoLook), ამიტომ AI-ს ნახატს აღარ ველოდებით
+  if (look?.plain) { r = await paint(small).catch(() => null); if (r) how = 'photo'; }
+  if (!r && (!ai || (g.found && !g.worn && g.complete && !(tpl === 'sneaker' && g.side === false)))) {
     r = await paint(small).catch(() => null);
     if (r?.how === 'flood') how = 'photo'; else r = null;
   }
