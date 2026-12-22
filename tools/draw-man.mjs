@@ -3,7 +3,7 @@
 // ფორმის შეცვლის შემდეგ გაუშვი: node tools/draw-man.mjs
 import zlib from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { RW, RH, S, OY, bodyCloud, closedEyes, newBuffers, render } from '../public/body3d.js';
+import { RW, RH, S, OY, MEN, bodyCloud, closedEyes, newBuffers, render } from '../public/body3d.js';
 
 const chunk = (type, data) => {
   const b = Buffer.concat([Buffer.alloc(4), Buffer.from(type), data, Buffer.alloc(4)]);
@@ -18,12 +18,15 @@ function png(file, px) {
     chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]));
 }
 mkdirSync(new URL('../public/man/', import.meta.url), { recursive: true });
-const m = bodyCloud(), b = newBuffers();
-render(m, 0, b);
-const body = b.out.slice(), idx = b.idx.slice();
-png('body.png', body);
-const neck = (OY - 3) * S; // კისრის ზედა ნაწილიც თავს მიჰყვება
-png('head.png', body.map((c, o) => (idx[o] >= 0 && (m.lid[idx[o]] === 255 || (m.part[idx[o]] === 2 && o < neck * RW)) ? c : 0)));
-render(closedEyes(), 0, b);
-png('blink.png', body.map((c, o) => { const y = Math.floor(o / RW) / S - OY; return y > -26 && y < -21 && c && b.out[o] && b.out[o] !== c && m.lid[idx[o]] === 255 && m.part[idx[o]] === 1 ? b.out[o] : 0; }));
+for (const id of MEN) { // პირველი კაცი: body.png, მეორე: body-2.png...
+  const tail = id === '1' ? '' : `-${id}`;
+  const m = bodyCloud(id), b = newBuffers();
+  render(m, 0, b);
+  const body = b.out.slice(), idx = b.idx.slice();
+  png(`body${tail}.png`, body);
+  const neck = (OY - 3) * S; // კისრის ზედა ნაწილიც თავს მიჰყვება
+  png(`head${tail}.png`, body.map((c, o) => (idx[o] >= 0 && (m.lid[idx[o]] === 255 || (m.part[idx[o]] === 2 && o < neck * RW)) ? c : 0)));
+  render(closedEyes(id), 0, b);
+  png(`blink${tail}.png`, body.map((c, o) => { const y = Math.floor(o / RW) / S - OY; return y > -26 && y < -21 && c && b.out[o] && b.out[o] !== c && m.lid[idx[o]] === 255 && m.part[idx[o]] === 1 ? b.out[o] : 0; }));
+}
 console.log('ok', RW, RH);

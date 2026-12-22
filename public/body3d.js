@@ -1,4 +1,4 @@
-// კაცუნას სხეული: ნამდვილი 3D ფორმა (თავი, ცხვირი, ყბა, ყურები, თმა, კუნთები, თითები) და მისი დახატვა ნებისმიერი კუთხიდან.
+// კაცუნების სხეული: ნამდვილი 3D ფორმა (თავი, ცხვირი, ყბა, ყურები, თმა, კუნთები, თითები) და მისი დახატვა ნებისმიერი კუთხიდან.
 // ყოველი ნაწილი ჰორიზონტალური ჭრილებია (რგოლები); ჭრილის ფორმა ცხრილებიდან და პატარა ამობურცვებიდან (bump) მოდის.
 // შუქი ერთი და იგივეა ყველა კუთხეზე (ზემოდან მარცხნიდან), ამიტომ წინა ხედი და ტრიალი ერთმანეთს ზუსტად ემთხვევა:
 // public/man/*.png ამავე კოდითაა დახატული (tools/draw-man.mjs).
@@ -8,15 +8,8 @@ export const S = 2, RW = MW * S, RH = MH * S; // S: რამდენი წვ
 
 const rgb = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const ramp = a => Uint32Array.from(a.map(c => rgb(...c)));
-export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, LIP: 4, FLAT: 5, CLOTH: 6 };
-const RAMPS = [
-  ramp([[92, 48, 40], [122, 68, 52], [150, 88, 65], [176, 110, 80], [198, 131, 97], [215, 150, 113], [229, 168, 130], [240, 185, 148], [248, 201, 167], [253, 217, 187]]),
-  ramp([[24, 15, 14], [36, 23, 19], [49, 32, 25], [63, 42, 31], [79, 54, 39], [97, 68, 48], [117, 84, 59], [138, 102, 73]]),
-  ramp([[20, 25, 48], [27, 35, 66], [35, 46, 86], [44, 58, 106], [54, 71, 126], [66, 86, 146], [82, 104, 166]]),
-  ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
-  ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]]),
-];
-const LINE = [rgb(66, 32, 30), rgb(18, 11, 12), rgb(15, 18, 36), rgb(70, 74, 92), rgb(66, 32, 30), rgb(66, 32, 30), rgb(26, 22, 37)];
+export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, LIP: 4, FLAT: 5, CLOTH: 6, BEARD: 7 };
+const LINE = [rgb(66, 32, 30), rgb(18, 11, 12), rgb(15, 18, 36), rgb(70, 74, 92), rgb(66, 32, 30), rgb(66, 32, 30), rgb(26, 22, 37), rgb(66, 32, 30)];
 
 // ---------- დამხმარე ----------
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -99,7 +92,7 @@ const PART = { HEAD: 1, NECK: 2, TORSO: 3, ARM_L: 4, ARM_R: 5, LEG_L: 6, LEG_R: 
 export { PART };
 export const groupOf = p => (p === 4 || p === 5 ? p : p === 1 || p === 10 || p === 11 ? 1 : p ? 3 : 0); // თავი / ტანი+ფეხები / ხელები
 // ხელის ჭრილი (სახელოსთვის): { cx, a, zb, zf }
-export function armSlice(y) { const [cx, a, zb, , zf] = ARM(clamp(y, 10, 82)); return { cx, a, zb, zf }; }
+export function armSlice(y) { const [cx, a, zb, , zf] = C.arm(clamp(y, 10, 82)); return { cx, a, zb, zf }; }
 
 // ერთი ნაწილი: ბადე (რიგები x კუთხეები) -> ნორმალები -> საცავში
 // slice(y) -> [cx, a, zb, zm, zf]; o: { n, bump(x,y,s,c), paint(v), step }
@@ -143,13 +136,13 @@ function faceBump(x, y, s) {
   if (s <= 0) return 0;
   const X = Math.abs(x);
   let d = 0;
-  const [h, w] = NOSE(y); d += h * Math.exp(-((x / w) ** 2) / 2);
+  const [h, w] = C.nose(y); d += C.noseK * h * Math.exp(-((x / w) ** 2) / 2);
   d += 1.2 * g2(X, y, 2.1, -16.6, 0.85, 0.8);                                        // ნესტოები
   d -= 1.5 * g2(X, y, 4.9, -23.6, 2.6, 1.7);                                         // თვალის ფოსო
-  d += 0.9 * g2(X, y, EYE.x, EYE.y, 1.8, 1.1);                                       // თვალის კაკალი
+  d += 0.9 * g2(X, y, C.eye.x, C.eye.y, 1.8, 1.1);                                       // თვალის კაკალი
   d += 0.8 * g2(X, y, 4.4, -26.6, 3.6, 1.1);                                         // წარბის რკალი
-  d += 0.7 * g2(X, y, 7.6, -19, 2.4, 2);                                             // ყვრიმალი
-  d -= 0.5 * g2(X, y, 7.4, -13.6, 2, 2.4);
+  d += C.cheek * g2(X, y, 7.6, -19, 2.4, 2);                                             // ყვრიმალი
+  d -= C.cheek * 0.7 * g2(X, y, 7.4, -13.6, 2, 2.4);
   d += 1.15 * g2(x, y, 0, -12.9, 2.7, 0.75) + 1.05 * g2(x, y, 0, -11.1, 2.3, 0.75) - 0.5 * g2(x, y, 0, -12, 2.8, 0.35); // ტუჩები
   d -= 0.8 * g2(x, y, 0, -9.5, 2.8, 0.8);
   d += 1.2 * g2(x, y, 0, -7, 2.9, 1.5);                                              // ნიკაპი
@@ -159,21 +152,21 @@ const flat = (v, r, g, b) => { v.mat = MAT.FLAT; v.c = rgb(r, g, b); };
 const toneAt = (v, k) => { v.ao *= k; };
 function paintFace(v, closed) {
   const { x, y } = v, X = Math.abs(x);
-  if (v.z < 2) { v.ao *= 0.97; return; }
+  if (v.z < 2) { v.ao *= 0.97; if (C.beard && v.z > -3.2) beard(v, X); return; }
   // წარბი
-  const by = -27.1 + 0.05 * (X - 5) ** 2 - 0.05 * (X - 2.4), bt = 0.7 - 0.07 * Math.max(0, X - 5);
+  const by = -27.1 + 0.05 * (X - 5) ** 2 - 0.05 * (X - 2.4), bt = C.brow - 0.07 * Math.max(0, X - 5);
   if (X > 2.1 && X < 8.6 && Math.abs(y - by) < bt) { v.mat = MAT.HAIR; v.ao = 0.62; return; }
   // თვალი: ნუშისებრი, ზედა წამწამი მუქია
-  const u = (X - EYE.x) / EYE.w;
+  const u = (X - C.eye.x) / C.eye.w;
   if (Math.abs(u) < 1.12) {
-    const k = Math.max(0, 1 - u * u), up = EYE.y - EYE.h * Math.sqrt(k) - 0.12 * u, lo = EYE.y + EYE.h * 0.72 * k;
+    const k = Math.max(0, 1 - u * u), up = C.eye.y - C.eye.h * Math.sqrt(k) - 0.12 * u, lo = C.eye.y + C.eye.h * 0.72 * k;
     if (closed) {
       if (y > up - 0.3 && y < lo + 0.6) { toneAt(v, 0.92); if (Math.abs(y - lo) < 0.3) flat(v, 70, 38, 32); }
     } else if (Math.abs(u) < 1.05 && y >= up - 0.55 && y < up + 0.1) flat(v, 34, 20, 20);
     else if (y >= up && y <= lo && Math.abs(u) < 1) {
-      const ix = X - EYE.x - 0.05, iy = y - EYE.y + 0.05, r = Math.hypot(ix, iy);
+      const ix = X - C.eye.x - 0.05, iy = y - C.eye.y + 0.05, r = Math.hypot(ix, iy);
       if (r < 0.5) flat(v, 16, 11, 14);
-      else if (r < 1.25) iy < -0.3 ? flat(v, 58, 36, 26) : flat(v, 112, 74, 46);
+      else if (r < 1.25) flat(v, ...C.iris[iy < -0.3 ? 0 : 1]);
       else flat(v, ...(y < up + 0.5 ? [196, 186, 184] : [240, 236, 232]));
       if (ix * Math.sign(x) < -0.3 && ix * Math.sign(x) > -0.85 && iy < -0.2 && iy > -0.8) flat(v, 255, 255, 255);
     } else if (y > lo && y < lo + 0.5) toneAt(v, 0.86);
@@ -181,15 +174,23 @@ function paintFace(v, closed) {
   }
   // ნესტო, ტუჩები
   if (X > 0.7 && X < 2.1 && y > -15.95 && y < -15.3) { flat(v, 92, 46, 40); return; }
-  const lw = 3.7, my = y + 0.055 * X * X; // პირის კუთხეები ოდნავ აწეულია
+  const lw = 3.7, my = y + C.smile * X * X; // პირის კუთხეები ოდნავ აწეულია
   if (X < lw) {
-    const e = 1 - (X / lw) ** 2, top = -12.1 - 1.15 * e + 0.28 * Math.exp(-((X / 0.6) ** 2)), bot = -12.1 + 1.65 * e;
+    const e = 1 - (X / lw) ** 2, top = -12.1 - 1.15 * C.lips * e + 0.28 * Math.exp(-((X / 0.6) ** 2)), bot = -12.1 + 1.65 * C.lips * e;
     if (Math.abs(my + 12.05) < 0.27) flat(v, 112, 54, 50);
     else if (my > top && my < bot) v.mat = MAT.LIP;
   }
   if (X < 3 && y > -10.4 && y < -9.6) toneAt(v, 0.92);
   // წვერის მსუბუქი ჩრდილი ყბაზე
-  v.ao *= 1 - 0.07 * smooth(-15, -10, y) * smooth(1.5, 5, X);
+  if (C.beard) { if (v.mat === MAT.SKIN) beard(v, X); } else v.ao *= 1 - 0.07 * smooth(-15, -10, y) * smooth(1.5, 5, X);
+}
+// მოკლე, მოვლილი წვერი: ლოყის ხაზი საფეთქლიდან პირის კუთხემდე, ულვაში, ნიკაპი; კიდე უსწორმასწოროა
+function beard(v, X) {
+  const { x, y } = v, e = (noise(x * 3.1 + 50) - 0.5) * 0.7;
+  const line = -12.2 - 0.9 * (X - 4.4) + e, jaw = X > 4.4 && y > line && hash(Math.round(x * 2) * 7.3 + Math.round(y * 2) * 3.1) < (y - line + 0.25) / 1.3, // ლოყის ხაზი თანდათან მეჩხერდება
+    chin = y > -9.3 + e * 0.6 && (X > 1 || y > -8.6), lip = y > -14.7 + 0.12 * X && y < -12.9 && X > 0.5 && X < 4.6, corner = X > 3.7 && X <= 4.4 && y > -14.2;
+  if (!(jaw || chin || lip || corner)) return;
+  v.mat = MAT.BEARD; v.ao *= 0.93 + 0.14 * noise(x * 4.3 + y * 1.7 + 90);
 }
 
 // ---------- თმა ----------
@@ -197,6 +198,12 @@ function paintFace(v, closed) {
 const HAIRLINE = curve([[0, -33.2], [22, -33.4], [38, -33.8], [50, -32], [60, -29.5], [68, -25], [74, -19.6], [84, -19.4], [88, -24], [94, -27.6], [112, -27.4], [124, -22], [136, -15.5], [152, -12.6], [180, -11.8]]);
 const phiOf = (x, z) => Math.atan2(Math.abs(x), z + 1.5) * 180 / Math.PI;
 function hairBump(x, y, s, c, z) {
+  if (C.waves) { // გრძელი ტალღოვანი თმა შუაში განაყოფით: კულულები გვერდებზე და უკან ეშვება
+    const ph = Math.atan2(x, z + 1.5), a = Math.abs(ph), low = smooth(-40, -31, y);
+    const w = (1 - 0.6 * smooth(-18, -12, y)) * 1.15 * low * Math.sin(y * 0.62 + a * 3.4 + 2.2 * noise(ph * 1.7 + 20)) + 1.1 * (noise(ph * 6 + 1.3 * Math.sin(y * 0.5 + a * 3) + 31) - 0.5) * (0.4 + low);
+    const part = -1.3 * Math.exp(-(((ph + 0.16) / 0.1) ** 2)) * smooth(12, 4, -z) * smooth(-31, -36, y), k = (w + part) / (Math.hypot(x, z + 1.5) || 1);
+    return [x * k, (z + 1.5) * k];
+  }
   const ph = Math.atan2(x, z + 1.5), top = smooth(-29, -37, y), front = smooth(75, 20, Math.abs(ph) * 180 / Math.PI);
   // ღერები: ზემოთ გვერდზე გადავარცხნილი ტალღები, გვერდებზე მოკლე
   const w = (noise(ph * 5 + y * 0.22 + 40) - 0.5) * 1.5 * top + (noise(ph * 13 + y * 0.5 + 9) - 0.5) * (0.35 + 0.5 * top);
@@ -205,9 +212,19 @@ function hairBump(x, y, s, c, z) {
   return [x * k, (z + 1.5) * k];
 }
 function paintHair(v) {
+  if (C.waves) {
+    const ph = Math.atan2(v.x, v.z + 1.5), a = Math.abs(ph), pd = Math.abs((ph + 0.16) * 180 / Math.PI);
+    const below = C.hairline(Math.min(180, pd))[0] + (noise(ph * 8 + 11) - 0.5) * 2.2 - v.y;
+    if (below < 0) { v.skip = true; return; }
+    const k = 1 - 0.19 * smooth(3.4, 0, below) ** 1.5; v.x *= k; v.z = (v.z + 1.5) * k - 1.5;
+    v.mat = MAT.HAIR;
+    const strand = noise(ph * 15 + 1.8 * Math.sin(v.y * 0.55 + a * 3) + 70);
+    v.ao = (0.84 + 0.34 * (strand - 0.5) + 0.1 * smooth(-34, -41, v.y)) * (0.8 + 0.2 * smooth(0, 2.4, below)) * (1 - 0.35 * Math.exp(-(((ph + 0.16) / 0.05) ** 2)) * smooth(0, 5, v.z) * smooth(-32, -36, v.y));
+    return;
+  }
   const ph = Math.atan2(v.x, v.z + 1.5), pd = phiOf(v.x, v.z), front = pd < 48;
   const jag = front ? (noise(ph * 9 + 3) - 0.5) * 2.6 + 0.8 * Math.sin(ph * 1.6 + 0.4) : (noise(ph * 16 + 5) - 0.5) * 0.9;
-  const line = HAIRLINE(pd)[0] + jag, below = line - v.y;
+  const line = C.hairline(pd)[0] + jag, below = line - v.y;
   if (below < 0) { v.skip = true; return; }
   { const k = 1 - (front ? 0.07 : 0.035) * smooth(2.4, 0, below); v.x *= k; v.z = (v.z + 1.5) * k - 1.5; } // კიდესთან თხელია
   v.mat = MAT.HAIR;
@@ -220,10 +237,10 @@ function paintHair(v) {
 function torsoBump(x, y, s) {
   const X = Math.abs(x);
   if (s > 0) {
-    let d = 1.9 * g2(X, y, 9.2, 20.5, 6.4, 5.4) - 0.9 * g2(X, y, 9.5, 28.6, 6.5, 1.5);
+    let d = 1.9 * C.muscle * g2(X, y, 9.2, 20.5, 6.4, 5.4) - 0.9 * C.muscle * g2(X, y, 9.5, 28.6, 6.5, 1.5);
     d -= 0.9 * g2(x, 0, 0, 0, 1.3, 1) * smooth(8, 14, y) * smooth(33, 27, y);
     d -= 0.55 * g2(x, 0, 0, 0, 1, 1) * smooth(30, 34, y) * smooth(57, 50, y);
-    for (const ay of [34, 40.6, 47.4]) d += 0.55 * g2(X, y, 3.9, ay, 2.5, 2.3);
+    for (const ay of [34, 40.6, 47.4]) d += 0.55 * C.muscle * g2(X, y, 3.9, ay, 2.5, 2.3);
     d += 0.7 * g2(X, y - 0.09 * (X - 9), 9, 5.6, 6, 0.9) - 0.7 * g2(X, y, 8, 8.6, 5, 1.2);   // ლავიწი
     d -= 0.6 * g2(X, y, 14.5, 46, 1.6, 9);
     d += 1.1 * g2(x, y, 0, 76, 5.5, 6);
@@ -259,10 +276,43 @@ function legBump() {
     return 0.9 * g2(u, y, 2.4, 154, 2.4, 8) + 0.6 * g2(u, y, -2.6, 151, 2.2, 7) - 0.8 * g2(u, y, 0, 140, 3, 3) + 0.6 * g2(u, 0, 0, 0, 1, 1) * smooth(176, 184, y);
   };
 }
+
+// ---------- ვინ დგას ----------
+// ორი გამოგონილი კაცი; მომხმარებელი საიტზე ირჩევს (public/pxman.js). ახლის დამატება: აქ ჩანაწერი + node tools/draw-man.mjs
+const fit = (f, k) => y => { const v = [...f(y)], n = v.length, g = k(y), zm = v[n - 2]; v[n - 4] *= g; v[n - 3] = zm + (v[n - 3] - zm) * g; v[n - 1] = zm + (v[n - 1] - zm) * g; return v; };
+const memo = f => { let ly = NaN, lv; return y => (y === ly ? lv : (ly = y, lv = f(y))); };
+const SKIN2 = [[84, 45, 34], [112, 63, 45], [139, 82, 57], [164, 102, 71], [186, 121, 86], [204, 139, 101], [219, 156, 117], [231, 172, 133], [241, 188, 150], [248, 205, 171]];
+const HAIR2 = [[44, 27, 18], [64, 40, 24], [86, 55, 32], [109, 72, 41], [133, 91, 52], [157, 112, 66], [181, 135, 84], [205, 160, 107]];
+const CHARS = {
+  1: { ramps: [
+    ramp([[92, 48, 40], [122, 68, 52], [150, 88, 65], [176, 110, 80], [198, 131, 97], [215, 150, 113], [229, 168, 130], [240, 185, 148], [248, 201, 167], [253, 217, 187]]),
+    ramp([[24, 15, 14], [36, 23, 19], [49, 32, 25], [63, 42, 31], [79, 54, 39], [97, 68, 48], [117, 84, 59], [138, 102, 73]]),
+    ramp([[20, 25, 48], [27, 35, 66], [35, 46, 86], [44, 58, 106], [54, 71, 126], [66, 86, 146], [82, 104, 166]]),
+    ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
+    ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]])],
+    head: HEAD, hair: HAIR, nose: NOSE, hairline: HAIRLINE, torso: TORSO, arm: ARM, eye: EYE, iris: [[58, 36, 26], [112, 74, 46]],
+    noseK: 1, cheek: 0.7, brow: 0.7, smile: 0.055, lips: 1, muscle: 1 },
+  2: { ramps: [ramp(SKIN2), ramp(HAIR2),
+    ramp([[22, 24, 28], [31, 34, 39], [42, 46, 52], [54, 59, 66], [68, 74, 82], [84, 91, 100], [104, 112, 122]]),
+    ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
+    ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]]), null, null,
+    ramp(SKIN2.map((c, i) => c.map((v, k) => Math.round(v * 0.68 + HAIR2[Math.min(7, Math.round(i * 0.55))][k] * 0.32))))],
+    head: curve([[-41.5, 0.5, -3, -1.5, 0], [-40.6, 4.5, -7.5, -1.5, 5], [-39, 7.6, -10.6, -1.5, 8.2], [-36.5, 10, -13, -1.5, 10.8], [-33, 11.4, -14.6, -1.5, 12.1], [-28, 12, -15.4, -1.5, 12.6], [-23, 12, -14.8, -1, 12.2],
+      [-18, 11.7, -12.8, -0.5, 12], [-14, 10.7, -9, 0, 11.9], [-11, 9.7, -4.8, 1.2, 11.7], [-8.5, 7.9, -0.6, 3.6, 11.6], [-6.6, 5.9, 2.6, 6.2, 11.6], [-5.2, 4.3, 4.8, 8, 11.1], [-4.3, 2.2, 6.5, 8.5, 10]]),
+    hair: curve([[-43.6, 1.5, -4, -1.5, 3], [-43, 5.4, -8.4, -1.5, 8], [-41.8, 8.9, -11.8, -1.5, 11.6], [-39.8, 11.5, -14.6, -1.5, 13.8], [-37, 13.3, -16.6, -1.5, 14.8], [-34, 14.2, -17.6, -1.5, 14.8], [-30, 14.5, -18, -1.5, 14.2],
+      [-25, 14.4, -17.6, -1.5, 13.6], [-20, 13.5, -15.8, -1.5, 12.8], [-15, 11.4, -12.6, -1.5, 12], [-10, 8.4, -10, -1.5, 11], [-7, 7, -9.2, -1.5, 10]]),
+    hairline: curve([[0, -35], [8, -34.2], [20, -32.6], [34, -30.6], [46, -28], [56, -25.4], [66, -23.4], [78, -21.4], [92, -21], [106, -19], [122, -14], [140, -10], [160, -8.4], [180, -8]]),
+    nose: curve([[-26.5, 0, 1.2], [-24, 0.9, 1.1], [-21, 2.1, 1.1], [-18.6, 3.2, 1.3], [-17.3, 3.6, 1.5], [-16.2, 2.6, 1.6], [-15.4, 0.7, 1.6], [-14.9, 0, 1.5]]),
+    torso: memo(fit(TORSO, y => 1 + 0.03 * smooth(4, 10, y) * smooth(46, 30, y) - 0.02 * smooth(36, 50, y) * smooth(66, 58, y))),
+    arm: memo(fit(ARM, y => 1 + 0.07 * smooth(10, 18, y) * smooth(80, 60, y))),
+    eye: { x: 5.1, y: -23.3, w: 2.85, h: 1.4 }, iris: [[44, 66, 46], [98, 134, 88]],
+    noseK: 0.95, cheek: 1, brow: 0.82, smile: 0.08, lips: 1.12, muscle: 1.3, waves: true, beard: true },
+};
+let C = CHARS[1];
 function build() {
   const cl = new Cloud(260000);
-  addPart(cl, PART.HEAD, -41.5, -4.2, 210, center(HEAD), { n: y => 2 + 0.25 * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, false) });
-  addPart(cl, PART.HAIR, -43.6, -9, 220, center(HAIR), { bump: hairBump, paint: paintHair });
+  addPart(cl, PART.HEAD, -41.5, -4.2, 210, center(C.head), { n: y => 2 + 0.25 * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, false) });
+  addPart(cl, PART.HAIR, -43.6, -9, 220, center(C.hair), { bump: hairBump, paint: paintHair });
   for (const sg of [-1, 1]) {
     // ყური: ოდნავ უკან გადახრილი; ნიჟარის შიგნით მუქია
     const yc = -22.4, hh = 5.3;
@@ -276,13 +326,13 @@ function build() {
   }
   addPart(cl, PART.NECK, -15, 4, 90, center(NECK), { bump: (x, y, s) => (s > 0 ? 0.8 * g2(x, y, 0, -4.4, 1.3, 1.5) + 0.5 * g2(Math.abs(x) - 0.28 * (2 - y), 0, 1.4, 0, 0.9, 1) : -0.5 * g2(x, 0, 0, 0, 1.4, 1)),
     paint: v => { v.ao = 1 - 0.36 * smooth(3, -4, v.y) * smooth(-5, 0, v.z) - 0.14; if (v.z < -4) v.ao += 0.08; } });
-  addPart(cl, PART.TORSO, -2.6, 88, 220, center(TORSO), { n: y => 2.15 + 0.35 * smooth(8, 24, y), bump: torsoBump, paint: paintTorso });
+  addPart(cl, PART.TORSO, -2.6, 88, 220, center(C.torso), { n: y => 2.15 + 0.35 * smooth(8, 24, y), bump: torsoBump, paint: paintTorso });
   for (const sg of [-1, 1]) {
     const m = sg < 0 ? f => f : mirror, L = sg < 0;
-    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 8.4, 81, 80, m(ARM), { bump: (x, y, s) => {
-      const u = (Math.abs(x) + ARM(y)[0]); // + = გარეთ
+    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 8.4, 81, 80, m(C.arm), { bump: (x, y, s) => {
+      const u = (Math.abs(x) + C.arm(y)[0]); // + = გარეთ
       return s > 0 ? 0.8 * g2(u, y, 0, 31, 2.6, 6) - 0.4 * g2(u, y, 0, 44.5, 2.6, 2) : 0.7 * g2(u, y, 0.5, 27, 2.4, 7) + 0.5 * g2(u, y, 0, 46, 1.6, 1.8);
-    }, paint: v => { const inner = -(Math.abs(v.x) + ARM(v.y)[0]) / 4; v.ao = 1 - 0.2 * smooth(0.2, 1, inner) * smooth(14, 24, v.y); if (v.z < -5.6 && Math.abs(inner) < 0.45 && Math.abs(v.y - 46) < 0.5) v.ao *= 0.88; } });
+    }, paint: v => { const inner = -(Math.abs(v.x) + C.arm(v.y)[0]) / 4; v.ao = 1 - 0.2 * smooth(0.2, 1, inner) * smooth(14, 24, v.y); if (v.z < -5.6 && Math.abs(inner) < 0.45 && Math.abs(v.y - 46) < 0.5) v.ao *= 0.88; } });
     addPart(cl, L ? PART.ARM_L : PART.ARM_R, 80.5, 99.8, 70, m(HAND), { n: 2.4, paint: v => {
       const k = (v.z - HAND(v.y)[2]) / (HAND(v.y)[4] - HAND(v.y)[2]); // თითებს შორის ხაზები
       if (v.y > 90) for (const q of [0.27, 0.5, 0.73]) if (Math.abs(k - q) < 0.045) v.ao = 0.66;
@@ -299,17 +349,22 @@ function build() {
       return s > 0 ? -0.35 * (u + 5) * smooth(198, 203, y) * smooth(-3, 6, u) + 0.8 * g2(u, y, -2.6, 197, 1.4, 3) : 0;
     }, paint: v => {
       const u = Math.abs(v.x) + FOOT(v.y)[0];
-      if (v.y > 201.5 && v.z > 10) for (const q of [-2.2, 0, 1.9, 3.7]) if (Math.abs(u - q) < 0.24) v.ao = 0.7;
+      if (v.y > 201.5 && v.z > 10 && v.nz > 0.35) for (const q of [-2.2, 0, 1.9, 3.7]) if (Math.abs(u - q) < 0.24) v.ao = 0.7;
       if (Math.hypot(Math.abs(Math.abs(v.x) - 14.9) - 4.2, v.y - 194) < 1) v.ao = 1.06;
     } });
   }
+  cl.ramps = C.ramps;
   return cl;
 }
-let body = null;
-export function bodyCloud() { return (body = body || build()); }
-export function closedEyes() { // იგივე სხეული დახუჭული თვალებით (blink.png)
+const bodies = {};
+export const MEN = Object.keys(CHARS);
+// არჩეული კაცის სხეული; armSlice-იც ამის შემდეგ მას ეხება
+export function bodyCloud(id = 1) { C = CHARS[id] || CHARS[1]; return (bodies[id] = bodies[id] || build()); }
+export function closedEyes(id = 1) {
+  C = CHARS[id]; // იგივე სხეული დახუჭული თვალებით (blink.png)
   const cl = new Cloud(1000);
-  addPart(cl, PART.HEAD, -41.5, -4.2, 210, center(HEAD), { n: y => 2 + 0.25 * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, true) });
+  addPart(cl, PART.HEAD, -41.5, -4.2, 210, center(C.head), { n: y => 2 + 0.25 * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, true) });
+  cl.ramps = C.ramps;
   return cl;
 }
 
@@ -349,7 +404,7 @@ export function render(m, deg, buf) {
       out[o] = ((p & 0xff000000) | (Math.round((p >> 16 & 255) * q) << 16) | (Math.round((p >> 8 & 255) * q) << 8) | Math.round((p & 255) * q)) >>> 0;
       continue;
     }
-    const R = RAMPS[mt], v = (0.4 + 0.6 * dot) * ao[i];
+    const R = m.ramps[mt], v = (0.4 + 0.6 * dot) * ao[i];
     out[o] = R[clamp(Math.round((v - 0.1) / 0.84 * (R.length - 1)), 0, R.length - 1)];
   }
   // კონტურები: გარე კიდე; შიგნით, სადაც ერთი ნაწილი მეორის წინ დგას (ხელი ტანის წინ, ყბა კისრის წინ, ტანსაცმლის კიდე)

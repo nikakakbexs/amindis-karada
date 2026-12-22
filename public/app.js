@@ -1,5 +1,5 @@
 import { templateFor, watchGarments, tplIconVer, furFor, iconReady } from './garments.js';
-import { manHtml, dressMan, setColors } from './pxman.js';
+import { manHtml, manPickHtml, wireManPick, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
 import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor, tourOutfits } from './tour.js';
@@ -488,6 +488,7 @@ async function renderScene(view, { choose = false } = {}) {
       ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
       <div class="figure-wrap">${manHtml()}</div>
+      ${manPickHtml(t('pick_man'))}
     </div>
     ${choose ? `<div class="dress-panel stack">
       <div><h2 class="small-h">${t('occasion')}</h2>
@@ -496,6 +497,7 @@ async function renderScene(view, { choose = false } = {}) {
       <div id="dressed" class="stack"></div></div>` : ''}`;
   // ცოცხალი ბუნება კაცუნას უკან: ამინდის, დღე-ღამის და სეზონის მიხედვით (public/landscape.js)
   mountLandscape($('.scene', box), { kind, phase, season: seasonOf(f, state.coords?.lat), wind: cur?.wind ?? 8, temp: cur?.temp ?? 15 });
+  wireManPick($('.scene', box));
   attach3d($('.pxman', box), $('.scene', box)); // თითით/მაუსით ტრიალი (public/man3d.js)
   if (!choose) return;
   box.querySelectorAll('.chip').forEach(b => b.onclick = () => {

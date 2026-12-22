@@ -212,10 +212,10 @@ function shoeRings(g, gi, DF, DB) {
 }
 
 // სხეულის სიღრმის რუკა ერთეულების ბადეზე: ჯგუფებად (თავი 1, ტანი და ფეხები 3, ხელები 4 და 5) რამდენად წინ (f) და უკან (k) არის
-let depth = null;
-function bodyDepth() {
-  if (depth) return depth;
-  const B = bodyCloud(), n = MW * MH, mk = () => ({ f: new Float32Array(n).fill(-99), k: new Float32Array(n).fill(-99) });
+const depths = {};
+function bodyDepth(id) {
+  if (depths[id]) return depths[id];
+  const B = bodyCloud(id), n = MW * MH, mk = () => ({ f: new Float32Array(n).fill(-99), k: new Float32Array(n).fill(-99) });
   const G = { 1: mk(), 3: mk(), 4: mk(), 5: mk() }, part = new Uint8Array(n), top = new Float32Array(n).fill(-99);
   for (let i = 0; i < B.n; i++) {
     const x = Math.floor(B.f.x[i] + CX); if (x < 0 || x >= MW) continue;
@@ -223,7 +223,7 @@ function bodyDepth() {
     if (z > g.f[o]) g.f[o] = z; if (-z > g.k[o]) g.k[o] = -z;
     if (z > top[o]) { top[o] = z; part[o] = p; }
   }
-  return (depth = { G, part });
+  return (depths[id] = { G, part });
 }
 const blur = (v, r) => v.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) if (v[i + k] !== undefined) { s += v[i + k]; n++; } return s / n; });
 
@@ -277,9 +277,9 @@ function backView(g, lab) {
 }
 
 // garments: [{ front, back, cat, side, open, hood }] ქვემოდან ზემოთ (ფეხსაცმელი, შარვალი, ზედა, ქურთუკი)
-function buildModel(garments) {
-  const B = bodyCloud(), { G, part } = bodyDepth();
-  cloud = new Cloud(300000);
+function buildModel(garments, id) {
+  const B = bodyCloud(id), { G, part } = bodyDepth(id);
+  cloud = new Cloud(300000); cloud.ramps = B.ramps;
   // სხეულის ის ადგილები, რომლებიც წინიდან ტანსაცმლის ქვეშაა (თავის და კისრის გარდა), არ იხატება
   const cover = new Uint8Array(MW * MH);
   for (const g of garments) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128) cover[i] = 1;
@@ -416,7 +416,7 @@ export function attach3d(man, stage) {
       const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
       gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, side: a.side && sideTex(a.side) });
     }
-    model = buildModel(gs);
+    model = buildModel(gs, man.dataset.man || 1);
     draw();
     return model;
   }

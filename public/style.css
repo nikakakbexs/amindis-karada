@@ -238,6 +238,13 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .scene.windy .pxman { animation: lean 2.4s ease-in-out infinite; }
 .scene.cold .pxman:not(.dressed) { animation: pm-shiver .18s steps(2) infinite; }
 @keyframes pm-shiver { 50% { translate: 1px 0; } }
+/* კაცუნას არჩევა: ორი სახე სცენის კუთხეში */
+.man-pick { position: absolute; right: 12px; top: 12px; z-index: 5; display: flex; gap: 8px; }
+.man-pick button { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); opacity: .75; cursor: pointer;
+  background: #bfe2fb url(/man/head.png) -26px 1px / 92px auto no-repeat; }
+.man-pick button[data-man-id="2"] { background-image: url(/man/head-2.png); }
+.man-pick button[aria-pressed="true"] { border-color: #2f4858; opacity: 1; }
+@media (max-width: 640px) { .man-pick { flex-direction: column; } } /* ამინდის წარწერას არ ედება */
 .pm-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 @keyframes lean { 0%, 100% { rotate: 0deg; } 50% { rotate: -1.5deg; } }
 .wx-badge { position: absolute; top: 12px; left: 12px; z-index: 5; background: rgba(255,255,255,.85); color: #222;
@@ -424,6 +431,7 @@ dialog.confirm.closing::backdrop { animation: cf-fade .18s ease-in reverse forwa
 /* კაცუნას სახე: man/head.png-ის თავი (26-63 სვეტი), 2-ჯერ გადიდებული */
 .tour-face { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line);
   background: #bfe2fb url(/man/head.png) -56px -1px / 174px auto no-repeat; image-rendering: pixelated; }
+html[data-man="2"] .tour-face { background-image: url(/man/head-2.png); }
 .is-modal .tour-body { flex-direction: column; align-items: center; text-align: center; padding: 24px 24px 0; }
 .is-modal .tour-face { width: 128px; height: 128px; background-size: 348px auto; background-position: -111px -3px; }
 .is-modal .tour-text { width: 100%; }
