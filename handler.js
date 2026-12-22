@@ -11,6 +11,7 @@ import {
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, garmentBox, drawProduct, packshotImage, BODY_VERSION } from './ai.js';
 import { limit, RateLimitError } from './ratelimit.js';
+import { viaBrightData, viaSerper } from './search.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // worker.js-იც 4MB-ს იღებს; ფოტოებს ბრაუზერი ამცირებს
@@ -295,6 +296,18 @@ route('POST', '/api/images/search-photo', async req => {
   }
   return { candidates: exact.slice(0, 9).map(withProxy), similar: similar.map(withProxy), queries: found.queries, item: combo, image_search: true,
     debug: b.debug === true ? { all: found.candidates, errors: found.errors, match: found.match } : undefined };
+});
+
+// დროებითი: Bright Data-სა და Serper-ის შედარება (მხოლოდ სატესტო ანგარიშისთვის). შედარების შემდეგ იშლება.
+route('POST', '/api/search-compare', async req => {
+  const u = await requireUser(req);
+  if (u.id !== 3) throw new HttpError(404, 'not_found');
+  await limit('search', { req, userId: u.id });
+  const b = await readJson(req);
+  const kind = b.kind === 'pages' ? 'pages' : 'images', text = String(b.q || '').slice(0, 150);
+  const run = async fn => { const t = Date.now(); try { return { data: await fn(), ms: Date.now() - t }; } catch (err) { return { error: err.message, ms: Date.now() - t }; } };
+  const [bd, sp] = await Promise.all([b.bd === false ? null : run(() => viaBrightData(kind, text)), b.serper === false ? null : run(() => viaSerper(kind, text))]);
+  return { key: !!process.env.BRIGHTDATA_API_KEY, bd, serper: sp, usage: await q('SELECT * FROM search_usage') };
 });
 
 route('GET', '/api/tmp/:token', async (req, res, p) => {

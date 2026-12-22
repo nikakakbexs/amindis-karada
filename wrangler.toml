@@ -5,6 +5,13 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
+# ნივთების ძებნა (search.js): serper ან brightdata. BRIGHTDATA_API_KEY და SERPER_API_KEY საიდუმლოებია.
+# უფასო 5000-ს ცოტა ადრე ვჩერდებით; Bright Data-ზე თანხის შეტანის შემდეგ ლიმიტი აქ გაიზრდება.
+[vars]
+SEARCH_PROVIDER = "serper"
+BRIGHTDATA_ZONE = "gardari"
+BRIGHTDATA_MONTHLY_LIMIT = "4800"
+
 # API ბაზის (D1, დასავლეთ ევროპა) გვერდით ეშვება: ერთ მოთხოვნას ბაზაში რამდენიმე კითხვა აქვს და შორიდან თითო ~0.1 წამი იყო
 [placement]
 region = "aws:eu-central-1"

@@ -1,11 +1,12 @@
-// პროდუქტის ფოტოს ძებნა ინტერნეტში (Google Images, Serper.dev-ის მეშვეობით) და ჩამოტვირთვა.
-// გასაღები: SERPER_API_KEY (serper.dev, უფასოდ 2500 ძიება, ბარათი არ სჭირდება).
+// პროდუქტის ფოტოს ძებნა ინტერნეტში (Google Images და Lens) და ჩამოტვირთვა. საძიებო სერვისები: search.js.
+import { webSearch, serper, searchEnabled, lensEnabled } from './search.js';
+
 // Cloudflare Workers-ს შიდა ქსელში წვდომა საერთოდ არ აქვს, ამიტომ იქ DNS-ის შემოწმება არ გვჭირდება
 const onWorkers = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
 const isIPv6 = ip => ip.includes(':');
 const isIPv4 = ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
 
-export const imageSearchEnabled = () => !!process.env.SERPER_API_KEY;
+export const imageSearchEnabled = searchEnabled;
 
 const COLOR_EN = { black: 'black', white: 'white', gray: 'grey', beige: 'beige', brown: 'brown', navy: 'navy blue',
   blue: 'blue', lightblue: 'light blue', green: 'green', olive: 'khaki', red: 'red', burgundy: 'burgundy', pink: 'pink',
@@ -22,17 +23,6 @@ export const colorEn = c => COLOR_EN[c] || '';
 // აშკარად არა-ტანსაცმლის შედეგები (პირველი, სწრაფი ფილტრი; მთავარს AI აკეთებს)
 const BLOCK_WORDS = /\b(recipe|food|cake|pizza|burger|salad|soup|cookie|chocolate|restaurant|menu|drink|coffee|kitchen|phone case|keychain|sticker|poster|wallpaper|toy|lego|car|furniture|perfume|makeup|watch|jewel|necklace|ring|earring)s?\b/i;
 
-async function serper(endpoint, body) {
-  const res = await fetch(`https://google.serper.dev/${endpoint}`, {
-    method: 'POST',
-    headers: { 'X-API-KEY': process.env.SERPER_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) throw new Error(`serper ${endpoint} ${res.status}`);
-  return res.json();
-}
-
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const onSites = (u, sites) => sites.some(s => hostOf(u) === s || hostOf(u).endsWith('.' + s));
 
@@ -45,11 +35,10 @@ function sitesFor(brand, brandDomain) {
 }
 
 async function imageSearch(q) {
-  const data = await serper('images', { q, num: 20 });
-  return (data.images || [])
-    .filter(x => /^https?:\/\//.test(x.imageUrl || ''))
-    .filter(x => !(x.imageWidth && x.imageWidth < 250) && !/\.svg(\?|$)/i.test(x.imageUrl))
-    .map(x => ({ image: x.imageUrl, thumb: x.thumbnailUrl || x.imageUrl, title: x.title || '', source: x.source || hostOf(x.link), link: x.link || null }));
+  return (await webSearch('images', q))
+    .filter(x => x.image && !(x.width && x.width < 250) && !/\.svg(\?|$)/i.test(x.image))
+    .slice(0, 20)
+    .map(({ width, ...x }) => ({ ...x, source: x.source || hostOf(x.link) }));
 }
 
 // Google Lens (Serper): ფოტოთი ძიება. url უნდა იყოს საჯაროდ ხელმისაწვდომი ფოტოს მისამართი.
@@ -77,8 +66,7 @@ async function pageImage(link) {
 }
 
 async function pagesFor(q, sites) {
-  const data = await serper('search', { q, num: 10 });
-  const links = (data.organic || []).map(o => ({ link: o.link, title: o.title || '' }));
+  const links = (await webSearch('pages', q)).filter(p => p.link).slice(0, 10);
   // ჯერ ბრენდის საიტი, მერე სხვა მაღაზიები
   links.sort((a, b) => onSites(b.link, sites) - onSites(a.link, sites));
   const top = links.slice(0, 3);
@@ -101,7 +89,7 @@ export async function findProductImages(info) {
   const queries = [];
   const add = (kind, q) => { if (q && q.trim()) { queries.push(q.trim()); tasks.push(kind === 'page' ? pagesFor(q.trim(), sites) : imageSearch(q.trim())); } };
 
-  if (info.lens_url) { // ფოტოთი ძიება (Google Lens); ბრენდით ერთად = ისე, როგორც Lens-ში ფოტოს + ტექსტის დამატება
+  if (info.lens_url && lensEnabled()) { // ფოტოთი ძიება (Google Lens); ბრენდით ერთად = ისე, როგორც Lens-ში ფოტოს + ტექსტის დამატება
     tasks.push(lensSearch(info.lens_url)); queries.push('');
     if (brand) { tasks.push(lensSearch(info.lens_url, [brand, info.article_code].filter(Boolean).join(' '))); queries.push(''); }
   }

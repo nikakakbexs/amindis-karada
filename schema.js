@@ -69,6 +69,12 @@ export const SCHEMA = [
     hour INTEGER NOT NULL,
     n INTEGER NOT NULL,
     PRIMARY KEY (bucket, hour)) WITHOUT ROWID`,
+  // საძიებო სერვისის თვიური მრიცხველი (search.js): Bright Data-ს უფასო ლიმიტს რომ არ გადავაჭარბოთ
+  `CREATE TABLE IF NOT EXISTS search_usage (
+    provider TEXT NOT NULL,
+    month TEXT NOT NULL,               -- '2026-12'
+    n INTEGER NOT NULL,
+    PRIMARY KEY (provider, month)) WITHOUT ROWID`,
   // ამინდის ქეში (weather.js): MET Norway-ს პასუხი თითო ადგილზე, expires-მდე
   `CREATE TABLE IF NOT EXISTS weather_cache (
     key TEXT PRIMARY KEY,
