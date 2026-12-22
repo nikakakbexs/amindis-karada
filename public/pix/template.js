@@ -308,9 +308,10 @@ export async function photoLook(img, box, look) {
     return Math.abs(l - rgbToHsl(ai)[2]) > 0.2 ? ai : hslToRgb([hh, s, l]);
   };
   let fur = real(look.fur);
-  if (fur && ['cream', 'white'].includes(look.furName)) { // ღია ბეწვი ჩრდილში ნაცრისფრად იღებება: თავის ფერს ვუბრუნებთ
+  const pale = look.fur && rgbToHsl([1, 3, 5].map(i => parseInt(look.fur.slice(i, i + 2), 16)))[2] > 0.8; // „ნაცრისფერი“, მაგრამ ასე ღია: კრემისფერია ჩრდილში
+  if (fur && (['cream', 'white'].includes(look.furName) || pale)) { // ღია ბეწვი ჩრდილში ნაცრისფრად იღებება: თავის ფერს ვუბრუნებთ
     const l = Math.min(0.93, Math.max(0.86, rgbToHsl(fur)[2]));
-    fur = hslToRgb(look.furName === 'cream' ? [0.11, 0.5, l] : [0.11, 0.12, Math.max(0.91, l)]);
+    fur = hslToRgb(look.furName !== 'white' ? [0.11, 0.5, l] : [0.11, 0.12, Math.max(0.91, l)]);
   }
   return { plain: !!look.plain && !!look.fabric, fabric: real(look.fabric, 64), fur, lining: real(look.lining) };
 }
