@@ -76,7 +76,7 @@ function wall(tex, y, x0, x1, quilt) {
 // ნაკეცები გვერდიდან: მონაკვეთები (z, y) სიბრტყეზე; ხაზი მუქია, მის ზემოთ ქსოვილი ოდნავ ღიაა
 const FOLDS = { arm: [[5, 39, -1, 37], [5.5, 43, -4, 45], [4, 47, -1, 51], [-8, 20, -3, 26], [-7, 33, -4, 36], [5, 60, 0, 63], [-3, 70, 3, 72]],
   body: [[-9, 47, -3, 52], [9, 50, 3, 55], [-8, 66, -6, 84]],
-  hood: [[-7, -9, -15, 2], [-3, -2, -11, 7], [-19, -6, -21, 6]] };
+  hood: [[-7, -9, -16, 0], [-3, -2, -12, 5]] };
 function crease(list, z, y) {
   let k = 1;
   for (const [az, ay, bz, by] of list) {
@@ -324,7 +324,10 @@ function backView(g, lab) {
       if (alpha(out[o]) < 128) continue;
       if (in_) {
         const rim = y < h.top + 3 && h.fur;
-        out[o] = rim ? h.edge[(x * 7 + y * 13) % h.edge.length] : mulC(h.fab, u < 0.6 ? 0.84 : y >= h.end && (u > hw - 1.2 || y - OY > HOOD_END - 1.6) ? 0.5 : 1.04 - 0.1 * Math.round(3 * (u / 17) ** 2) / 3);
+        const v = y - h.top - 5 - 5 * (1 - (u / 17) ** 2), w = v - 7 + (u / 17) ** 2; // ნაკეცები: კიდე გადაკეცილია და რკალად ეშვება
+        const fold = Math.abs(v) < 0.6 ? 0.66 : v < 0 ? 1.1 : v < 2 ? 0.9 : Math.abs(w) < 0.6 && u > 3 && u < 13 ? 0.84 : 1;
+        const low = y >= h.end && (u > hw - 1.2 || y - OY > HOOD_END - 1.6) ? 0.5 : fold * (v > 1 && u < 0.6 ? 0.86 : 1);
+        out[o] = rim ? h.edge[(x * 7 + y * 13) % h.edge.length] : mulC(h.fab, low);
       } else if (u < hoodHalf(y - OY - 1.5) + 1) out[o] = mulC(h.fab, 0.78);
     }
   }
@@ -334,11 +337,11 @@ function backView(g, lab) {
 // ---------- კაპიუშონი ----------
 // ჩამოხდილი კაპიუშონი: წინა კიდე (rim) ყელიდან უკან და ზემოთ მიდის, უკან კი ქსოვილის ტომარა ზურგზე ჰკიდია.
 // y: ერთეულები (0 = sweater.png-ის თავი), z წინ
-const HOOD_END = 25; // ტომრის ბოლო ზურგზე
+const HOOD_END = 15; // ტომრის ბოლო ზურგზე: მოკლე და განიერი, რომ ჩამოკიდებული არ ჩანდეს
 const lerpTab = tab => y => { let i = 1; while (i < tab.length - 1 && y > tab[i][0]) i++; const [a, p] = tab[i - 1], [b, q] = tab[i], t = Math.max(0, Math.min(1, (y - a) / (b - a))); return p + (q - p) * (t * t * (3 - 2 * t) * 0.5 + t * 0.5); };
 const hoodRim = lerpTab([[-20, -9], [-14, -6.5], [-8, -2.5], [-2, 3], [3, 7.5], [8, 11]]);
-const hoodBack = lerpTab([[-20, -12], [-16, -16.5], [-11, -20.5], [-4, -23.6], [4, -25], [12, -24.4], [18, -22], [22, -19], [HOOD_END, -15]]);
-const hoodHalf = y => 16.5 * Math.sqrt(Math.max(0, 1 - Math.max(0, (y + 2) / (HOOD_END + 2)) ** 2.6)); // ტომრის ნახევარსიგანე
+const hoodBack = lerpTab([[-20, -12], [-16, -16.5], [-11, -20.5], [-6, -23], [0, -24], [5, -23.6], [9, -22], [12, -20], [HOOD_END, -16.5]]);
+const hoodHalf = y => 19 * Math.sqrt(Math.max(0, 1 - Math.max(0, y / (HOOD_END + 0.5)) ** 2.4)); // ტომრის ნახევარსიგანე
 // კაპიუშონის რიგები ნახატში: თავიდან იქამდე, სადაც მხრები იწყება. fur: კიდე ბეწვისაა
 function hoodOf(g, front) {
   const w = y => { let l = MW, r = -1; for (let x = 0; x < MW; x++) if (alpha(front[y * MW + x]) >= 128) { if (x < l) l = x; r = x; } return r - l + 1; };
