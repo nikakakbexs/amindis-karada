@@ -1,5 +1,5 @@
 // პიქსელური კაცუნა და მასზე ტანსაცმლის ჩაცმა.
-// კაცუნა (public/man/*.png, ხატავს tools/draw-man.mjs) დახატულია sweater.png-ის პიქსელის ზომაზე, ამიტომ
+// კაცუნა (public/man/*.png, ხატავს tools/draw-man.py) დახატულია sweater.png-ის პიქსელის ზომაზე, ამიტომ
 // შაბლონის ტანსაცმელი (ჰუდი, სვიტერი, შარვალი) ზუსტად ჯდება. სხვა ნივთები (მაისური, ქურთუკი, შორტი...)
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
@@ -246,32 +246,9 @@ async function shoeArt(it) {
 let COLOR = {};
 export function setColors(map) { COLOR = map; }
 
-// ვინ დგას სცენაზე: ორი კაციდან ერთი (ფორმები body3d.js-შია). არჩევანი ამ ბრაუზერში ინახება
-const MEN = {
-  1: { body: '/man/body.png', head: '/man/head.png', blink: '/man/blink.png' },
-  2: { body: '/man/body-2.png', head: '/man/head-2.png', blink: '/man/blink-2.png' },
-};
-export const manId = () => { try { return MEN[localStorage.getItem('man')] ? localStorage.getItem('man') : '1'; } catch { return '1'; } };
-export function setMan(man, id) {
-  if (!MEN[id]) return;
-  try { localStorage.setItem('man', id); } catch { /* */ }
-  document.documentElement.dataset.man = id;
-  man.dataset.man = id;
-  for (const k of ['body', 'head', 'blink']) man.querySelector(`.pm-${k}`).src = MEN[id][k];
-  man._3d?.refresh(); // ჩაცმული ნივთები რჩება, ფორმა თავიდან იანგარიშება
-}
 export function manHtml() {
-  const id = manId(), m = MEN[id];
-  document.documentElement.dataset.man = id;
-  return `<div class="pxman" data-man="${id}"><img class="pm-body" src="${m.body}" alt="">
-    <div class="pm-clothes"></div><img class="pm-head" src="${m.head}" alt=""><img class="pm-blink" src="${m.blink}" alt=""></div>`;
-}
-// ასარჩევი ღილაკები (სახეები) სცენის კუთხეში
-export const manPickHtml = label => `<div class="man-pick" role="group" aria-label="${label}">${Object.keys(MEN)
-  .map(id => `<button type="button" data-man-id="${id}" aria-label="${label} ${id}" aria-pressed="${id === manId()}"></button>`).join('')}</div>`;
-export function wireManPick(scene) {
-  const man = scene.querySelector('.pxman'), btns = scene.querySelectorAll('.man-pick button');
-  btns.forEach(b => { b.onclick = () => { setMan(man, b.dataset.manId); btns.forEach(x => x.setAttribute('aria-pressed', String(x === b))); }; });
+  return `<div class="pxman"><img class="pm-body" src="/man/body.png" alt="">
+    <div class="pm-clothes"></div><img class="pm-head" src="/man/head.png" alt=""><img class="pm-blink" src="/man/blink.png" alt=""></div>`;
 }
 
 const pct = (v, of) => `${(v / of * 100).toFixed(4)}%`;
@@ -280,11 +257,11 @@ function place(img, a) {
   img.style.width = pct(a.w, MW); img.style.height = pct(a.h, MH);
 }
 
-const headMasks = {};
-async function getHeadMask(id) {
-  if (headMasks[id]) return headMasks[id];
-  const cv = toCanvas(await loadImg(MEN[id].head));
-  return (headMasks[id] = { w: cv.width, h: cv.height, d: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data });
+let headMask = null;
+async function getHeadMask() {
+  if (headMask) return headMask;
+  const cv = toCanvas(await loadImg('/man/head.png'));
+  return (headMask = { w: cv.width, h: cv.height, d: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data });
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -328,7 +305,7 @@ async function dressMan2(man, items, { stage, animate }) {
 
 // ---------- პიქსელების წვიმა ----------
 async function pixelRain(man, stage, arts, imgs, old) {
-  const hm = await getHeadMask(man.dataset.man || '1');
+  const hm = await getHeadMask();
   const sr = stage.getBoundingClientRect(), mr = man.getBoundingClientRect();
   const dpr = Math.min(2, devicePixelRatio || 1);
   const fx = document.createElement('canvas');
