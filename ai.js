@@ -25,15 +25,27 @@ export function aiProvider() {
 }
 export const aiEnabled = () => !!aiProvider();
 
-let claude = null, gemini = null;
+let claude = null, gemini = null, workersAi = null;
+export const setWorkersAi = ai => { workersAi = ai; };
 // AI-ს ბიბლიოთეკები დიდია: იტვირთება მხოლოდ მაშინ, როცა AI მართლა გვჭირდება (სხვა მოთხოვნები სწრაფად იწყება)
 const getGemini = async () => (gemini ??= new (await import('@google/genai')).GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' }));
 const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')).default({ timeout: 90000, maxRetries: 1 }));
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, trace = null }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, trace = null, engine = null }) {
   const imgs = image ? [image, ...images] : images;
+  // დროებითი: Gemma (Cloudflare Workers AI) შედარებისთვის
+  if (engine === 'gemma') {
+    const res = await workersAi.run('@cf/google/gemma-4-26b-a4b-it', {
+      messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
+      max_completion_tokens: 6000, chat_template_kwargs: { enable_thinking: false },
+      ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } } : {}),
+    });
+    if (trace) Object.assign(trace, { model: 'gemma', usage: res.usage });
+    const c = res.choices?.[0]?.message?.content ?? res.response;
+    return typeof c === 'string' ? c : JSON.stringify(c ?? res);
+  }
   const provider = aiProvider();
   if (provider === 'gemini') {
     await getGemini();
@@ -203,7 +215,7 @@ const OUTFIT_SCHEMA = {
   },
 };
 
-export async function suggestOutfits({ items, day, hours = [], occasion, lang = 'ka' }) {
+export async function suggestOutfits({ items, day, hours = [], occasion, lang = 'ka', trace = null, engine = null }) {
   const L = LANG_NAMES[lang] || 'Georgian';
   const wardrobe = items.map(i => ({
     id: i.id, name: i.name, brand: i.brand, category: i.category, subtype: i.subtype,
@@ -211,7 +223,7 @@ export async function suggestOutfits({ items, day, hours = [], occasion, lang = 
     style: i.style,
   }));
   const text = await generate({
-    schema: OUTFIT_SCHEMA,
+    schema: OUTFIT_SCHEMA, trace, engine,
     effort: 'medium',
     system: `You are a personal stylist with excellent, modern taste. You dress people only from the clothes they own. Rules:
 - Dress for the next 24 hours first: feels-like temperature, rain chance, wind, and how much it changes over the day (suggest layers that can come off).
@@ -342,10 +354,10 @@ const KEEP_SCHEMA = { type: 'object', additionalProperties: false, required: ['k
   properties: { keep: { type: 'array', items: { type: 'integer' } }, packshot: { type: 'array', items: { type: 'integer' } } } };
 
 // აბრუნებს { keep, packshot }: keep — სწორი ტიპის ტანსაცმელი, packshot — მათგან ის, სადაც ნივთი მარტოა (ადამიანის გარეშე)
-export async function filterGarmentImages({ images, category, subtype, color }) {
+export async function filterGarmentImages({ images, category, subtype, color, lowRes = true, trace = null }) {
   const text = await generate({
     images,
-    lowRes: true,
+    lowRes, trace,
     schema: KEEP_SCHEMA,
     effort: 'low',
     prompt: `These ${images.length} images (numbered 0 to ${images.length - 1} in order) are web search results for a clothing item: `
@@ -511,13 +523,13 @@ Reply with only the SVG in a \`\`\`svg block. The root must be <svg xmlns="http:
 // ნივთის სრული ნახატი ადამიანის გარეშე (როცა ფოტოზე ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს).
 // შედეგი SVG-ია (400x400), რომელსაც pixel.js პიქსელურ ნახატად აქცევს. ფოტოს რედაქტირება უფასოდ არ გამოდის,
 // ამიტომ AI ფოტოს უყურებს და ნივთს თავიდან ხატავს: ზუსტი ფერები, ლოგო, ნახატი, ღილაკები.
-export async function drawProduct({ image, item }) {
+export async function drawProduct({ image, item, think = null, trace = null }) {
   const desc = [item.colors?.join('/'), item.subtype || item.category, item.brand && `by ${item.brand}`, item.material && `(${item.material})`]
     .filter(Boolean).join(' ');
   const text = await generate({
     image,
     model: GEMINI_DRAW_MODEL,
-    effort: 'medium',
+    effort: 'medium', think, trace,
     prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
 e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,
 centered, filling about 85% of a viewBox="0 0 400 400". No person, no skin, no hair, no hanger, no background, no shadow.
@@ -625,11 +637,11 @@ const SAME_SCHEMA = { type: 'object', additionalProperties: false, required: ['r
     required: ['i', 'differences', 'same', 'alone'],
     properties: { i: { type: 'integer' }, differences: { type: 'string' }, same: { type: 'boolean' }, alone: { type: 'boolean' } } } } } };
 
-export async function matchSameProduct({ photo, images, brand, subtype }) {
+export async function matchSameProduct({ photo, images, brand, subtype, think = null, trace = null }) {
   const text = await generate({
     images: [photo, ...images],
     schema: SAME_SCHEMA,
-    effort: 'medium',
+    effort: 'medium', think, trace,
     model: aiProvider() === 'gemini' ? GEMINI_FALLBACK : null, // უფრო ძლიერი მოდელი: დეტალების შედარება რთულია
     prompt: `The FIRST image is the owner's own photo of their garment${subtype ? ` (${subtype})` : ''}${brand ? `, brand ${brand}` : ''}. `
       + `The other ${images.length} images (numbered 0 to ${images.length - 1}, in order after the first) are web search results. `

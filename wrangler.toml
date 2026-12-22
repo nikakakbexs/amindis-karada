@@ -39,5 +39,9 @@ binding = "DB"
 database_name = "gardari"
 database_id = "cd34da0f-e9e1-4419-8c93-8a1afd5882ed"
 
+# დროებითი: Gemma-ს შედარება
+[ai]
+binding = "AI"
+
 [observability]
 enabled = true
