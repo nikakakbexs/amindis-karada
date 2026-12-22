@@ -84,7 +84,7 @@ def torso_mask():
     return arr(im)
 
 ARM = [(17.3, 15.2, 12), (14, 28, 11.8), (11.6, 42, 9), (10.2, 52, 10), (8.4, 66, 7.8), (6.4, 81, 6.5)]
-LEG = [(30, 72, 19), (28.6, 100, 17.5), (27.2, 124, 15.2), (26.2, 140, 12), (25.4, 154, 14.4), (25.2, 174, 11), (25.2, 193, 8)]
+LEG = [(30, 72, 19), (28.6, 100, 17.5), (27.2, 124, 15.2), (26.2, 140, 12), (25.4, 154, 14.4), (25.2, 174, 10.6), (25.2, 186, 7.6), (25.2, 192, 7)]
 
 def arm_mask(side):
     im = canvas()
@@ -110,7 +110,7 @@ def leg_mask(side):
 def foot_mask(side):
     im = canvas()
     m = (lambda x: x) if side == 'l' else (lambda x: 80 - x)
-    pts = [(22, 191), (28.5, 191), (29.5, 196), (31, 200), (31, 204), (28, 206), (19, 206), (17, 204), (18, 199), (21, 195)]
+    pts = [(21.6, 189), (28.2, 189), (28.8, 193), (30.6, 198), (31, 202.4), (30, 204), (19, 204), (16.6, 202.8), (17.4, 199.4), (20.4, 194.5), (21.4, 191.5)]
     poly(im, [(m(x), y) for x, y in pts])
     return arr(im)
 
@@ -219,7 +219,12 @@ brief = arr(bi) & (torso | legs)
 skin_back = legs | feet | torso | neck
 # 1) ფეხები და ტერფები
 paint_tones(legs, .7 * cyl(legs) + .3 * (lit(legl, 3) * legl + lit(legr, 3) * legr), SKIN[1:], .2, .97)
-paint_tones(feet, lit(feet, 2, bias=.05), SKIN[1:])
+# ტერფი წვივიდან რბილად გადადის (საერთო ჩრდილი კოჭის ზემოთ)
+low = legs | feet; ry = np.arange(H)[:, None] - OY
+vl = .55 * cyl(low) + .45 * lit(low, 3)
+k = np.clip((ry - 178) / 10, 0, 1) * np.ones((1, W))
+paint_tones(legs & (ry >= 178), (.7 * cyl(legs) + .3 * (lit(legl, 3) * legl + lit(legr, 3) * legr)) * (1 - k) + vl * k, SKIN[1:], .2, .97)
+paint_tones(feet, vl + .04, SKIN[1:], .2, .97)
 # 2) ტანი
 v = .55 * cyl(torso, power=.6) + .45 * lit(torso, 5, flat=1.3)
 paint_tones(torso, v, SKIN[1:], .25, .97)
@@ -262,7 +267,6 @@ chin = neck & np.roll(head, 1, 0) & ~head
 line_in(chin, SKIN[1])
 line_in(neck & np.roll(head, 2, 0) & ~head & ~chin, SKIN[2])
 line_in(edge_of(hands) & arms, SKIN[3])
-line_in(edge_of(feet) & legs, SKIN[3])
 
 # ---------- დეტალები ----------
 # ლავიწები, მკერდი, მუცელი, ჭიპი
@@ -288,16 +292,28 @@ for s in (1, -1):
     cx = 26.2 if s == 1 else 80 - 26.2
     for dx in (-2, -1, 0, 1):
         px(int(round(cx + dx)), 141, SKIN[2])
-    px(int(round(cx - 2)), 139, SKIN[3]); px(int(round(cx + 1)), 139, SKIN[3])
 # თითები და ფეხის თითები
 for hx in (4, 6, 8):
     for yy in (93, 94, 95):
         px(hx, yy, SKIN[2]); px(80 - hx, yy, SKIN[2])
-for fx in (20, 22, 24, 26, 28):
-    for yy in (204, 205):
-        px(fx, yy, SKIN[2]); px(80 - fx, yy, SKIN[2])
-for fx in (19, 20):
-    px(fx, 200, SKIN[5])
+# ფეხის დეტალები: კოჭი, ტერფის თაღი, ცალკეული თითები (ცერი შიგნით, უფრო დიდი), ფრჩხილები
+def both(x, y, c, d=None):
+    px(x, y, c); px(80 - x, y, d or c)
+for x, y in [(22, 191), (22, 190)]: both(x, y, SKIN[5], SKIN[4])
+for x, y in [(22, 193), (28, 192)]: both(x, y, SKIN[2])
+for x, y in [(25, 194), (25, 195), (26, 196), (26, 197), (26, 198)]: both(x, y, SKIN[5], SKIN[4])
+for x, y in [(23, 197), (22, 198), (24, 198)]: both(x, y, SKIN[3], SKIN[2])
+for x in range(18, 31): both(x, 199, SKIN[3], SKIN[2])
+for x in range(18, 31): both(x, 200, SKIN[5], SKIN[4])
+for x, y0 in [(27, 199), (24, 200), (22, 200), (19, 200)]:
+    for y in range(y0, 204): both(x, y, SKIN[1])
+for x in (28, 29, 25, 23, 20): both(x, 202, (252, 226, 204), SKIN[5])
+# ფეხის კუნთები: ბარძაყის ხაზი, მუხლის კვირისტავი, წვივის ძვალი
+for y in range(104, 122): both(27, y, SKIN[3])
+for x, y in [(30, 128), (31, 129), (31, 130), (30, 131)]: both(x, y, SKIN[3])
+for x, y in [(23, 136), (23, 137), (24, 138), (28, 138), (29, 137), (29, 136)]: both(x, y, SKIN[3])
+for x, y in [(25, 134), (26, 134), (25, 135), (26, 135)]: both(x, y, SKIN[5], SKIN[4])
+for y in range(150, 178): both(26, y, SKIN[3])
 
 # სახე: წარბები, თვალები, ცხვირი, პირი, ლოყები
 for x, y in [(30, -28), (31, -29), (32, -29), (33, -29), (34, -29), (35, -28), (32, -28), (33, -28)]:
