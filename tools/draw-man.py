@@ -79,11 +79,11 @@ def neck_mask():
 
 def torso_mask():
     im = canvas()
-    left = [(33, -2), (26, 3), (20, 7.5), (16, 12), (17, 22), (18.2, 34), (20.6, 47), (22, 58), (21, 66), (21, 74), (30, 80)]
+    left = [(33, -2), (26, 1.8), (20, 5.4), (16, 10), (17, 21), (18.2, 34), (20.6, 47), (22, 58), (21, 66), (21, 74), (30, 80)]
     poly(im, left + [(40, 82)] + mirror(left)[::-1])
     return arr(im)
 
-ARM = [(17.3, 17, 12), (14, 28, 11.8), (11.6, 42, 9), (10.2, 52, 10), (8.4, 66, 7.8), (6.4, 81, 6.5)]
+ARM = [(17.3, 15.2, 12), (14, 28, 11.8), (11.6, 42, 9), (10.2, 52, 10), (8.4, 66, 7.8), (6.4, 81, 6.5)]
 LEG = [(30, 72, 19), (28.6, 100, 17.5), (27.2, 124, 15.2), (26.2, 140, 12), (25.4, 154, 14.4), (25.2, 174, 11), (25.2, 193, 8)]
 
 def arm_mask(side):
@@ -91,7 +91,7 @@ def arm_mask(side):
     pts = ARM if side == 'l' else [(80 - x, y, w) for x, y, w in ARM]
     limb(im, pts)
     sx = 17.5 if side == 'l' else 62.5
-    ell(im, sx, 16.5, 6.2, 7.2)          # მხარი (დელტა)
+    ell(im, sx, 14.6, 6.2, 7.2)          # მხარი (დელტა)
     return arr(im)
 
 def hand_mask(side):
@@ -231,11 +231,18 @@ band = brief & (np.arange(H)[:, None] <= Y(63))
 paint_tones(band, lit(band, 2, flat=2), BAND, .3, .95)
 for x in range(21, 60): px(x, 64, BRIEF[0])
 # 4) ხელები (ტანის წინ): ტანზე მუქი კიდე
+# მხართან ხელი და ტანი ერთი ფორმაა: ჩრდილი საერთოა, იღლიისკენ თანდათან ცალკევდება
+upper = torso | arms
+vu = .55 * cyl(upper, power=.6) + .45 * lit(upper, 5, flat=1.3)
+ry = np.arange(H)[:, None] - OY; rx = np.abs(np.arange(W)[None, :] - OX - 40)
+join = np.clip((27 - ry) / 13, 0, 1) * np.ones((1, W))
+paint_tones(torso & (ry < 27) & (rx > 10), v * (1 - join * np.clip((rx - 10) / 8, 0, 1)) + vu * join * np.clip((rx - 10) / 8, 0, 1), SKIN[1:], .25, .97)
 for side in (arml, armr):
-    paint_tones(side, .65 * cyl(side) + .35 * lit(side, 3, flat=1.1), SKIN[1:], .2, .97)
+    va = .65 * cyl(side) + .35 * lit(side, 3, flat=1.1)
+    paint_tones(side, va * (1 - join) + vu * join, SKIN[1:], .2, .97)
 paint_tones(hands, lit(hands, 2, bias=.05), SKIN[1:])
 # ხელის გასწვრივ ტანზე ჩრდილი (ტანი ხელის უკანაა)
-behind = (torso | brief) & ~arms & near(arms, 1)
+behind = (torso | brief) & ~arms & near(arms, 1) & (ry > 26)
 img[behind, :3] = (img[behind, :3] * .72).astype(np.uint8)
 # 5) თავი, ყურები, თმა
 paint_tones(ears, lit(ears, 1, bias=-.05), SKIN[1:])
@@ -246,15 +253,16 @@ paint_tones(hair, lit(hair, 3, flat=1.1), HAIR, .25, .95)
 def line_in(mask, c):
     img[mask, :3] = c; img[mask, 3] = 255
 inner = SKIN[0]
-lowrow = np.arange(H)[:, None] >= Y(18)
+lowrow = np.arange(H)[:, None] >= Y(26)
 line_in(edge_of(arml) & torso & lowrow, inner); line_in(edge_of(armr) & torso & lowrow, inner)
-line_in(edge_of(arml) & torso & ~lowrow, SKIN[2]); line_in(edge_of(armr) & torso & ~lowrow, SKIN[2])
+for a, b, c in ((19, 22, SKIN[3]), (22, 26, SKIN[2])): # იღლიის ნაკეცი ზემოთ ქრება
+    line_in((edge_of(arml) | edge_of(armr)) & torso & (ry >= a) & (ry < b), c)
 line_in(edge_of(legl) & legr, inner); line_in(edge_of(legr) & legl, inner)
 chin = neck & np.roll(head, 1, 0) & ~head
 line_in(chin, SKIN[1])
 line_in(neck & np.roll(head, 2, 0) & ~head & ~chin, SKIN[2])
-line_in(edge_of(hands) & arms, SKIN[1])
-line_in(edge_of(feet) & legs, SKIN[1])
+line_in(edge_of(hands) & arms, SKIN[3])
+line_in(edge_of(feet) & legs, SKIN[3])
 
 # ---------- დეტალები ----------
 # ლავიწები, მკერდი, მუცელი, ჭიპი

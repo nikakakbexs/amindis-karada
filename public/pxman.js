@@ -67,8 +67,30 @@ function noLining(cv) {
   if (n) ctx.putImageData(im, 0, 0);
   return cv;
 }
+// კაცუნას მხრები შაბლონის მხრებზე 2 პიქსელით მაღალია: ზედა ტანსაცმლის მხრები იმავე ზომით იწევს (საყელო და ტანი ადგილზე რჩება)
+const ramp = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+function liftShoulders(cv, cell, { x, y, sx, sy }) {
+  const { width: w, height: h } = cv, out = toCanvas(cv), ctx = out.getContext('2d'), src = cv.getContext('2d').getImageData(0, 0, w, h), im = ctx.createImageData(w, h);
+  const s = new Uint32Array(src.data.buffer), d = new Uint32Array(im.data.buffer);
+  for (let px = 0; px < w; px++) {
+    const up = 2 * ramp(9, 18, Math.abs(x + (Math.floor(px / cell) + 0.5) * sx - 40));
+    for (let py = 0; py < h; py++) {
+      const n = Math.round(up * (1 - ramp(10, 34, y + (Math.floor(py / cell) + 0.5) * sy)) / sy) * cell;
+      d[py * w + px] = s[Math.min(h - 1, py + n) * w + px];
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+  return out;
+}
 // ნივთის პიქსელური სურათი + ადგილი კაცუნაზე. აბრუნებს { cv, cell, x, y, w, h } (x..h sweater-ის პიქსელებში) ან null
 export async function garmentArt(it) {
+  const a = await flatArt(it);
+  if (!a || !HANGER.includes(a.cat)) return a;
+  const f = { x: a.x, y: a.y, sx: a.w * a.cell / a.cv.width, sy: a.h * a.cell / a.cv.height }, same = a.back === a.cv;
+  a.cv = liftShoulders(a.cv, a.cell, f); a.back = same ? a.cv : a.back && liftShoulders(a.back, a.cell, f);
+  return a;
+}
+async function flatArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
   if (it.category === 'shoes') return shoeArt(it);
   const key = templateFor(it);

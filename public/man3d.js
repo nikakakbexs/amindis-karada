@@ -236,7 +236,7 @@ function sleeves(g, part) {
     for (let x = 0; x < MW; x++) {
       if (alpha(g.front[y * MW + x]) < 128 && alpha(g.back[y * MW + x]) < 128) continue;
       let L = 3;
-      if (arms && sy > 7 && sy <= 90) for (let k = 0; k < MW; k++) {
+      if (arms && sy > 5 && sy <= 90) for (let k = 0; k < MW; k++) {
         const a = part[src + x - k], b = part[src + x + k], p = (x - k >= 0 && a) || (x + k < MW && b) || 0;
         if (p) { L = p === 4 || p === 5 ? p : 3; break; }
       }
@@ -288,7 +288,7 @@ function buildModel(garments) {
     const p = B.part[i]; if (p <= 2 || p >= 10) return true;
     const x = Math.floor(f0.x[i] + CX), o = Math.floor(B.row[i] / S) * MW;
     if (cover[o + x] || (cover[o + x - 1] && cover[o + x + 1])) return false;
-    return !(B.row[i] / S < OY + 18 && [-3, -2, -1, 1, 2, 3].some(k => cover[o + x + k] || cover[o + x + k * MW])); // მხრის კიდე ნაკერთან არ გამოჩნდეს
+    return !(B.row[i] / S < OY + 16 && [-3, -2, -1, 1, 2, 3].some(k => cover[o + x + k] || cover[o + x + k * MW])); // მხრის კიდე ნაკერთან არ გამოჩნდეს
   });
   // თავის წინა ზედაპირს წინიდან უპირატესობა აქვს: კაპიუშონი და საყელო სახეს არ ფარავს
   for (let i = 0; i < cloud.n; i++) if (cloud.lid[i] === 255 && cloud.f.nz[i] >= -0.2) cloud.f.bias[i] = 4;
