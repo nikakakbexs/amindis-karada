@@ -1,4 +1,4 @@
-import { templateFor, watchGarments, tplIconVer, furFor, iconReady } from './garments.js';
+import { templateFor, watchGarments, tplIconVer, furFor, iconReady, legsLong } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
@@ -95,7 +95,7 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 // შაბლონის ტიპის ნივთი (მაგ. ჰუდი): ბრაუზერი ხატავს მას შაბლონზე ნივთის ფოტოს ფერებით და ნახატით (pix/icon.js).
 // სანამ ეს მზადდება, ან ფოტო საერთოდ არ აქვს, ვაჩვენებთ შაბლონს ნივთის ძირითად ფერში (garments.js).
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= tplIconVer(it));
-const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}"${furFor(it) ? ' data-fur="1"' : ''} data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
+const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}"${furFor(it) ? ' data-fur="1"' : ''}${legsLong(it) ? ' data-long="1"' : ''} data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);
 const photo = it => (needsTplIcon(it) && !(it.icon_url && it.icon_ver > 0) && tplImg(it)) // ძველი ნახატი ჩანს, სანამ ახალი მზადდება
   || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}"${it.icon_texts?.length

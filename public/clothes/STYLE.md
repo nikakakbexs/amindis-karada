@@ -88,9 +88,9 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   Long coats widen quickly below the waist so they cover baggy trousers.
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
-  never for shorts (own skeleton below) or skirts (still missing). When the item's photo is long (height / width
-  of the garment at least 1.75), the server stretches the leg rows (`stretch` in `TEMPLATES`) so long trousers
-  keep their proportions. The blue denim and yellow stitching were that one example's colors only.
+  never for shorts (own skeleton below) or skirts (still missing). Length: `bottomLength` in
+  `garments.js` decides everywhere from the item's name, then its subtype (unknown bottoms are long trousers). Photo proportions
+  and the AI's `kind` never shorten trousers. Long ones get the leg rows stretched (`stretchRows`), also without a photo. The blue denim and yellow stitching were that one example's colors only.
 
 - Drawn by Claude with `tools/draw-basics.py`:
   - `shirt.png`: long-sleeve button-up shirt on sweater.png's shape (turn-down collar 6 px above it, placket, chest pocket,

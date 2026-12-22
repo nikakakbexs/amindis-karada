@@ -12,7 +12,10 @@ export const OUTER_ICON_VER = 14; // 10: გახსნილი ქურთ�
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
-  : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+  : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER
+  : templateFor(it) === 'pants' ? PANTS_ICON_VER : TEMPLATE_ICON_VER;
+// შარვალი 11: სიგრძეს დასახელება წყვეტს, მოკლედ დახატული შარვლები გრძელდება (pix/icon.js relength)
+export const PANTS_ICON_VER = 11;
 // პერანგი 11: ადრე ზოგი პერანგი სვიტერის ჩონჩხზე იხატებოდა, ახლა თავისი აქვს
 export const SHIRT_ICON_VER = 11;
 export const ZIP_ICON_VER = 12; // 10: მომრგვალებული ყელი
@@ -27,14 +30,40 @@ export const TOP_KINDS = { tee: 't-shirt', shirt: 'button-up shirt', longsleeve:
 const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', shirt: 'shirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
 // ფეხსაცმლის სახეობა ფოტოდან: მაგ. სახელით „კედი“ იყო, ფოტოზე კი მაღალყელიანია (მას კედის ჩონჩხი არ უხდება)
 const SHOE_KINDS = { sneaker: 'sneakers', hightop: 'high-top sneakers', boot: 'boots', loafer: 'loafers', sandal: 'sandals' };
-// ქვედა: AI ფოტოზე ხედავს, გრძელია თუ შორტი (მაგ. სახელით „შორტი“ ჩაითვალა, ფოტოზე კი გრძელი შარვალია)
+// ---------- ქვედა ტანსაცმლის სიგრძე ----------
+// ერთი წესი ყველგან (სია, კაცუნა, ხატვა, AI-ს შერჩევა): სიგრძეს ნივთის დასახელება წყვეტს, მერე ტიპი. ფოტოს პროპორცია და
+// AI-ს თვალი სიგრძეს ვერ ცვლის (დაკეცილი ან მოჭრილად გადაღებული შარვალი ადრე შორტად იხატებოდა).
+const SKIRT = /skirt|skort|sarong|ქვედა\s*ბოლო|იუბკ|юбк/i;
+const SHORTS = /short|trunks|boxer|შორტ|ბოქსერ|საცურაო|шорт/i;
+const KNEE = /capri|bermuda|knee.?length|კაპრი|ბრიჯ|ბერმუდ|бридж/i;
+const TROUSERS = /legging|tights|ლეგინ|ლოსინ|jean|denim|trouser|pant|chino|cargo|jogger|slack|sweatpant|შარვალ|შარვლ|ჯინს|ჩინოს|კარგო|ჯოგერ|ჯოგინგ|штан|брюк|джинс/i;
+// 'long' | 'knee' | 'short' | 'skirt' | null (სხვა კატეგორია). უცნობი ქვედა ტანსაცმელი გრძელი შარვალია
+export function bottomLength(it) {
+  if (it.category !== 'bottom') return null;
+  for (const text of [it.name || '', it.subtype || '']) {
+    if (SKIRT.test(text)) return 'skirt';
+    if (SHORTS.test(text)) return 'short';
+    if (KNEE.test(text)) return 'knee';
+    if (TROUSERS.test(text)) return 'long';
+  }
+  return 'long';
+}
+// ფეხები დასაგრძელებელია? (TEMPLATES.stretch): შარვალი გრძელია, შორტი კი მხოლოდ მაშინ, თუ მუხლამდეა
+export const legsLong = (it, kind) => templateFor(it) === 'pants' ? bottomLength(it) !== 'knee' : templateFor(it) === 'shorts' ? kind === 'knee' : false;
+// ტიპი დასახელებას არ უნდა ეწინააღმდეგებოდეს (ადრე AI შარვალს ბაზაში „shorts“-ად წერდა)
+export function fixSubtype(it) {
+  if (bottomLength(it) !== 'long' || !SHORTS.test(it.subtype || '')) return it.subtype;
+  return /ჯინს|jean|denim|джинс/i.test(`${it.name || ''} ${it.subtype}`) ? 'jeans' : 'trousers';
+}
+// AI-ს ნახული სახეობა (kind) მხოლოდ მაშინ გვჭირდება, როცა დასახელება არაფერს ამბობს ან „შორტი“ აშკარად გრძელია
 export function bottomFix(it, kind) {
   if (it.category !== 'bottom') return null;
-  const text = `${it.subtype || ''} ${it.name || ''}`;
-  if (kind === 'trousers' && /short|შორტ|ბრიჯ/i.test(text))
+  const name = String(it.name || ''), text = `${it.subtype || ''} ${name}`, len = bottomLength(it);
+  if (kind === 'trousers' && (len === 'short' || len === 'knee'))
     return { subtype: /jean|denim|ჯინს/i.test(text) ? 'jeans' : 'trousers',
-      name: String(it.name || '').replace(/შორტ[ა-ჰ]*/g, 'შარვალი').replace(/ბრიჯ[ა-ჰ]*/g, 'შარვალი').replace(/\bshorts?\b/gi, 'trousers') };
-  if (kind === 'shorts' && templateFor(it) === 'pants') return { subtype: 'shorts', name: it.name };
+      name: name.replace(/შორტ[ა-ჰ]*/g, 'შარვალი').replace(/ბრიჯ[ა-ჰ]*/g, 'შარვალი').replace(/\bshorts?\b/gi, 'trousers') };
+  const unknown = !TROUSERS.test(text) && len === 'long';
+  if (unknown && ['shorts', 'skirt', 'trousers'].includes(kind)) return { subtype: kind, name };
   return null;
 }
 export function subtypeForKind(it, kind) {
@@ -170,9 +199,7 @@ export const TEMPLATES = {
     src: '/clothes/pants.png',
     base: [219, 198, 171],
     cats: ['bottom'],
-    match: /jean|trouser|pant|chino|cargo|jogger|slack|denim|შარვალ|ჯინს|ჩინოს|კარგო|ჯოგერ/i,
-    not: /short|skirt|შორტ|ქვედაბოლო|ბრიჯ/i,
-    stretch: { from: 48, to: 77, long: 130, minRatio: 1.75 },
+    stretch: { from: 48, to: 77, long: 130 }, // რომელი ნივთია შარვალი და რომელი შორტი: bottomLength
   },
   // შორტი მუხლს ზემოთ (ქამრის ადგილი, ღილი, ირიბი ჯიბეები, გადაკეცილი ბოლო); მუხლამდე შორტს ფეხები უგრძელდება
   shorts: {
@@ -180,9 +207,7 @@ export const TEMPLATES = {
     base: [219, 198, 171],
     cats: ['bottom'],
     back: [[24, 8, 11, 28], [24, 1, 9, 6]], // ზურგიდან არ ჩანს: ელვა და ღილი
-    match: /short|bermuda|შორტ|ბრიჯ|ბერმუდ/i,
-    not: /skirt|skort|ქვედაბოლო/i,
-    stretch: { from: 38, to: 48, long: 74, minRatio: 1.25 },
+    stretch: { from: 38, to: 48, long: 74 },
   },
   // კედი გვერდიდან (დაბალი). სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
   // sole: ძირს (alpha 253) თავისი ფერი აქვს. facing: ნახატის ცხვირი მარცხნივაა; ფოტოზე თუ მარჯვნივაა, შაბლონი ბრუნდება
@@ -197,6 +222,14 @@ export const TEMPLATES = {
   },
 };
 
+// გრძელი ვარიანტის რიგები: ფეხების შუა ნაწილი თანაბრად მეორდება (კონტური და ნაკეცები იგივე რჩება). h: შაბლონის სიმაღლე
+export function stretchRows(key, h) {
+  const st = TEMPLATES[key].stretch, all = [...Array(h).keys()];
+  if (!st) return all;
+  const n = st.to - st.from, m = n + Math.max(0, st.long - h);
+  return [...all.slice(0, st.from), ...Array.from({ length: m }, (_, k) => st.from + Math.floor(k * n / m)), ...all.slice(st.to)];
+}
+
 // ბეწვი: AI-მ ფოტოზე ბეწვი დაინახა (aiFur), ან სახელი/ტიპი ამბობს, ან შაბლონისთვის ჩვეულებრივია (furDefault)
 export const FUR_TEXT = /fur|ბეწვ|sherpa|შერპა|shearling|sheepskin|დუბლიონ|teddy|plush|lined|თბილი სარჩულ/i;
 export function furFor(it, aiFur) {
@@ -208,9 +241,10 @@ export function furFor(it, aiFur) {
 
 // ნივთისთვის შესაფერისი შაბლონი (ან null)
 export function templateFor(it) {
+  if (it.category === 'bottom') return { long: 'pants', knee: 'pants', short: 'shorts' }[bottomLength(it)] || null;
   const text = `${it.subtype || ''} ${it.name || ''}`;
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
-    if (tpl.cats && it.category && !tpl.cats.includes(it.category)) continue;
+    if (!tpl.match || (tpl.cats && it.category && !tpl.cats.includes(it.category))) continue;
     if (tpl.match.test(text) && !(tpl.need && !tpl.need.test(text)) && !(tpl.not && tpl.not.test(text))) return key;
   }
   return null;
@@ -256,11 +290,14 @@ function loadImage(src) {
 // შაბლონის გადაღებვა: სიკაშკაშე (ჩრდილები) შაბლონიდან, ტონი და გაჯერება ნივთის ფერიდან.
 // logo: არასავალდებულო სურათი (Image/canvas/URL), მკერდზე პატარა პიქსელურად დაჯდება.
 // fur: ბეწვის პიქსელები (alpha 254) ბეწვის ფერად რჩება; თორემ ქსოვილივით იღებება
-export async function paintGarment(key, color, { logo, fur = false } = {}) {
+// long: ფეხები გრძელდება (გრძელი შარვალი)
+export async function paintGarment(key, color, { logo, fur = false, long = false } = {}) {
   const tpl = TEMPLATES[key]; if (!tpl) return null;
   const img = await loadImage(tpl.src);
-  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
-  const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+  const rows = long ? stretchRows(key, img.height) : null;
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = rows ? rows.length : img.height;
+  const ctx = cv.getContext('2d');
+  if (rows) rows.forEach((sy, y) => ctx.drawImage(img, 0, sy, img.width, 1, 0, y, img.width, 1)); else ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, cv.width, cv.height), px = data.data;
   const target = hexToRgb(color);
   if (target) {
@@ -309,9 +346,9 @@ export async function paintGarment(key, color, { logo, fur = false } = {}) {
 }
 
 const cache = new Map();
-export function garmentUrl(key, color, fur = false) {
-  const id = `${key}|${color}|${fur}`;
-  if (!cache.has(id)) cache.set(id, paintGarment(key, color, { fur }).then(cv => cv.toDataURL('image/png')));
+export function garmentUrl(key, color, fur = false, long = false) {
+  const id = `${key}|${color}|${fur}|${long}`;
+  if (!cache.has(id)) cache.set(id, paintGarment(key, color, { fur, long }).then(cv => cv.toDataURL('image/png')));
   return cache.get(id);
 }
 
@@ -357,7 +394,7 @@ function hydrate(root) {
   });
   root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';
-    garmentUrl(img.dataset.tpl, img.dataset.color, img.dataset.fur === '1').then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
+    garmentUrl(img.dataset.tpl, img.dataset.color, img.dataset.fur === '1', img.dataset.long === '1').then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
   });
 }
 export function watchGarments(root = document.body) {

@@ -27,21 +27,14 @@ const SHOES = [
   const files = await page.evaluate(async ([clothes, shoes]) => {
     const g = await import('/garments.js'), s = await import('/shoes.js'), res = [];
     // ხატულების ზომა: შაბლონის თითო პიქსელი 6x6 (pix/template.js SCALE)
-    const png = (cv, rows = [...Array(cv.height).keys()]) => {
-      const o = document.createElement('canvas'); o.width = cv.width * 6; o.height = rows.length * 6;
+    const png = cv => {
+      const o = document.createElement('canvas'); o.width = cv.width * 6; o.height = cv.height * 6;
       const c = o.getContext('2d'); c.imageSmoothingEnabled = false;
-      rows.forEach((sy, y) => c.drawImage(cv, 0, sy, cv.width, 1, 0, y * 6, o.width, 6));
+      c.drawImage(cv, 0, 0, o.width, o.height);
       return o.toDataURL('image/png').split(',')[1];
     };
     for (const [file, key, color, { fur, long } = {}] of clothes) {
-      const cv = await g.paintGarment(key, color, { fur }), st = g.TEMPLATES[key].stretch;
-      let rows;
-      if (long) { // გრძელი შარვალი: იგივე გაწელვა, რაც pix/template.js loadTemplate-ში
-        const add = st.long - cv.height, n = st.to - st.from;
-        rows = [...Array(st.from).keys(), ...Array.from({ length: n + add }, (_, k) => st.from + Math.floor(k * n / (n + add))),
-          ...Array.from({ length: cv.height - st.to }, (_, k) => st.to + k)];
-      }
-      res.push([file, png(cv, rows)]);
+      res.push([file, png(await g.paintGarment(key, color, { fur, long }))]);
     }
     for (const [file, it, colors] of shoes) res.push([file, png(s.drawShoes(s.shoeShape(it), colors, 4))]);
     return res;

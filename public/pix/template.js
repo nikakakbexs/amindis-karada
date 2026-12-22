@@ -1,7 +1,7 @@
 // ნივთის გადახატვა ტიპის პიქსელურ შაბლონზე (public/clothes/<ტიპი>.png, წესები: public/clothes/STYLE.md).
 // შაბლონი მხოლოდ „ჩონჩხია“: ფორმა, კონტური, ნაკეცები და ჩრდილები. ფერებს, წარწერებს, ნახატს და
 // ზოლებს ვიღებთ ნივთის საკუთარი ფოტოდან და ვსვამთ შაბლონის შესაბამის ადგილას.
-import { TEMPLATES } from '../garments.js';
+import { TEMPLATES, stretchRows } from '../garments.js';
 import { cutout, maskBox, kmeans, innerMask } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric } from './colors.js';
@@ -25,14 +25,8 @@ async function loadTemplate(key, long = false, flip = false) {
     return (tplCache[id] = { data: out, w: t.w, h: t.h });
   }
   const { data, w, h: h0 } = await decodeRgba(TEMPLATES[key].src);
-  const st = TEMPLATES[key].stretch;
-  if (!long || !st) return (tplCache[id] = { data, w, h: h0 });
-  // გრძელი ვარიანტი: ფეხების შუა ნაწილის რიგები თანაბრად მეორდება (კონტური და ნაკეცები იგივე რჩება)
-  const add = Math.max(0, st.long - h0), n = st.to - st.from;
-  const rows = [];
-  for (let y = 0; y < st.from; y++) rows.push(y);
-  for (let k = 0; k < n + add; k++) rows.push(st.from + Math.floor(k * n / (n + add)));
-  for (let y = st.to; y < h0; y++) rows.push(y);
+  if (!long || !TEMPLATES[key].stretch) return (tplCache[id] = { data, w, h: h0 });
+  const rows = stretchRows(key, h0); // გრძელი ვარიანტი
   const out = new Uint8Array(w * rows.length * 4);
   rows.forEach((sy, y) => out.set(data.subarray(sy * w * 4, (sy + 1) * w * 4), y * w * 4));
   return (tplCache[id] = { data: out, w, h: rows.length });
@@ -76,10 +70,9 @@ function toeSide({ mask, w, x0, y0, bw, bh }) {
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long: longAi, photo } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long = false, photo } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
-  const long = !!meta.stretch && (typeof longAi === 'boolean' ? longAi : bh / bw >= meta.stretch.minRatio); // გრძელი შარვალი
   const tpl = await loadTemplate(key, long, !!meta.facing && toeSide(src) !== meta.facing);
   const { w: tw, h: th, data: td } = tpl;
   const lb = rgbToHsl(meta.base)[2];
@@ -308,4 +301,17 @@ export async function iconOnTemplate(iconSrc, key, hanger, opts = {}) {
     mask[i] = a > 0 && a !== 250 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
   return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], { ...opts, fromIcon: true });
+}
+
+// უკვე შაბლონზე დახატული ხატულის დაგრძელება (AI-ს და ფოტოს გარეშე): იგივე რიგების გამეორება, რაც შაბლონს აქვს.
+// აბრუნებს { png, texts } ან null, თუ ხატულა ამ შაბლონის მოკლე ვარიანტი არ არის
+export async function relength(iconSrc, key, texts = []) {
+  const { data, w, h } = await decodeRgba(iconSrc), t = await loadTemplate(key);
+  if (w !== t.w * SCALE || h !== t.h * SCALE) return null;
+  const rows = stretchRows(key, t.h), out = new Uint8Array(t.w * rows.length * 4);
+  rows.forEach((sy, y) => { for (let x = 0; x < t.w; x++) { const o = ((sy * SCALE + 3) * w + x * SCALE + 3) * 4; out.set(data.subarray(o, o + 4), (y * t.w + x) * 4); } });
+  // წარწერის/ლოგოს ადგილი: შუა წერტილი თავის რიგს მიჰყვება, ზომა პიქსელებში იგივეა
+  const moved = texts.map(x => { const mid = (x.y + x.h / 2) * t.h, ny = Math.max(0, rows.indexOf(Math.min(t.h - 1, Math.floor(mid)))) + mid % 1, hh = x.h * t.h / rows.length;
+    return { ...x, h: hh, y: Math.max(0, ny / rows.length - hh / 2) }; });
+  return { png: encodePng(out, t.w, rows.length, SCALE), texts: moved };
 }

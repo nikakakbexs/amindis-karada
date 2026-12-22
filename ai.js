@@ -2,7 +2,7 @@
 // ორი შესაძლო AI: Claude (ANTHROPIC_API_KEY) ან Google Gemini (GEMINI_API_KEY, აქვს უფასო ლიმიტი).
 // არჩევა: AI_PROVIDER=claude|gemini; თუ არ არის მითითებული, გამოიყენება ის, რომლის გასაღებიც არსებობს.
 // გასაღების გარეშე საიტი მაინც მუშაობს: ველებს მომხმარებელი ავსებს, ჩაცმულობას კი წესები არჩევს.
-import { templateFor } from './public/garments.js';
+import { templateFor, fixSubtype } from './public/garments.js';
 
 export const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];
 export const STYLES = ['casual', 'smart', 'sport', 'formal'];
@@ -163,7 +163,7 @@ export function typeWarmth(item) {
 export function normalizeItem(x = {}) {
   const clampInt = (v, lo, hi, d) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d;
   const colors = (Array.isArray(x.colors) ? x.colors : []).filter(c => COLORS.includes(c)).slice(0, 3);
-  return {
+  const it = {
     name: String(x.name || '').slice(0, 120),
     brand: x.brand ? String(x.brand).slice(0, 80) : null,
     category: CATEGORIES.includes(x.category) ? x.category : 'top',
@@ -181,6 +181,7 @@ export function normalizeItem(x = {}) {
     brand_domain: x.brand_domain ? String(x.brand_domain).slice(0, 80) : null,
     color_visible: x.color_visible !== false,
   };
+  return { ...it, subtype: fixSubtype(it) };
 }
 
 // ---------- ჩაცმულობის შერჩევა ----------

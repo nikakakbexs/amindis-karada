@@ -2,13 +2,19 @@
 //  1) check: ნივთი მარტოა და მთლიანად ჩანს? სად არის წარწერა/ნახატი? ბეწვი? (ai.js garmentBox)
 //  2) redraw: თუ ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს, AI ხატავს სრულ ნივთს (SVG, ai.js drawProduct)
 // მზა PNG სერვერზე ინახება (PUT /api/items/:id/icon).
-import { templateFor, tplIconVer, furFor, iconReady, ICON_VERSION } from '../garments.js';
-import { photoOnTemplate, iconOnTemplate } from './template.js';
+import { templateFor, tplIconVer, furFor, iconReady, legsLong, ICON_VERSION } from '../garments.js';
+import { photoOnTemplate, iconOnTemplate, relength } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
 import { cutLogos, isPattern } from './logos.js';
-import { toJpeg, svgToPng } from './codec.js';
+import { toJpeg, svgToPng, imageSize } from './codec.js';
 
+// ლოგოები სერვერიდან მისამართად მოდის; ხელახლა შესანახად data: URL გვჭირდება
+const inlineLogos = texts => Promise.all(texts.map(async t => {
+  if (!t.logo || t.logo.startsWith('data:')) return t;
+  const b = await (await fetch(t.logo)).blob();
+  return { ...t, logo: await new Promise((ok, fail) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = fail; f.readAsDataURL(b); }) };
+}));
 const HANGER_CATS = ['top', 'outer', 'dress'];
 
 // api(method, url, body) -> JSON (app.js). აბრუნებს განახლებულ ნივთს.
@@ -22,13 +28,24 @@ export async function makeItemIcon(item, api, known = null) {
   const keepOld = !!item.icon_url && item.icon_ver > 0;
   const later = () => Object.assign(new Error('draw_later'), { code: 'draw_later' });
 
+  // შარვალი, რომელიც ადრე მოკლედ დაიხატა: იგივე ნახატს ფეხები უგრძელდება, AI და ფოტო არ გვჭირდება
+  const pants = templateFor(item) === 'pants';
+  if (pants && keepOld && item.icon_ver > ICON_VERSION) {
+    if (!legsLong(item)) return save({ keep: true, ver: tplIconVer(item) });
+    const { w, h } = await imageSize(item.icon_url);
+    if (w === 61 * 6 && h > 100 * 6) return save({ keep: true, ver: tplIconVer(item) }); // უკვე გრძელია
+    const r = await relength(item.icon_url, 'pants', await inlineLogos(item.icon_texts || []));
+    if (r) return save({ image: r.png, ver: tplIconVer(item), how: 'template', texts: r.texts });
+  }
+  const fromOld = tpl => iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
+    { colors, fur: furFor(item), long: legsLong(item) });
+
   // ფოტო აღარ გვაქვს (ინტერნეტის ფოტო არ ინახება), მაგრამ ხატულა არის
   if (!item.image_url) {
     if (!item.icon_url) throw new Error('no_photo');
     const tpl = templateFor(item);
     if (tpl) { // ძველი ხატულიდან გადავხატავთ შაბლონზე
-      const r = await iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
-        { colors, fur: furFor(item) });
+      const r = await fromOld(tpl);
       return save({ image: r.png, ver: tplIconVer(item), how: 'template' });
     }
     // ფერი შეიცვალა: არსებულ ხატულას ვღებავთ ახალ ფერად
@@ -43,7 +60,9 @@ export async function makeItemIcon(item, api, known = null) {
   let it = item;
   if (g?.subtype) it = { ...item, subtype: g.subtype, name: g.name || item.name };
   const ai = !!g?.ai;
-  if (!ai && keepOld) throw later();
+  // შარვალს მოკლე ძველ ნახატს არ ვუტოვებთ: ლოდინის მაგივრად ძველი ნახატის ფერებით გრძელ ფორმაზე გადადის
+  const wait = async () => { if (!pants) throw later(); const r = await fromOld('pants'); return save({ image: r.png, ver: tplIconVer(item), how: 'template' }); };
+  if (!ai && keepOld) return wait();
   const graphics = g?.graphics || [];
   // ლოგოები ფოტოდან ამოჭრილი, პიქსელების გარეშე (logos.js); მათ ქვეშ პიქსელური ვერსია იშლება, როგორც წარწერისას
   const logos = ai ? await cutLogos(item.image_url, g.box, graphics, g.texts || []).catch(() => []) : [];
@@ -51,8 +70,7 @@ export async function makeItemIcon(item, api, known = null) {
   // პიქსელებში ფოტოს ფერები ნარჩუნდება მხოლოდ დიდი ნახატის ადგილზე; სხვაგან ყველა პატარა ლაქა ქსოვილი ხდება
   const patterns = graphics.filter(isPattern);
   const tpl = templateFor(it);
-  // შარვალი: გრძელია თუ მუხლამდე, AI ფოტოზე ხედავს (bottom kind); თორემ ფოტოს პროპორციით
-  const long = g?.kind === 'trousers' ? true : g?.kind === 'knee' ? tpl === 'shorts' : g?.kind === 'shorts' ? false : undefined;
+  const long = legsLong(it, g?.kind);
   const paint = (src, photo = true) => tpl
     ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
     : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
@@ -69,7 +87,7 @@ export async function makeItemIcon(item, api, known = null) {
       r = await paint(await svgToPng(svg), false); how = 'redrawn';
     } catch (err) { if (err.code === 'rate_limited') throw err; r = null; }
   }
-  if (!r && keepOld) throw later();
+  if (!r && keepOld) return wait();
   if (!r) { r = await paint(small); how = r.how; }
   return save({ image: r.png, ver: r.tpl ? tplIconVer(it) : ICON_VERSION, how, texts: r.texts || [], subtype: g?.subtype || undefined });
 }

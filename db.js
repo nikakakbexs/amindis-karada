@@ -3,6 +3,7 @@
 // ფოტოები: Cloudflare-ზე R2-ში, კომპიუტერზე ბაზაში (store.js). ცხრილები: schema.js.
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { SCHEMA } from './schema.js';
+import { fixSubtype } from './public/garments.js';
 
 let d1 = null, runAll = null, ready = null;
 export const setDb = db => { d1 = db || null; };
@@ -92,6 +93,7 @@ const iconTexts = (r, v) => (r.icon_texts ? JSON.parse(r.icon_texts) : [])
 export function rowToItem(r) {
   return {
     ...r,
+    subtype: fixSubtype(r), // ძველი შეცდომა: შარვალი ბაზაში „shorts“-ად ჩაწერილი
     colors: JSON.parse(r.colors || '[]'),
     waterproof: !!r.waterproof, has_image: !!r.has_image, icon_stale: !!r.icon_stale,
     // სარეცხში ნივთი LAUNDRY_DAYS დღის შემდეგ თავისით ბრუნდება
