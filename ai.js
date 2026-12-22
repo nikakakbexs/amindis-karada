@@ -368,7 +368,7 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
 }
 
 const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'fur', 'hood', 'seams', 'hem', 'plain', 'fabric', 'fur_color', 'fur_name', 'lining', 'kind', 'box_2d'],
-  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, hood: { type: 'boolean' }, seams: { type: 'integer' }, hem: { type: 'string', enum: ['', 'waist', 'hip', 'thigh', 'knee'] }, plain: { type: 'boolean' }, fabric: { type: 'string' }, fur_color: { type: 'string' }, fur_name: { type: 'string', enum: ['', 'white', 'cream', 'beige', 'grey', 'brown', 'black', 'other'] }, lining: { type: 'string' }, kind: { type: 'string' }, side: { type: 'boolean' },
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, hood: { type: 'boolean' }, seams: { type: 'integer' }, hem: { type: 'string', enum: ['', 'waist', 'hip', 'thigh', 'knee', 'calf', 'ankle'] }, plain: { type: 'boolean' }, fabric: { type: 'string' }, fur_color: { type: 'string' }, fur_name: { type: 'string', enum: ['', 'white', 'cream', 'beige', 'grey', 'brown', 'black', 'other'] }, lining: { type: 'string' }, kind: { type: 'string' }, side: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
       properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } },
@@ -395,6 +395,7 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `Only for a jacket or coat: "hood": true if it has a hood (also when folded back or lying flat; a fur-lined opening above the shoulders is a hood). `
       + `"seams": look closely at the front panels and sleeves and count the horizontal stitched quilting lines (puffy padded sections between them); 0 if the fabric is smooth. `
       + `"hem": where the jacket would end on a person: waist, hip, thigh or knee (compare the body length with the sleeves: hem about level with the cuffs = hip, clearly longer = thigh). `
+      + `Also for a dress or skirt: where its hem ends on a person: thigh (mini), knee, calf (midi) or ankle (maxi); judge the length relative to the waist width. `
       + `"plain": true if the whole outer fabric is ONE single color (ignore fur, lining, zippers, buttons, tags, labels, small logos, shadows), false for color blocks, stripes, checks or patterns. `
       + `"fabric": the typical color of the outer fabric (not a highlight, not a shadow; correct the photo's color cast), "fur_color": the color of the visible fur ("" if none), `
       + `"fur_name": its everyday name, one of white (pure snow white), cream (off-white, ivory, natural sheep-wool white, also when shade makes it look greyish), beige, grey (clearly grey or silver), brown, black, other, "" if no fur, `
@@ -411,11 +412,12 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "zipup" (zipper all the way down the front, no hood), `
       + `"shirt" (long-sleeve button-up shirt with a turn-down collar and buttons all the way down the front: dress shirt, oxford, flannel, denim shirt), "other" (short-sleeve button shirt, blouse, tank top, anything else). `
       + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. `
-      + `For a bottom garment (trousers, jeans, shorts), "kind" is one of: "trousers" (the legs reach the ankles or close to them, full length; `
+      + `For a bottom garment (trousers, jeans, shorts, skirt), "kind" is one of: "trousers" (the legs reach the ankles or close to them, full length; `
       + `also when the legs are folded, bunched or the photo is taken from an angle), "knee" (legs end around the knee or mid-calf: capri, bermuda), `
-      + `"shorts" (legs end clearly above the knee), "skirt", "other". Judge the leg length relative to the waistband width and the rise, not the photo's shape. `
+      + `"shorts" (legs end clearly above the knee), "pleated" (skirt with pressed pleats all around), "pencil" (narrow straight or tight skirt, also most denim and leather skirts), "flared" (any other skirt, wider at the hem), "other". Judge the leg length relative to the waistband width and the rise, not the photo's shape. `
       + `For shoes, "kind" is one of: "sneaker" (low-top sneaker or trainer), "hightop" (sneaker covering the ankle), "boot", "loafer" (also oxford, derby, heels), "sandal" (also slides), "other"; `
       + `and "side": true only if the photo shows exactly ONE shoe in a clean side profile (not a pair, not from above, not at an angle), else false. `
+      + `For a dress, "kind" is one of: "sleeveless" (no sleeves, straps), "shortsleeve", "longsleeve" (also 3/4 sleeves), "jumpsuit" (has legs: jumpsuit, overalls, romper). `
       + `"" for other garments. `
       + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "hood": bool, "seams": number, "hem": string, "plain": bool, "fabric": string, "fur_color": string, "fur_name": string, "lining": string, "kind": string, "side": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });

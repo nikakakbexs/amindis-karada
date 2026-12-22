@@ -9,6 +9,7 @@ import { shoeShape, shoeColors, drawShoes, drawShoesFromSide, colorOf } from './
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
 
+const GOWN = y => (h, w) => ({ x: 40 - (w - 1) / 2, y, sx: 1, sy: 1 }); // კაბა, ქვედაბოლო: ნახატის შუა ხაზი სხეულის შუაშია
 // შაბლონის ტანსაცმლის ადგილი (sweater-ის პიქსელებში): x, y, ზომის მასშტაბი sx, sy
 const TPL_FIT = {
   sweater: () => ({ x: 0, y: 0, sx: 1, sy: 1 }),
@@ -28,6 +29,7 @@ const TPL_FIT = {
   jacket: () => ({ x: -4, y: -10, sx: 1, sy: 1 }), // სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო, საყელო 10-ით მაღლა
   pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 128 / h : 1 }), // გრძელი: წელიდან ტერფის თავამდე (ფეხსაცმელი ჩანს)
   shorts: () => ({ x: 12, y: 62, sx: 1, sy: 1 }), // წელიდან მუხლს ზემოთ
+  dress: GOWN(-2), dresstee: GOWN(-2), dresslong: GOWN(-2), skirt: GOWN(56), pencil: GOWN(56), pleated: GOWN(56),
 };
 // შაბლონის გარეშე ნივთები: ყუთი, სადაც ხატულა ეტევა (პროპორციის დაცვით)
 const BOX = {
@@ -115,14 +117,15 @@ const fitTab = (cat, y, hood) => { // კაბა და გრძელი ქ
 // ქალის ტანის ნახევარსიგანე + 1: შაბლონის გარეშე ნივთი (კაბა, ტოპი...) ამაზე ვიწრო ვერ იქნება, თორემ გვერდებზე მისი მაიკა და შორტი გამოჩნდება
 const BODY_W = [[20, [0]], [24, [19]], [30, [18.6]], [35, [17.2]], [44, [15]], [50, [15.3]], [58, [18]], [67, [20.3]], [76, [21]], [90, [21]], [94, [0]]].map(([y, w]) => [y, w, w]);
 const OUT_RGB = [26, 22, 37];
-function fitWoman(cv, a) {
+// ქალზე დახატული შაბლონი (fem) კაცზე პირიქით ფართოვდება
+function fitWoman(cv, a, widen = false) {
   const c = a.cell, gw = Math.round(cv.width / c), gh = Math.round(cv.height / c), sx = a.w / gw, sy = a.h / gh, src = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), S = new Uint32Array(src.data.buffer);
   const at = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : S[Math.floor((y + 0.5) * c) * cv.width + Math.floor((x + 0.5) * c)]);
   const isOut = v => v >>> 24 > 127 && Math.abs((v & 255) - OUT_RGB[0]) + Math.abs((v >> 8 & 255) - OUT_RGB[1]) + Math.abs((v >> 16 & 255) - OUT_RGB[2]) < 30;
   const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;
   const ctx = out.getContext('2d'), im = ctx.createImageData(cv.width, cv.height), D = new Uint32Array(im.data.buffer), G = new Uint32Array(gw * gh), E = new Uint8Array(gw * gh);
   for (let y = 0; y < gh; y++) {
-    const by = a.y + (y + 0.5) * sy, { m, w } = fitTab(a.cat, by, a.hood), need = a.loose && (a.cat === 'dress' || a.cat === 'top') && by > 20 && by < 94 ? fitRow(BODY_W, by).m[0] : 0;
+    const by = a.y + (y + 0.5) * sy, r = fitTab(a.cat, by, a.hood), [m, w] = widen ? [r.w, r.m] : [r.m, r.w], need = widen ? (a.cat === 'dress' && by > 20 && by < 94 ? w[0] + 1 : 0) : a.loose && (a.cat === 'dress' || a.cat === 'top') && by > 20 && by < 94 ? fitRow(BODY_W, by).m[0] : 0;
     const half = [-1, 1].map(s => { // ნივთის ტანის კიდე ამ რიგში (შუიდან პირველ ცარიელ უჯრამდე), უკვე შევიწროებული
       if (!need) return 0;
       let x = Math.floor((40 - a.x) / sx); if (at(x, y) >>> 24 < 128) return 0;
@@ -161,6 +164,11 @@ const fitTexts = (texts, a) => texts.map(t => {
 // ნივთის პიქსელური სურათი + ადგილი კაცუნაზე. აბრუნებს { cv, cell, x, y, w, h } (x..h sweater-ის პიქსელებში) ან null
 export async function garmentArt(it) {
   const a = await flatArt(it);
+  if (a?.fem && figure === 'woman') return a; // უკვე მის ზომაზეა
+  if (a?.fem) {
+    const plain = fitWoman(a.plain || a.cv, a, true); a.back = a.back && fitWoman(a.back, a, true);
+    a.cv = a.texts?.length ? toCanvas(await loadImg(await drawTexts(plain.toDataURL('image/png'), a.texts))) : plain;
+  }
   if (a && figure === 'woman') {
     const plain = fitWoman(a.plain || a.cv, a), same = a.back === a.cv; // წარწერა გლუვია: ჯერ ქსოვილი ვიწროვდება, მერე წარწერა იწერება
     a.back = same ? plain : a.back && fitWoman(a.back, a);
@@ -201,9 +209,9 @@ async function flatArt(it) {
   } else return null;
   const gw = cv.width / cell, gh = cv.height / cell;
   if (key) {
-    const f = TPL_FIT[key](gh);
+    const f = TPL_FIT[key](gh, gw);
     return { cv, back, plain, texts, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3,
-      open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka' || key === 'hooded', fur: furColors(cv, cell), quilt: key === 'jacket' || key === 'hooded' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
+      fem: !!TEMPLATES[key].fem, skirt: !!TEMPLATES[key].fem, open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka' || key === 'hooded', fur: furColors(cv, cell), quilt: key === 'jacket' || key === 'hooded' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
   return { loose: true, cv, back, plain, texts, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
@@ -226,7 +234,7 @@ function patternPeriod(d, W, H, cell) {
 function backOf(src, cell, key) {
   const tpl = TEMPLATES[key], rects = [...(tpl?.back || []), ...(tpl?.chest ? [[tpl.chest.x, tpl.chest.y, tpl.chest.w, tpl.chest.h, 'v']] : [])];
   const cv = toCanvas(src, src.width, src.height);
-  if (!rects.length && !tpl?.open) return cv;
+  if (!rects.length && !tpl?.open && !tpl?.neck) return cv;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, im = ctx.getImageData(0, 0, W, H), d = im.data;
   const at = (x, y) => (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
   const dark = o => d[o + 3] < 128 || 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2] < 60;
@@ -299,7 +307,7 @@ function backOf(src, cell, key) {
   }
   // გამჭვირვალე ადგილი წინ (პალტოს V საყელოში): ზურგიდან ქსოვილია. თითო რიგში ცარიელი მონაკვეთი ივსება
   // მარცხენა და მარჯვენა ქსოვილის ფერებს შორის
-  for (const [rx, ry, rw, rh] of tpl?.open || []) {
+  for (const [rx, ry, rw, rh] of [...(tpl?.open || []), ...(tpl?.neck || [])]) {
     for (let y = Math.floor(ry * cell); y < Math.ceil((ry + rh) * cell) && y < H; y++) {
       let x = Math.floor(rx * cell);
       const xe = Math.min(W - 1, Math.ceil((rx + rw) * cell));

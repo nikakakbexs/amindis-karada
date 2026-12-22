@@ -88,7 +88,7 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   Long coats widen quickly below the waist so they cover baggy trousers.
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
-  never for shorts (own skeleton below) or skirts (still missing). Length: `bottomLength` in
+  never for shorts or skirts (own skeletons below). Length: `bottomLength` in
   `garments.js` decides everywhere from the item's name, then its subtype (unknown bottoms are long trousers). Photo proportions
   and the AI's `kind` never shorten trousers. Long ones get the leg rows stretched (`stretchRows`), also without a photo. The blue denim and yellow stitching were that one example's colors only.
 
@@ -101,6 +101,13 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
     from its colors. `facing`: mirrored when the photo's toe points right. `sole`: sole pixels have alpha 253, they stay
     off-white without a photo and keep the photo's sole color otherwise. A photo that is not one shoe from the side
     (AI `side` = false) is first redrawn by AI. High-tops, boots, loafers and sandals do not use it.
+- Drawn by Claude with `tools/draw-dress.py` (drawing helpers shared with draw-basics.py: `tools/pixart.py`):
+  - Dresses (`dress` category, not jumpsuits): `dress.png` sleeveless, `dresstee.png` short sleeves, `dresslong.png` long sleeves.
+  - Skirts: `skirt.png` flared, `pencil.png` narrow (also denim), `pleated.png`.
+  - Drawn on the WOMAN's body (`fem`): used as is on her, widened on the man (`pxman.js`). `neck` closes the neck opening on the back view.
+  - The drawing ends at the knee. `stretch` also has the row counts for mini / midi / maxi; `legsLong` returns that number.
+  - Sleeves, skirt type and length come from the item's name, then its subtype. What they don't say comes from the photo
+    (AI `kind`, `hem`) and is saved into the subtype (`gownFix` in `garments.js`), e.g. "midi long-sleeve dress".
 
 If the owner's drawing is in real colors (sweater.png was drawn with a blue-to-white gradient), turn it into a
 skeleton first: keep the outline, replace every other pixel with the beige base plus its local light/dark

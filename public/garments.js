@@ -48,25 +48,64 @@ export function bottomLength(it) {
   }
   return 'long';
 }
-// ფეხები დასაგრძელებელია? (TEMPLATES.stretch): შარვალი გრძელია, შორტი კი მხოლოდ მაშინ, თუ მუხლამდეა
-export const legsLong = (it, kind) => templateFor(it) === 'pants' ? bottomLength(it) !== 'knee' : templateFor(it) === 'shorts' ? kind === 'knee' : false;
+// ---------- კაბა და ქვედაბოლო ----------
+// ფორმა (სახელო, ქვედაბოლოს სახეობა) და სიგრძე: ჯერ დასახელება/ტიპი, თუ იქ არაფერი წერია, ფოტო (AI kind, hem). ნანახს
+// subtype-ში ვწერთ (მაგ. „midi long-sleeve dress“), ამიტომ ფოტოს გარეშეც იგივე შაბლონი და სიგრძე რჩება
+const NOT_DRESS = /jumpsuit|overall|romper|playsuit|dungaree|კომბინეზონ|комбинез/i;
+const SLEEVE = '(?:\\s|-)*(?:sleeve|მკლავ|სახელო|рукав)';
+const LENGTHS = [ // რიგი: მაქსი, მიდი, მუხლამდე, მინი. „გრძელმკლავიანი“ და „short-sleeve“ სიგრძე არ არის
+  ['maxi', new RegExp(`maxi|floor.?length|ankle.?length|full.?length|evening gown|მაქსი|საღამოს კაბა|макси|long(?!${SLEEVE})|გრძელ(?!ი?${SLEEVE})|длинн(?![а-я]*${SLEEVE})`, 'i')],
+  ['midi', /midi|mid.?calf|tea.?length|მიდი|миди/i],
+  ['knee', /knee|მუხლ|колен/i],
+  ['mini', new RegExp(`mini|მინი|мини|(?:short|მოკლე)(?!${SLEEVE})|коротк(?![а-я]*${SLEEVE})`, 'i')],
+];
+const HEMS = { hip: 'mini', thigh: 'mini', knee: 'knee', calf: 'midi', ankle: 'maxi' };
+const FORMS = {
+  dress: [['sleeveless', /sleeveless|strap|slip dress|sundress|sarafan|tank|halter|უსახელო|უმკლავო|ბრეტელ|სარაფან|сарафан|без рукав/i], ['long-sleeve', /long.?sleeve|3\/4.?sleeve|sweater dress|გრძელ[ა-ჰ]?\s*(?:მკლავ|სახელო)|длинн[а-я]*\s*рукав/i],
+    ['short-sleeve', /short.?sleeve|t.?shirt|tee dress|მოკლე\s*(?:მკლავ|სახელო)|მაისურ|коротк[а-я]*\s*рукав/i]],
+  skirt: [['pleated', /pleat|pliss|tennis|kilt|ნაოჭ|პლისე|ჩოგბურთ|плисс|складк|гофре/i], ['pencil', /pencil|bodycon|straight|tight|denim|jean|ფანქარ|ვიწრო|სწორი|ჯინს|карандаш|прям|джинс/i], ['flared', /flare|a.?line|skater|circle|full skirt|გაშლილ|трапец|солнц/i]],
+};
+const KIND_FORM = { sleeveless: 'sleeveless', shortsleeve: 'short-sleeve', longsleeve: 'long-sleeve', pleated: 'pleated', pencil: 'pencil', flared: 'flared' };
+const FORM_TPL = { sleeveless: 'dress', 'short-sleeve': 'dresstee', 'long-sleeve': 'dresslong', flared: 'skirt', pencil: 'pencil', pleated: 'pleated' };
+const words = it => [it.name || '', it.subtype || ''];
+const firstMatch = (list, texts) => { for (const s of texts) for (const [key, re] of list) if (re.test(s)) return key; return null; };
+// 'dress' | 'skirt' | null (სხვა ნივთი, კომბინეზონიც)
+const gownOf = it => (it.category === 'dress' ? (NOT_DRESS.test(words(it).join(' ')) ? null : 'dress') : bottomLength(it) === 'skirt' ? 'skirt' : null);
+// AI-ს ნანახი, რაც დასახელებაში არ წერია -> ახალი subtype, ან null, თუ დასამატებელი არაფერია
+function gownFix(it, kind, hem) {
+  const g = gownOf(it); if (!g) return null;
+  if (kind === 'jumpsuit' && g === 'dress') return 'jumpsuit';
+  const texts = words(it), form = !firstMatch(FORMS[g], texts) && KIND_FORM[kind], len = !firstMatch(LENGTHS, texts) && Object.hasOwn(HEMS, hem || '') && HEMS[hem];
+  const add = [len === 'knee' ? 'knee-length' : len, FORMS[g].some(([key]) => key === form) && form].filter(Boolean);
+  if (!add.length) return null;
+  const base = String(it.subtype || '');
+  return `${add.join(' ')} ${g === 'skirt' && !SKIRT.test(base) ? 'skirt' : base || g}`.slice(0, 80);
+}
+// ფეხები დასაგრძელებელია? (TEMPLATES.stretch): შარვალი გრძელია, შორტი კი მხოლოდ მაშინ, თუ მუხლამდეა.
+// კაბას და ქვედაბოლოს სიგრძე რიგების რაოდენობითაა (stretch.mini/midi/maxi; false: ნახატივით მუხლამდე)
+export const legsLong = (it, kind) => gownOf(it) ? TEMPLATES[templateFor(it)].stretch[firstMatch(LENGTHS, words(it))] || false : templateFor(it) === 'pants' ? bottomLength(it) !== 'knee' : templateFor(it) === 'shorts' ? kind === 'knee' : false;
 // ტიპი დასახელებას არ უნდა ეწინააღმდეგებოდეს (ადრე AI შარვალს ბაზაში „shorts“-ად წერდა)
 export function fixSubtype(it) {
   if (bottomLength(it) !== 'long' || !SHORTS.test(it.subtype || '')) return it.subtype;
   return /ჯინს|jean|denim|джинс/i.test(`${it.name || ''} ${it.subtype}`) ? 'jeans' : 'trousers';
 }
 // AI-ს ნახული სახეობა (kind) მხოლოდ მაშინ გვჭირდება, როცა დასახელება არაფერს ამბობს ან „შორტი“ აშკარად გრძელია
-export function bottomFix(it, kind) {
+export function bottomFix(it, kind, hem) {
   if (it.category !== 'bottom') return null;
   const name = String(it.name || ''), text = `${it.subtype || ''} ${name}`, len = bottomLength(it);
   if (kind === 'trousers' && (len === 'short' || len === 'knee'))
     return { subtype: /jean|denim|ჯინს/i.test(text) ? 'jeans' : 'trousers',
       name: name.replace(/შორტ[ა-ჰ]*/g, 'შარვალი').replace(/ბრიჯ[ა-ჰ]*/g, 'შარვალი').replace(/\bshorts?\b/gi, 'trousers') };
   const unknown = !TROUSERS.test(text) && len === 'long';
+  if (len === 'skirt' || (unknown && ['flared', 'pencil', 'pleated'].includes(kind))) {
+    const subtype = gownFix(len === 'skirt' ? it : { ...it, subtype: 'skirt' }, kind, hem) || (len === 'skirt' ? null : 'skirt');
+    return subtype && { subtype, name };
+  }
   if (unknown && ['shorts', 'skirt', 'trousers'].includes(kind)) return { subtype: kind, name };
   return null;
 }
-export function subtypeForKind(it, kind, hood) {
+export function subtypeForKind(it, kind, hood, hem) {
+  if (it.category === 'dress') return gownFix(it, kind, hem);
   if (it.category === 'outer' && kind === 'puffer' && hood) kind = 'hooded'; // დაბმული და კაპიუშონიანი: თავისი შაბლონი აქვს
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
   if (it.category === 'shoes') return SHOE_KINDS[kind] && (templateFor(it) === 'sneaker') !== (kind === 'sneaker') ? SHOE_KINDS[kind] : null;
@@ -217,6 +256,14 @@ export const TEMPLATES = {
     back: [[24, 8, 11, 28], [24, 1, 9, 6]], // ზურგიდან არ ჩანს: ელვა და ღილი
     stretch: { from: 38, to: 48, long: 74 },
   },
+  // კაბა და ქვედაბოლო (tools/draw-dress.py): რომელი ნივთი რომელ შაბლონზეა, FORMS წყვეტს. ქალის ტანზეა დახატული (fem: pxman.js),
+  // მუხლამდე; სხვა სიგრძისთვის კალთის რიგები მეორდება ან იკლებს. neck: ყელის ღიობი, ზურგიდან ქსოვილით ივსება
+  dress: { src: '/clothes/dress.png', base: [219, 198, 171], cats: ['dress'], fem: true, back: [[19, 2, 19, 12]], neck: [[19, 0, 19, 15]], stretch: { from: 84, to: 130, mini: 114, midi: 169, maxi: 191 } },
+  dresstee: { src: '/clothes/dresstee.png', base: [219, 198, 171], cats: ['dress'], fem: true, back: [[25, 2, 19, 12]], neck: [[25, 0, 19, 15]], stretch: { from: 84, to: 130, mini: 114, midi: 169, maxi: 191 } },
+  dresslong: { src: '/clothes/dresslong.png', base: [219, 198, 171], cats: ['dress'], fem: true, back: [[27, 2, 19, 12]], neck: [[27, 0, 19, 15]], stretch: { from: 84, to: 130, mini: 114, midi: 169, maxi: 191 } },
+  skirt: { src: '/clothes/skirt.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
+  pencil: { src: '/clothes/pencil.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
+  pleated: { src: '/clothes/pleated.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
   // კედი გვერდიდან (დაბალი). სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
   // sole: ძირს (alpha 253) თავისი ფერი აქვს. facing: ნახატის ცხვირი მარცხნივაა; ფოტოზე თუ მარჯვნივაა, შაბლონი ბრუნდება
   sneaker: {
@@ -230,11 +277,12 @@ export const TEMPLATES = {
   },
 };
 
-// გრძელი ვარიანტის რიგები: ფეხების შუა ნაწილი თანაბრად მეორდება (კონტური და ნაკეცები იგივე რჩება). h: შაბლონის სიმაღლე
-export function stretchRows(key, h) {
+// სხვა სიგრძის რიგები: ფეხების/კალთის შუა ნაწილი თანაბრად მეორდება ან იკლებს (კონტური და ნაკეცები იგივე რჩება). h: შაბლონის სიმაღლე;
+// long: true (stretch.long) ან სასურველი სიმაღლე რიგებში
+export function stretchRows(key, h, long = true) {
   const st = TEMPLATES[key].stretch, all = [...Array(h).keys()];
   if (!st) return all;
-  const n = st.to - st.from, m = n + Math.max(0, st.long - h);
+  const n = st.to - st.from, m = n + (long === true ? Math.max(0, st.long - h) : long - h);
   return [...all.slice(0, st.from), ...Array.from({ length: m }, (_, k) => st.from + Math.floor(k * n / m)), ...all.slice(st.to)];
 }
 
@@ -249,6 +297,8 @@ export function furFor(it, aiFur) {
 
 // ნივთისთვის შესაფერისი შაბლონი (ან null)
 export function templateFor(it) {
+  const gown = gownOf(it);
+  if (gown) return FORM_TPL[firstMatch(FORMS[gown], words(it)) || (gown === 'dress' ? 'sleeveless' : 'flared')];
   if (it.category === 'bottom') return { long: 'pants', knee: 'pants', short: 'shorts' }[bottomLength(it)] || null;
   const text = `${it.subtype || ''} ${it.name || ''}`;
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
@@ -298,11 +348,11 @@ function loadImage(src) {
 // შაბლონის გადაღებვა: სიკაშკაშე (ჩრდილები) შაბლონიდან, ტონი და გაჯერება ნივთის ფერიდან.
 // logo: არასავალდებულო სურათი (Image/canvas/URL), მკერდზე პატარა პიქსელურად დაჯდება.
 // fur: ბეწვის პიქსელები (alpha 254) ბეწვის ფერად რჩება; თორემ ქსოვილივით იღებება
-// long: ფეხები გრძელდება (გრძელი შარვალი)
+// long: სხვა სიგრძე (legsLong)
 export async function paintGarment(key, color, { logo, fur = false, long = false } = {}) {
   const tpl = TEMPLATES[key]; if (!tpl) return null;
   const img = await loadImage(tpl.src);
-  const rows = long ? stretchRows(key, img.height) : null;
+  const rows = long ? stretchRows(key, img.height, long) : null;
   const cv = document.createElement('canvas'); cv.width = img.width; cv.height = rows ? rows.length : img.height;
   const ctx = cv.getContext('2d');
   if (rows) rows.forEach((sy, y) => ctx.drawImage(img, 0, sy, img.width, 1, 0, y, img.width, 1)); else ctx.drawImage(img, 0, 0);
@@ -402,7 +452,7 @@ function hydrate(root) {
   });
   root.querySelectorAll?.('img[data-tpl]:not([data-painted])').forEach(img => {
     img.dataset.painted = '1';
-    garmentUrl(img.dataset.tpl, img.dataset.color, img.dataset.fur === '1', img.dataset.long === '1').then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
+    garmentUrl(img.dataset.tpl, img.dataset.color, img.dataset.fur === '1', img.dataset.long === '1' || +img.dataset.long || false).then(url => { img.src = url; img.classList.add('ready'); }).catch(() => {});
   });
 }
 export function watchGarments(root = document.body) {

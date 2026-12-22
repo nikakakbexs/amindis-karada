@@ -397,10 +397,16 @@ function buildModel(garments) {
   for (const g of garments) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128) cover[i] = 1;
   const f0 = B.f;
   const bare = garments.some(g => g.open) && !garments.some(g => (g.cat === 'top' || g.cat === 'dress') && !g.open); // გახსნილი ქურთუკი პირდაპირ ტანზე: მკერდი ქურთუკის ქვეშაც რჩება
+  const gown = garments.some(g => g.skirt && g.cat === 'dress');
   cloud.append(B, i => {
     const p = B.part[i]; if (p >= PART.LOCK) return false; if (p <= 2 || p >= 10) return true;
     const x = Math.floor(f0.x[i] + CX), o = Math.floor(B.row[i] / S) * MW;
     if (bare && p === PART.TORSO && f0.nz[i] > 0 && Math.abs(f0.x[i]) < 13 && B.row[i] / S < OY + 62) return true;
+    if (gown && p === PART.TORSO) { // კაბის ყელში კანი ჩანს, წელში და თეძოზე კი მისი საკუთარი მაიკა და შორტი არა
+      const sy = B.row[i] / S - OY;
+      if (sy > 20 && sy < 95) return false;
+      if (sy < 15 && f0.nz[i] > 0 && Math.abs(f0.x[i]) < 10) return true;
+    }
     if (cover[o + x] || (cover[o + x - 1] && cover[o + x + 1])) return false;
     if (p <= PART.ARM_R && p >= PART.ARM_L) { // სახელოიან რიგში ხელის კიდე სახელოს გარეთ არ გამოჩნდეს
       const ax = armSlice(B.row[i] / S - OY).cx;
@@ -426,7 +432,7 @@ function buildModel(garments) {
     // 1) სახელოები: მილები ხელის გარშემო
     const slv = { 4: [], 5: [] };
     for (let y = 0; y < MH; y++) runs(y, i => (lab[i] === 4 || lab[i] === 5 ? lab[i] : 0), (x0, x1, p) => { const q = slv[p][y]; if (!q || x1 - x0 > q[1] - q[0]) slv[p][y] = [x0, x1]; });
-    const hidden = g.cat === 'top' && garments.some(t => t.cat === 'outer' && sleeves(t, part).some(v => v === 4)); // ქურთუკის სახელოში არ ჩანს
+    const hidden = (g.cat === 'top' || g.cat === 'dress') && garments.some(t => t.cat === 'outer' && sleeves(t, part).some(v => v === 4)); // ქურთუკის სახელოში არ ჩანს
     for (const p of [4, 5]) {
       const ys = Object.keys(slv[p]).map(Number); if (!ys.length || hidden) continue;
       const dep = ys.map(y => {
@@ -469,7 +475,10 @@ function buildModel(garments) {
         return blur(blur(m, 2), 2);
       };
       f = drape(fill(f)); k = drape(fill(k));
-      if (g.cat === 'bottom') { // განიერი ტოტი გვერდიდანაც განიერია: სიღრმე წინა სიგანეს მიჰყვება
+      if (g.skirt && y > OY + 66) { // კალთა ყოველი მხრიდან გაშლილია
+        const add = 0.72 * a - pad - (Math.max(...f) + Math.max(...k)) / 2;
+        if (add > 0) { f = f.map(v => v + add * 0.9); k = k.map(v => v + add * 1.1); }
+      } else if (g.cat === 'bottom') { // განიერი ტოტი გვერდიდანაც განიერია: სიღრმე წინა სიგანეს მიჰყვება
         const leg = x0 < CX - 4 && x1 > CX + 4 ? a / 2 : a, add = 0.86 * leg - pad - (Math.max(...f) + Math.max(...k)) / 2;
         if (add > 0) { f = f.map(v => v + add * 0.9); k = k.map(v => v + add * 1.1); }
       }
@@ -510,7 +519,7 @@ function buildModel(garments) {
       for (let x = 0.25; x < w; x += 0.5) poly.push([x0 + x, -at(zb, x), false]);
       poly.push([x1 + 0.99, mid, false]);
       const ny = (x, isF) => { if (hood && !isF && y - OY < HOOD_END && Math.abs(x - CX) < hoodHalf(y - OY)) return (hoodBack(y - OY + 1.5) - hoodBack(y - OY - 0.5)) / 2; const M = isF ? H : KM, o = y * MW + Math.floor(x), u = M.get(o - 2 * MW), d = M.get(o + 2 * MW); return u === undefined || d === undefined ? 0 : -(d - u) / 4; };
-      ring(y, x0, x1, { poly, pattern, turned, legs: g.cat === 'bottom', folds: g.cat !== 'bottom' && !g.quilt && FOLDS.body }, front, back, lid, bias, PART.TORSO, wall(front, wy(y), x0, x1, g.quilt), wall(back, wy(y), x0, x1, g.quilt), ny);
+      ring(y, x0, x1, { poly, pattern, turned, legs: g.cat === 'bottom' && !g.skirt, folds: g.cat !== 'bottom' && !g.skirt && !g.quilt && FOLDS.body }, front, back, lid, bias, PART.TORSO, wall(front, wy(y), x0, x1, g.quilt), wall(back, wy(y), x0, x1, g.quilt), ny);
       for (let i = 0; i < w; i++) upd.push([o0 + i, zf(i), zb(i)]);
     }
     for (const [o, f, k] of upd) { DF[o] = Math.max(DF[o], f); DB[o] = Math.max(DB[o], k); } // შემდეგი ფენა ამას ედება
@@ -554,7 +563,7 @@ export function attach3d(man, stage) {
     for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
       const a = el._art; if (!a) continue;
       const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
-      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, fur: a.fur, quilt: a.quilt, side: a.side && sideTex(a.side) });
+      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, fur: a.fur, quilt: a.quilt, skirt: a.skirt, side: a.side && sideTex(a.side) });
     }
     model = buildModel(gs);
     draw();

@@ -15,7 +15,7 @@ const SHADE = 0.6; // შაბლონის ჩრდილების ს�
 
 const tplCache = {};
 async function loadTemplate(key, long = false, flip = false) {
-  const id = key + (long ? ':long' : '') + (flip ? ':flip' : '');
+  const id = key + (long ? `:${long}` : '') + (flip ? ':flip' : '');
   if (tplCache[id]) return tplCache[id];
   if (flip) { // სარკისებური (კედი, რომლის ცხვირი ფოტოზე მეორე მხარესაა)
     const t = await loadTemplate(key, long), out = new Uint8Array(t.data.length);
@@ -26,7 +26,7 @@ async function loadTemplate(key, long = false, flip = false) {
   }
   const { data, w, h: h0 } = await decodeRgba(TEMPLATES[key].src);
   if (!long || !TEMPLATES[key].stretch) return (tplCache[id] = { data, w, h: h0 });
-  const rows = stretchRows(key, h0); // გრძელი ვარიანტი
+  const rows = stretchRows(key, h0, long); // სხვა სიგრძე
   const out = new Uint8Array(w * rows.length * 4);
   rows.forEach((sy, y) => out.set(data.subarray(sy * w * 4, (sy + 1) * w * 4), y * w * 4));
   return (tplCache[id] = { data: out, w, h: rows.length });
