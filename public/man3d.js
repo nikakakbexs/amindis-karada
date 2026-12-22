@@ -288,10 +288,16 @@ function buildModel(garments) {
     const p = B.part[i]; if (p <= 2 || p >= 10) return true;
     const x = Math.floor(f0.x[i] + CX), o = Math.floor(B.row[i] / S) * MW;
     if (cover[o + x] || (cover[o + x - 1] && cover[o + x + 1])) return false;
+    if (p <= PART.ARM_R && p >= PART.ARM_L) { // სახელოიან რიგში ხელის კიდე სახელოს გარეთ არ გამოჩნდეს
+      const ax = armSlice(B.row[i] / S - OY).cx;
+      if (cover[o + Math.floor((p === PART.ARM_L ? ax : -ax) + CX)] && [-2, -1, 1, 2].some(k => cover[o + x + k])) return false;
+    }
     return !(B.row[i] / S < OY + 16 && [-3, -2, -1, 1, 2, 3].some(k => cover[o + x + k] || cover[o + x + k * MW])); // მხრის კიდე ნაკერთან არ გამოჩნდეს
   });
   // თავის წინა ზედაპირს წინიდან უპირატესობა აქვს: კაპიუშონი და საყელო სახეს არ ფარავს
-  for (let i = 0; i < cloud.n; i++) if (cloud.lid[i] === 255 && cloud.f.nz[i] >= -0.2) cloud.f.bias[i] = 4;
+  for (let i = 0; i < cloud.n; i++)
+    if (cloud.lid[i] === 255 && cloud.f.nz[i] >= -0.2) cloud.f.bias[i] = 4;
+    else if (cloud.part[i] === PART.NECK && cloud.f.nz[i] > 0 && cloud.row[i] / S < OY - 2) cloud.f.bias[i] = 4; // ყელი წინიდან საყელოს ზემოთ ჩანს, როგორც ნახატში (render: მობრუნებისას მალე ქრება)
   // ტანის ფენა: თავის გასწვრივ ტანსაცმელი თავის უკან დგას
   const T = { f: G[3].f.slice(), k: G[3].k.slice() };
   for (let o = 0; o < MW * MH; o++) if (G[1].k[o] > -99) { T.f[o] = Math.max(T.f[o], 0.5); T.k[o] = Math.max(T.k[o], G[1].k[o]); }
@@ -410,7 +416,10 @@ export function attach3d(man, stage) {
 
   async function ensure() {
     if (model && !dirty) return model;
+    const art = man.querySelector('.pm-body');
+    if (!art.complete || !art.naturalWidth) { art.addEventListener('load', () => st.refresh(), { once: true }); return model; } // ფორმას კაცუნას ნახატი სჭირდება
     dirty = false;
+    bodyCloud(grid(art));
     const gs = [];
     for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
       const a = el._art; if (!a) continue;

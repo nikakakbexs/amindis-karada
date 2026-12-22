@@ -1,7 +1,7 @@
 // კაცუნას სხეული: ნამდვილი 3D ფორმა (თავი, ცხვირი, ყბა, ყურები, თმა, კუნთები, თითები) და მისი დახატვა ნებისმიერი კუთხიდან.
 // ყოველი ნაწილი ჰორიზონტალური ჭრილებია (რგოლები); ჭრილის ფორმა ცხრილებიდან და პატარა ამობურცვებიდან (bump) მოდის.
 // შუქი ერთი და იგივეა ყველა კუთხეზე (ზემოდან მარცხნიდან), ამიტომ წინა ხედი და ტრიალი ერთმანეთს ზუსტად ემთხვევა:
-// 0 გრადუსზე საიტი ნახატს აჩვენებს (public/man/*.png, tools/draw-man.py); აქ იმავე კაცის ნამდვილი 3D ფორმაა,
+// 0 გრადუსზე საიტი ნახატს აჩვენებს (public/man/*.png, tools/draw-man.py); აქ იმავე კაცის ნამდვილი 3D ფორმაა (წინა მხარის ფერი და კონტური პირდაპირ ნახატიდან, იხ. project),
 // რომ გვერდიდან ცხვირი, ტუჩი, ნიკაპი, ყური და კეფა ჰქონდეს. პიქსელიც ისეთივე მსხვილია, როგორც ნახატში.
 // ერთეული = ტანსაცმლის შაბლონის 1 პიქსელი; კოორდინატები: x მარჯვნივ (0 = შუა), y ქვემოთ (0 = sweater.png-ის თავი), z წინ.
 export const MW = 87, MH = 254, OX = 3, OY = 44, CX = MW / 2;
@@ -9,10 +9,10 @@ export const S = 2, RW = MW * S, RH = MH * S; // S: რამდენი წვ
 
 const rgb = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const ramp = a => Uint32Array.from(a.map(c => rgb(...c)));
-export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, LIP: 4, FLAT: 5, CLOTH: 6 };
+export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, CLOTH: 4 };
 const RAMPS = [ // ნახატის პალიტრა (tools/draw-man.py)
   ramp([[122, 70, 52], [164, 101, 72], [196, 129, 95], [224, 160, 122], [240, 186, 147], [250, 211, 176]]), ramp([[30, 20, 18], [52, 34, 26], [78, 52, 36], [106, 74, 50], [134, 98, 66]]),
-    ramp([[24, 30, 58], [36, 48, 92], [52, 70, 128], [72, 96, 160]]), ramp([[150, 156, 170], [196, 202, 214], [232, 236, 242]]), ramp([[150, 78, 70], [192, 112, 98]])];
+    ramp([[24, 30, 58], [36, 48, 92], [52, 70, 128], [72, 96, 160]]), ramp([[150, 156, 170], [196, 202, 214], [232, 236, 242]])];
 const LINE = rgb(26, 22, 37);
 
 // ---------- დამხმარე ----------
@@ -89,7 +89,7 @@ const HAND = curve([[79, -33.6, 4, -1.8, 2.2, 5.8], [83, -33.6, 4.6, -1.8, 3, 7.
 const THUMB = curve([[81, -32.6, 1, 5, 6, 7], [84, -32, 1.6, 5.6, 7.6, 9.4], [88, -31.4, 1.5, 6.6, 8.4, 10], [91, -31, 1.2, 7.2, 8.6, 9.8], [92.4, -30.9, 0.6, 7.8, 8.6, 9.4]]);
 const LEG = curve([[80, -10.3, 10, -11, -2, 8.8], [90, -10.8, 10, -10.8, -1.6, 9.6], [100, -11.4, 9.6, -10.2, -1.2, 9.9], [112, -12.1, 8.8, -9.6, -0.8, 9.3], [124, -12.8, 8.5, -8.2, -0.6, 8], [133, -13.4, 7.3, -7.5, -0.6, 7.3], [140, -13.8, 7, -7.4, -0.9, 6.9],
   [146, -14.1, 7.2, -8.4, -1.4, 5.8], [155, -14.5, 7.9, -10.2, -2, 5.2], [165, -14.6, 7.1, -9.4, -2, 4.5], [176, -14.8, 5.9, -7.2, -1.8, 3.6], [184, -14.8, 4.9, -5.4, -1.4, 3.2], [190, -14.8, 4.7, -4.7, -1, 3.3], [198, -14.8, 4.9, -5, -1, 4]]);
-const FOOT = curve([[189, -14.8, 4.6, -4.2, -1, 2.8], [193, -14.9, 4.8, -4.5, 0, 4.2], [196, -15.1, 5.4, -5.9, 2, 7.2], [199, -15.4, 6.6, -7.6, 4.6, 11.4], [201.4, -15.8, 7.4, -8.4, 6.6, 15.6], [203, -16, 7.8, -8.5, 7.6, 18.8], [204.8, -16, 7.9, -8.1, 8, 20.4], [207, -16, 7.2, -6.8, 8, 20]]);
+const FOOT = curve([[189, -14.8, 4.6, -4.3, -1, 3], [193, -14.8, 4.9, -4.7, 0, 4.8], [196, -14.9, 5.4, -6, 1.6, 7.6], [199, -15.1, 6.1, -7.1, 3.8, 12.6], [201.2, -15.5, 7.1, -7.6, 5.4, 17.3], [203, -15.5, 7.1, -7.6, 6, 18.9], [204.8, -15.4, 6.6, -7, 6, 19.1], [207, -15, 5.4, -6, 6, 19]]);
 
 const PART = { HEAD: 1, NECK: 2, TORSO: 3, ARM_L: 4, ARM_R: 5, LEG_L: 6, LEG_R: 7, FOOT_L: 8, FOOT_R: 9, EAR: 10, HAIR: 11 };
 export { PART };
@@ -151,27 +151,12 @@ function faceBump(x, y, s) {
   d += 1.1 * g2(x, y, 0, -7.9, 2.9, 1.4);                                              // ნიკაპი
   return d;
 }
-const flat = (v, r, g, b) => { v.mat = MAT.FLAT; v.c = rgb(r, g, b); };
-// სახის ნაკვთები ნახატიდან, იმავე პიქსელებზე: ფერი [r,g,b] ან რიცხვი (კანი ამდენჯერ მუქია)
-const FACE = {};
-{
-  const put = (k, c, ...ps) => { for (const [x, y] of ps) FACE[x + ',' + y] = c; }, two = (c, ...ps) => put(0, c, ...ps, ...ps.map(([x, y]) => [80 - x, y]));
-  const H0 = [30, 20, 18], H1 = [52, 34, 26], IR = [86, 62, 44], EW = [246, 244, 240];
-  two(H1, [30, -28], [31, -29], [32, -29], [33, -29], [34, -29], [35, -28], [32, -28], [33, -28]);
-  two(H0, [32, -25], [33, -25], [34, -25]); two(H1, [31, -24]); two(EW, [32, -24], [32, -23]); two(IR, [33, -24], [34, -24], [34, -23]); two([20, 16, 24], [33, -23]);
-  two(0.88, [35, -23], [32, -22], [33, -22], [34, -22]); put(0, [255, 255, 255], [34, -24], [48, -24]);
-  put(0, 0.9, [41, -23], [41, -22], [41, -21], [41, -20], [41, -19], [42, -17], [38, -17], [40, -17]); put(0, 0.76, [41, -18], [39, -17], [41, -17], [40, -16]);
-  put(0, [150, 78, 70], ...[37, 38, 39, 40, 41, 42, 43].map(x => [x, -13])); two(0.78, [36, -14]);
-  put(0, [192, 112, 98], ...[38, 39, 40, 41, 42].map(x => [x, -12])); put(0, 0.9, ...[38, 39, 40, 41, 42].map(x => [x, -10])); two([236, 150, 128], [31, -17], [32, -17]);
-}
 function paintFace(v) {
   const { x, y } = v;
   // ნახატივით მშვიდი სახე: პროფილი ნამდვილია, ჩრდილები კი რბილი
   const a = x / 14, b = (y + 24) / 34, c = (v.z + 1) / 14, l = Math.hypot(a, b, c) || 1, k = 0.72;
   v.nx = v.nx * (1 - k) + a / l * k; v.ny = v.ny * (1 - k) + b / l * k; v.nz = v.nz * (1 - k) + c / l * k; v.ao = 0.93;
   if (Math.abs(x) > 3) v.ao *= 1 - 0.2 * smooth(-0.4, 0.8, y + 10.2 - 2.9 * smooth(-5, 9, v.z)); // ყბის ქვედა კიდე ყურიდან ნიკაპამდე
-  const f = v.z > 1.5 && FACE[Math.floor(x + 40.5) + ',' + Math.floor(y)];
-  if (f) typeof f === 'number' ? (v.ao *= f) : flat(v, ...f);
 }
 
 // ---------- თმა ----------
@@ -189,16 +174,10 @@ function paintHair(v) {
 }
 
 // ---------- ტანი, ხელები, ფეხები ----------
-// მკერდის, მუცლის და ზურგის ხაზები ნახატიდან: 'მანძილი შუიდან,რიგი' -> რამდენჯერ მუქია
-const LINES = { front: {}, back: {} };
-for (let x = 1; x <= 19; x++) LINES.front[x + ',' + (27 + Math.round(((x - 10) / 9) ** 2 * 3))] = x >= 4 && x <= 15 ? 0.68 : 0.8;
-for (let y = 13; y < 54; y++) if (y < 27 || y > 30) LINES.front['0,' + y] = 0.8;
-for (const y of [36, 43, 50]) for (const x of [3, 4, 5]) LINES.front[x + ',' + y] = 0.82;
-for (let y = 33; y < 54; y++) LINES.front['7,' + y] = 0.9;
-for (const k of ['17,33', '16,34', '16,37', '15,38', '15,41', '14,42']) LINES.front[k] = 0.8;
-LINES.front['0,55'] = 0.6; LINES.front['0,56'] = 0.78; for (const k of ['10,7', '9,7', '8,8', '7,8', '6,8']) LINES.front[k] = 0.8;
-for (let y = 8; y < 56; y++) LINES.back['0,' + y] = 0.78;
-for (const k of ['12,18', '13,19', '13,20', '13,21', '12,22', '11,23', '10,24', '9,25', '8,25']) LINES.back[k] = 0.82;
+// ზურგის ხაზები (წინა მხარე მთლიანად ნახატიდანაა, იხ. project): 'მანძილი შუიდან,რიგი' -> რამდენჯერ მუქია
+const LINES = {};
+for (let y = 8; y < 56; y++) LINES['0,' + y] = 0.78;
+for (const k of ['12,18', '13,19', '13,20', '13,21', '12,22', '11,23', '10,24', '9,25', '8,25']) LINES[k] = 0.82;
 function torsoBump(x, y, s) {
   const X = Math.abs(x);
   if (s > 0) {
@@ -228,7 +207,7 @@ function paintTorso(v) {
   if (brief(v)) { if (z > 0 && X < 0.35 && y > 66) v.ao *= 0.84; if (z < 0 && X < 0.35 && y > 66) v.ao *= 0.8; return; }
   v.ao *= 1 - 0.3 * smooth(16.5, 21.5, X) * smooth(18, 32, y) * (1 - 0.5 * smooth(45, 60, y)); // ხელის ჩრდილი გვერდზე
   v.ao *= 1 - 0.28 * smooth(3, -2, y) * (z > -2 ? 1 : 0.3);
-  const k = (z > 0 ? LINES.front : LINES.back)[Math.floor(X + 0.5) + ',' + Math.floor(y)]; if (k) v.ao *= k;
+  const k = z < 0 && LINES[Math.floor(X + 0.5) + ',' + Math.floor(y)]; if (k) v.ao *= k;
 }
 function legBump() {
   return (x, y, s) => {
@@ -275,25 +254,68 @@ function build() {
     } });
     addPart(cl, L ? PART.FOOT_L : PART.FOOT_R, 190, 205.6, 100, m(FOOT), { n: 2.3, bump: (x, y, s, c, z) => {
       const u = Math.abs(x) + FOOT(y)[0], out = x < 0 ? -1 : 1; // u: + = გარეთ
-      const bone = 0.8 * g2(z, y, -0.4, 191.6, 1.7, 1.5) * (Math.abs(u) > 2 ? 1 : 0), arch = u < 0 ? 1.5 * g2(z, y, 4.5, 205, 3.4, 2) : 0; // კოჭი; შიდა თაღი
+      const bone = 0.8 * g2(z, y, -0.4, 191.6, 1.7, 1.5) * (Math.abs(u) > 2 ? 1 : 0), arch = u < 0 ? 0.9 * g2(z, y, 4.5, 205, 3.4, 2) : 0; // კოჭი; შიდა თაღი
       const heel = -0.7 * g2(z, y, -3.4, 194.5, 1.6, 2.2) * smooth(1, 3, Math.abs(u)); // ჩაღრმავება აქილევსის მყესთან
       const dz = s > 0 ? -0.35 * (u + 5) * smooth(198, 203, y) * smooth(-3, 6, u) + 0.8 * g2(u, y, -2.2, 197, 1.5, 3) : 0;
       return [out * Math.sign(u) * (bone + heel) + out * arch, dz * smooth(0, 0.35, s)];
     }, paint: v => {
       const u = Math.abs(v.x) + FOOT(v.y)[0], side = Math.abs(u) > 3.5;
-      if (v.y > 201 && v.z > 12.5) for (const q of [-2.8, 0.2, 2.4, 4.6]) if (Math.abs(u - q) < 0.45) v.ao = 0.6;       // თითებს შორის
-      if (v.y > 200.6 && v.y < 201.6 && v.z > 10) v.ao *= 0.9;
-      if (u > 3.5 && v.y > 201.8) for (const q of [11.5, 14.5, 17]) if (Math.abs(v.z - q) < 0.5) v.ao = 0.62;                   // ნეკი და არათითი გვერდიდან
-      if (u < -3.5 && v.y > 201.6 && Math.abs(v.z - 13.6) < 0.5) v.ao = 0.78;                                         // ცერის სახსარი
+      if (u > 3 && v.y > 202) for (const q of [11, 14]) if (Math.abs(v.z - q) < 0.5) v.ao = 0.8; // პატარა თითები გვერდიდან
       if (side) v.ao *= 1 + 0.22 * g2(v.z, v.y, -0.4, 191.8, 1.2, 1.1) - 0.36 * g2(v.z, v.y, 0.3, 194.2, 1.5, 0.7) - 0.24 * g2(v.z, v.y, -3.2, 195.6, 1, 2.4);
       v.ao *= 1 - 0.2 * smooth(204, 205.4, v.y) - (u < -2 ? 0.16 * g2(v.z, v.y, 4.5, 204, 3.4, 2) : 0);              // ძირი და თაღი
       if (v.z < -3) v.ao *= 1 - 0.3 * g2(Math.abs(u), v.y, 2.7, 194.5, 0.8, 3);
     } });
   }
+  for (let i = 0; i < cl.n; i++) cl.f.x[i] -= 0.5; // ნახატის შუა ხაზი ნახევარი პიქსელით მარცხნივაა
+  return cl;
+}
+
+// ---------- წინა მხარე ნახატიდან ----------
+// ფორმას ნახატი (body.png, MW x MH) ეკვრის: 0 გრადუსზე 3D ზუსტად ნახატს ემთხვევა და კაცუნა შებრუნებისას აღარ „იცვლება“.
+// ფერი c-ში ინახება: PAL | მასალა << 8 | ტონი (პალიტრის ფერი, ჩრდილი კუთხეს მიჰყვება) ან პირდაპირ RGBA (თვალი, ტუჩი...)
+const PAL = 0x01000000, solid = v => v >>> 24 > 127;
+const CODE = new Map(); RAMPS.forEach((R, m) => R.forEach((v, i) => CODE.set(v, (PAL | m << 8 | i) >>> 0)));
+function project(cl, art) {
+  const f = cl.f, member = p => (p === 1 || p >= 10 ? 1 : p === 8 || p === 9 ? p - 2 : p);
+  // 1) კონტური: ყოველი რიგის კიდე ნახატის კიდეს უსწორდება (მხოლოდ იმდენით, რამდენიც პიქსელის დამთხვევას სჭირდება)
+  const ext = new Map(), key = i => cl.row[i] * 16 + member(cl.part[i]);
+  for (let i = 0; i < cl.n; i++) { const k = key(i), e = ext.get(k), x = f.x[i] + CX; if (!e) ext.set(k, [x, x]); else { if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; } }
+  for (const [k, e] of ext) { // e[2], e[3]: მარცხენა და მარჯვენა კიდის ძვრა; e[4], e[5]: დასაშვები შუალედები
+    const o = Math.floor((k >> 4) / S) * MW;
+    let bl = 2.2, br = 2.2;
+    e[2] = e[3] = 0;
+    for (let x = 0; x < MW; x++) if (solid(art[o + x])) {
+      const l = Math.abs(x + 0.25 - e[0]), r = Math.abs(x + 0.75 - e[1]);
+      if (!(x && solid(art[o + x - 1])) && l < bl) { bl = l; e[4] = [x - 0.2 - e[0], x + 0.7 - e[0]]; }
+      if (!(x < MW - 1 && solid(art[o + x + 1])) && r < br) { br = r; e[5] = [x + 0.3 - e[1], x + 1.2 - e[1]]; }
+    }
+  }
+  for (let n = 0; n < 12; n++) { // მეზობელი რიგები ერთნაირად იძვრის, რომ კიდე მობრუნებისას დაკბილული არ იყოს
+    const next = [];
+    for (const [k, e] of ext) for (const j of [2, 3]) {
+      let v = 0, w = 0;
+      for (let r = -3; r <= 3; r++) { const u = ext.get(k + r * 16); if (u) { v += u[j]; w++; } }
+      v /= w; next.push([e, j, e[j + 2] ? clamp(v, ...e[j + 2]) : v]);
+    }
+    for (const [e, j, v] of next) e[j] = v;
+  }
+  for (let i = 0; i < cl.n; i++) { const e = ext.get(key(i)), t = (f.x[i] + CX - e[0]) / (e[1] - e[0] || 1); f.x[i] += e[2] * (1 - t) + e[3] * t; }
+  // 2) ფერი: წინიდან ხილულ წერტილს ნახატის პიქსელი ეძლევა (გარე კონტურის ნაცვლად უახლოესი შიდა ფერი)
+  const buf = newBuffers(), inner = (o, m) => { // m: საცვლის წერტილს კანის პიქსელი არ ეძლევა
+    for (let r = 0; r < 4; r++) for (const d of r ? [r, -r, r * MW, -r * MW] : [0]) { const v = art[o + d]; if (v && solid(v) && v !== LINE && !(m >= MAT.BRIEF && (CODE.get(v) >> 8 & 255) < MAT.BRIEF)) return CODE.get(v) || v; }
+    return 0;
+  };
+  render(cl, 0, buf);
+  for (let i = 0; i < cl.n; i++) {
+    if (f.nz[i] <= 0) continue;
+    const x = Math.floor(f.x[i] + CX), y = Math.floor(cl.row[i] / S), j = buf.idx[(y * RW + x) * S];
+    if (x >= 0 && x < MW && j >= 0 && groupOf(cl.part[j]) === groupOf(cl.part[i])) cl.c[i] = inner(y * MW + x, cl.mat[i]);
+  }
   return cl;
 }
 let body = null;
-export function bodyCloud() { return (body = body || build()); }
+export function bodyCloud(art) { return (body = body || project(build(), art)); }
+
 
 // ---------- დახატვა ----------
 const LX = -0.42, LY = -0.6, LZ = 0.68;
@@ -307,10 +329,10 @@ const joined = (a, b, row) => {
 export function render(m, deg, buf) {
   const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), { z: zb, idx, out } = buf, { x, z, nx, ny, nz, ao, bias } = m.f, { row, start } = m, N = m.n;
   zb.fill(-1e9); idx.fill(-1); out.fill(0);
-  const cb = Math.max(0, c);
+  const cb = Math.max(0, c), nb = c > 0 ? Math.max(0, 1 - Math.abs(s) * 3) : 0;
   let px = 0, pd = 0;
   for (let i = 0; i < N; i++) {
-    const sx = (x[i] * c + z[i] * s + CX) * S - 0.5, d = -x[i] * s + z[i] * c + bias[i] * (m.lid[i] === 255 ? cb : 1);
+    const sx = (x[i] * c + z[i] * s + CX) * S - 0.5, d = -x[i] * s + z[i] * c + bias[i] * (m.lid[i] === 255 ? cb : m.part[i] === PART.NECK ? nb : 1);
     if (!start[i] && sx < px) { // წინა მხარე: მარჯვნიდან მარცხნივ მიდის
       const o = row[i] * RW, a = Math.max(0, Math.ceil(sx)), b = Math.min(RW - 1, Math.ceil(px) - 1), w = px - sx;
       for (let q = a; q <= b; q++) {
@@ -330,15 +352,21 @@ export function render(m, deg, buf) {
   for (let o = 0; o < out.length; o++) {
     const i = idx[o]; if (i < 0) continue;
     const mt = m.mat[i];
-    if (mt === MAT.FLAT) { out[o] = m.c[i]; continue; }
     const X = nx[i] * c + nz[i] * s, Zn = -nx[i] * s + nz[i] * c, dot = X * LX + ny[i] * LY + Zn * LZ;
     if (mt === MAT.CLOTH) { // ტანსაცმელს წინიდან თავისი დახატული ჩრდილები აქვს; მობრუნებისას ფორმის ჩრდილი ემატება
       const k = 1 - clothK * 0.5 * clamp(0.86 - (0.42 + 0.58 * dot), 0, 1), p = cols[i], q = Math.round(k * 24) / 24;
       out[o] = ((p & 0xff000000) | (Math.round((p >> 16 & 255) * q) << 16) | (Math.round((p >> 8 & 255) * q) << 8) | Math.round((p & 255) * q)) >>> 0;
       continue;
     }
-    const R = RAMPS[mt], v = (0.4 + 0.6 * dot) * ao[i];
-    out[o] = R[clamp(Math.round((v - 0.1) / 0.84 * (R.length - 1)), 0, R.length - 1)];
+    let R = RAMPS[mt], n = R.length - 1, v = ((0.4 + 0.6 * dot) * ao[i] - 0.1) / 0.84 * n;
+    if (m.c[i]) { // წინა მხარე: ნახატის ფერი + ის, რამდენითაც შუქი ამ კუთხეზე შეიცვალა; გვერდისკენ ფორმის საკუთარ ჩრდილში გადადის
+      const w = 1 - (1 - smooth(0.2, 0.65, nz[i])) * smooth(0, 0.5, Math.abs(s)), p = m.c[i];
+      if (p >>> 24 === 255) { if (w > 0.5) { out[o] = p; continue; } } else {
+        const T = p >> 8 & 255, q = (p & 255) + 0.5 * (dot - (nx[i] * LX + ny[i] * LY + nz[i] * LZ)) * (RAMPS[T].length - 1);
+        if (T === mt) v = q * w + v * (1 - w); else if (w > 0.5) { R = RAMPS[T]; n = R.length - 1; v = q; }
+      }
+    }
+    out[o] = R[clamp(Math.round(v), 0, n)];
   }
   // კონტურები: გარე კიდე; შიგნით, სადაც ერთი ნაწილი მეორის წინ დგას (ხელი ტანის წინ, ყბა კისრის წინ, ტანსაცმლის კიდე)
   const lid = m.lid, edge = [];
@@ -353,7 +381,7 @@ export function render(m, deg, buf) {
       if (cloth && lj < li) hit = 2;                                                   // ტანსაცმლის კიდე
       else if (m.part[i] !== m.part[j] && !joined(m.part[i], m.part[j], y) && zb[p] - zb[o] > (cloth ? 2 : 1.2) && (lj === li || li === 1 && lj === 255)) hit = Math.max(hit, 1); // უკან მდგომი ნაწილი
     }
-    if (hit) edge.push(o, hit, i);
+    if (hit === 2 || hit && !(m.c[i] && !cloth && Math.abs(s) < 0.2)) edge.push(o, hit, i); // თითქმის წინიდან შიდა ხაზები უკვე ნახატშია
   }
   const dark = (p, k) => ((p & 0xff000000) | (Math.round((p >> 16 & 255) * k) << 16) | (Math.round((p >> 8 & 255) * k) << 8) | Math.round((p & 255) * k)) >>> 0;
   for (let e = 0; e < edge.length; e += 3) {
