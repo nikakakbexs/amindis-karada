@@ -114,7 +114,7 @@ async function flatArt(it) {
   if (key) {
     const f = TPL_FIT[key](gh);
     return { cv, back, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3,
-      open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
+      open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka', quilt: key === 'jacket' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
   return { cv, back, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };

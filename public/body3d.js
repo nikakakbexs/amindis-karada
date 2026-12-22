@@ -348,7 +348,7 @@ export function render(m, deg, buf) {
     const i = n * 2 >= S * S ? idx[best] : -1, d = best < 0 ? -1e9 : zb[best];
     for (let k = 0; k < S * S; k++) { const p = (y + (k / S | 0)) * RW + q + k % S; idx[p] = i; zb[p] = i < 0 ? -1e9 : d; }
   }
-  const clothK = Math.min(1, Math.abs(s) * 1.4), cols = Math.abs(s) > 0.26 ? m.c2 : m.c;
+  const clothK = Math.min(1, Math.max(Math.abs(s), -c) * 1.4), cols = Math.abs(s) > 0.26 ? m.c2 : m.c;
   for (let o = 0; o < out.length; o++) {
     const i = idx[o]; if (i < 0) continue;
     const mt = m.mat[i];
