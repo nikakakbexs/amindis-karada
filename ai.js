@@ -33,7 +33,7 @@ const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, trace = null, engine = null }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, trace = null, engine = null, tryMs = 30000 }) {
   const imgs = image ? [image, ...images] : images;
   // დროებითი: Gemma (Cloudflare Workers AI) შედარებისთვის
   if (engine === 'gemma') {
@@ -53,7 +53,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     for (const im of imgs) parts.push({ inlineData: { mimeType: im.mediaType, data: im.base64 } });
     parts.push({ text: prompt });
     // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (მომხმარებელი დიდხანს არ უნდა ელოდოს)
-    const config = { httpOptions: { timeout: 30000 } };
+    const config = { httpOptions: { timeout: tryMs } };
     const started = Date.now();
     if (system) config.systemInstruction = system;
     // პატარა ესკიზებს სრული დეტალები არ სჭირდება: ფოტოზე 1120-ის ნაცვლად 280 ტოკენი
@@ -70,6 +70,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
       try { res = await gemini.models.generateContent({ model: models[i], contents: [{ role: 'user', parts }], config }); break; }
       catch (err) {
         lastErr = err;
+        if (trace) (trace.errors ??= []).push(`${models[i]}: ${err.status || err.name} ${String(err.message).slice(0, 160)}`);
         // ძიება არ არის ხელმისაწვდომი: იგივე მოდელით ვცდით ძიების გარეშე
         if (useSearch && err.status === 429) { useSearch = false; delete config.tools; i--; continue; }
         if (![429, 500, 503, 504].includes(err.status) || Date.now() - started > 60000) throw err;
@@ -523,12 +524,12 @@ Reply with only the SVG in a \`\`\`svg block. The root must be <svg xmlns="http:
 // ნივთის სრული ნახატი ადამიანის გარეშე (როცა ფოტოზე ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს).
 // შედეგი SVG-ია (400x400), რომელსაც pixel.js პიქსელურ ნახატად აქცევს. ფოტოს რედაქტირება უფასოდ არ გამოდის,
 // ამიტომ AI ფოტოს უყურებს და ნივთს თავიდან ხატავს: ზუსტი ფერები, ლოგო, ნახატი, ღილაკები.
-export async function drawProduct({ image, item, think = null, trace = null }) {
+export async function drawProduct({ image, item, think = null, trace = null, model = GEMINI_DRAW_MODEL, tryMs }) {
   const desc = [item.colors?.join('/'), item.subtype || item.category, item.brand && `by ${item.brand}`, item.material && `(${item.material})`]
     .filter(Boolean).join(' ');
   const text = await generate({
     image,
-    model: GEMINI_DRAW_MODEL,
+    model, tryMs,
     effort: 'medium', think, trace,
     prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
 e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,
@@ -637,12 +638,12 @@ const SAME_SCHEMA = { type: 'object', additionalProperties: false, required: ['r
     required: ['i', 'differences', 'same', 'alone'],
     properties: { i: { type: 'integer' }, differences: { type: 'string' }, same: { type: 'boolean' }, alone: { type: 'boolean' } } } } } };
 
-export async function matchSameProduct({ photo, images, brand, subtype, think = null, trace = null }) {
+export async function matchSameProduct({ photo, images, brand, subtype, think = null, trace = null, model = GEMINI_FALLBACK, tryMs }) {
   const text = await generate({
     images: [photo, ...images],
     schema: SAME_SCHEMA,
     effort: 'medium', think, trace,
-    model: aiProvider() === 'gemini' ? GEMINI_FALLBACK : null, // უფრო ძლიერი მოდელი: დეტალების შედარება რთულია
+    tryMs, model: aiProvider() === 'gemini' ? model : null, // უფრო ძლიერი მოდელი: დეტალების შედარება რთულია
     prompt: `The FIRST image is the owner's own photo of their garment${subtype ? ` (${subtype})` : ''}${brand ? `, brand ${brand}` : ''}. `
       + `The other ${images.length} images (numbered 0 to ${images.length - 1}, in order after the first) are web search results. `
       + `For EACH result decide if it is exactly the same product model as the owner's garment, not just a similar one. `
