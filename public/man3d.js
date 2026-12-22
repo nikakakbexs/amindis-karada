@@ -251,16 +251,17 @@ function shoeRings(g, gi, DF, DB) {
 // სხეულის სიღრმის რუკა ერთეულების ბადეზე: ჯგუფებად (თავი 1, ტანი და ფეხები 3, ხელები 4 და 5) რამდენად წინ (f) და უკან (k) არის
 let depth = null;
 function bodyDepth() {
-  if (depth) return depth;
-  const B = bodyCloud(), n = MW * MH, mk = () => ({ f: new Float32Array(n).fill(-99), k: new Float32Array(n).fill(-99) });
+  const B = bodyCloud();
+  if (depth?.B === B) return depth;
+  const n = MW * MH, mk = () => ({ f: new Float32Array(n).fill(-99), k: new Float32Array(n).fill(-99) });
   const G = { 1: mk(), 3: mk(), 4: mk(), 5: mk() }, part = new Uint8Array(n), top = new Float32Array(n).fill(-99);
   for (let i = 0; i < B.n; i++) {
-    const x = Math.floor(B.f.x[i] + CX); if (x < 0 || x >= MW) continue;
+    const x = Math.floor(B.f.x[i] + CX); if (x < 0 || x >= MW || B.part[i] >= PART.LOCK) continue; // ჩამოშლილი თმა ტანსაცმლის ზემოთაა
     const o = Math.floor(B.row[i] / S) * MW + x, z = B.f.z[i], p = B.part[i], g = G[groupOf(p)];
     if (z > g.f[o]) g.f[o] = z; if (-z > g.k[o]) g.k[o] = -z;
     if (z > top[o]) { top[o] = z; part[o] = p; }
   }
-  return (depth = { G, part });
+  return (depth = { B, G, part });
 }
 const blur = (v, r) => v.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) if (v[i + k] !== undefined) { s += v[i + k]; n++; } return s / n; });
 
@@ -359,6 +360,34 @@ function hoodOf(g, front) {
   return { top, end, fab, edge: fur ? edge.filter(v => luma(v) > (luma(rim) * 2 + luma(fab)) / 3) : edge, fur };
 }
 
+// ქალის ჩამოშლილი თმა ტანსაცმელზე დევს: სადაც ქსოვილი სქელია, თმა იმდენით წინ (კულულები) ან უკან (ზურგი) იწევს.
+// კაპიუშონში ზურგის თმა შიგნითაა
+const ramp01 = v => Math.max(0, Math.min(1, v));
+function longHair(B, DF, DB, under, hood) {
+  const push = { [PART.LOCK]: new Array(MH).fill(0), [PART.BACK]: new Array(MH).fill(0) }, f = B.f, near = { [PART.LOCK]: [], [PART.BACK]: [] };
+  let any = false;
+  for (let i = 0; i < B.n; i++) { // თმის შიდა ზედაპირი რიგებად: სად ეხება ქსოვილს
+    const p = B.part[i]; if (p < PART.LOCK) continue;
+    any = true;
+    const y = Math.floor(B.row[i] / S), x = Math.floor(f.x[i] + CX), o = y * MW + x, front = p === PART.LOCK, q = near[p];
+    if (y < OY - 6) continue;
+    const arm = under[x < CX ? 4 : 5][y], wide = Math.abs(x + 0.5 - CX) > 15 && arm; // მხარზე სახელოს სისქეც ითვლება
+    const cloth = front ? Math.max(DF[o], wide ? arm[0] : -9) : Math.max(DB[o], wide ? arm[1] : -9), z = front ? f.z[i] : -f.z[i];
+    (q[y] ||= [99, -99]); q[y][0] = Math.min(q[y][0], z); q[y][1] = Math.max(q[y][1], cloth);
+  }
+  if (!any) return;
+  for (const p of [PART.LOCK, PART.BACK]) push[p] = blur(blur(push[p].map((_, y) => (near[p][y] ? Math.max(0, near[p][y][1] - near[p][y][0] - (p === PART.LOCK ? 1.6 : 0.4)) : 0)), 3), 3);
+  if (hood) push[PART.BACK].fill(0);
+  const from = cloud.n;
+  cloud.append(B, i => B.part[i] >= PART.LOCK && !(hood && B.part[i] === PART.BACK && B.row[i] / S > OY + 2));
+  for (let i = from; i < cloud.n; i++) {
+    const p = cloud.part[i], d = push[p][Math.floor(cloud.row[i] / S)];
+    cloud.f.z[i] += p === PART.LOCK ? d : -d;
+    if (hood && p === PART.BACK) cloud.f.x[i] *= 1 - 0.3 * ramp01((cloud.row[i] / S - OY + 20) / 10); // კაპიუშონში ეტევა
+    if (p === PART.LOCK && cloud.f.nz[i] >= -0.2) cloud.f.bias[i] = 6; // წინიდან ყოველთვის ტანსაცმლის ზემოთ, როგორც ნახატში
+  }
+}
+
 // garments: [{ front, back, cat, side, open, hood, quilt }] ქვემოდან ზემოთ (ფეხსაცმელი, შარვალი, ზედა, ქურთუკი)
 function buildModel(garments) {
   const B = bodyCloud(), { G, part } = bodyDepth();
@@ -369,7 +398,7 @@ function buildModel(garments) {
   const f0 = B.f;
   const bare = garments.some(g => g.open) && !garments.some(g => (g.cat === 'top' || g.cat === 'dress') && !g.open); // გახსნილი ქურთუკი პირდაპირ ტანზე: მკერდი ქურთუკის ქვეშაც რჩება
   cloud.append(B, i => {
-    const p = B.part[i]; if (p <= 2 || p >= 10) return true;
+    const p = B.part[i]; if (p >= PART.LOCK) return false; if (p <= 2 || p >= 10) return true;
     const x = Math.floor(f0.x[i] + CX), o = Math.floor(B.row[i] / S) * MW;
     if (bare && p === PART.TORSO && f0.nz[i] > 0 && Math.abs(f0.x[i]) < 13 && B.row[i] / S < OY + 62) return true;
     if (cover[o + x] || (cover[o + x - 1] && cover[o + x + 1])) return false;
@@ -486,6 +515,7 @@ function buildModel(garments) {
     }
     for (const [o, f, k] of upd) { DF[o] = Math.max(DF[o], f); DB[o] = Math.max(DB[o], k); } // შემდეგი ფენა ამას ედება
   });
+  longHair(B, DF, DB, under, garments.some(g => g.hood));
   const m = cloud; cloud = null;
   return m;
 }
@@ -506,7 +536,7 @@ export function attach3d(man, stage) {
   bar.className = 'turn-bar';
   bar.innerHTML = `<div class="tb-track"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i>
     <b class="tb-dot"></b></div><div class="tb-labels"><span>ზურგი</span><span>გვერდი</span><span>წინ</span><span>გვერდი</span><span>ზურგი</span></div>`;
-  bar.setAttribute('role', 'slider'); bar.setAttribute('aria-label', 'კაცუნას მობრუნება');
+  bar.setAttribute('role', 'slider'); bar.setAttribute('aria-label', 'პერსონაჟის მობრუნება');
   bar.setAttribute('aria-valuemin', '-180'); bar.setAttribute('aria-valuemax', '180');
   stage.append(bar);
   const dot = bar.querySelector('.tb-dot'), labels = [...bar.querySelectorAll('.tb-labels span')];

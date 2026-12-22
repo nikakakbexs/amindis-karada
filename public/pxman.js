@@ -4,6 +4,7 @@
 // თავისი პიქსელური ხატულით ჯდება სხეულის შესაბამის ადგილას.
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
 import { templateFor, paintGarment, drawTexts, tplIconVer, TEMPLATES, furFor, legsLong } from './garments.js';
+import { setFigure } from './body3d.js';
 import { shoeShape, shoeColors, drawShoes, drawShoesFromSide, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
@@ -54,7 +55,7 @@ function trim(cv, skipTop = 0) {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
   if (x1 < 0) return null;
-  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out._x = x0; out._y = y0;
   out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   return out;
 }
@@ -83,9 +84,89 @@ function liftShoulders(cv, cell, { x, y, sx, sy }) {
   ctx.putImageData(im, 0, 0);
   return out;
 }
+// ---------- ქალის ფორმა ----------
+// შაბლონები კაცის ზომაზეა დახატული. ქალს სიმაღლეები იგივე აქვს, სიგანე კი არა: ყოველი რიგი სიგანეში ისე იკუმშება, რომ ტანი,
+// სახელო და ტოტი მის ტანს, ხელს და ფეხს მოერგოს. რიგი: [y, კაცის საზღვრები შუიდან, ქალის საზღვრები]
+// ტანისთვის საზღვრებია: ტანის გვერდი, ხელის შიდა და გარე კიდე; ფეხებისთვის: ფეხის შიდა და გარე კიდე
+const FIT_TORSO = [
+  [-40, [16, 30, 40], [16, 30, 40]], [-14, [16, 30, 40], [15.4, 28, 37]], [-4, [16, 26, 34], [12.8, 20.4, 26.4]], [4, [19, 25, 30], [15.8, 20, 23.6]], [12, [23.6, 25, 30], [18.8, 19.8, 23.8]],
+  [21, [23.6, 25, 31.6], [18.2, 19.4, 24]], [28, [22.8, 24, 32.6], [17.9, 18.9, 24.8]], [36, [21.6, 23, 33.2], [16.8, 18.2, 25.4]], [46, [19.6, 24, 34.4], [15, 19, 26.6]], [57, [18.6, 25.4, 35.6], [16.4, 21, 28.2]],
+  [68, [19, 27, 36.4], [19.2, 23.8, 29.4]], [80, [19.4, 29.4, 37.2], [19.8, 25.6, 31]], [92, [20.6, 29.4, 38.4], [19.6, 25.8, 31.4]], [100, [21, 29.4, 38.4], [18.8, 26, 32]],
+];
+const FIT_LEGS = [
+  [60, [2, 18.8, 30], [2, 17.4, 26]], [68, [2, 19.2, 30], [2, 19.4, 28]], [80, [2, 19.6, 30], [1.6, 19.8, 28.6]], [92, [2.6, 20.6, 30], [1.4, 19.4, 28]], [104, [3.4, 20.6, 30], [1.6, 18.4, 26.6]], [124, [5.4, 20.6, 30], [3, 16.8, 25]],
+  [140, [7.4, 20.4, 30], [4.2, 15.4, 23.6]], [154, [7.4, 21.8, 30], [3.8, 16, 23.4]], [174, [9.4, 20.2, 30], [5.4, 14.6, 22.8]], [188, [10, 20, 30], [5.4, 14.6, 22.4]], [204, [8.6, 23, 30], [4.4, 16.4, 22.4]],
+];
+function fitRow(tab, y) {
+  let i = 1; while (i < tab.length - 1 && y > tab[i][0]) i++;
+  const [a, m0, w0] = tab[i - 1], [b, m1, w1] = tab[i], k = Math.max(0, Math.min(1, (y - a) / (b - a))), mix = (p, q) => p.map((v, j) => v + (q[j] - v) * k);
+  return { m: mix(m0, m1), w: mix(w0, w1) };
+}
+// მანძილი შუიდან: from-ის საზღვრებიდან to-ს საზღვრებზე (საზღვრებს შორის თანაბრად, გარეთ უცვლელი დაშორებით)
+function mapX(u, from, to) {
+  const x = Math.abs(u); let a = 0, b = 0;
+  for (let i = 0; i < 3; i++) { if (x <= from[i]) return Math.sign(u) * (b + (x - a) * (to[i] - b) / (from[i] - a || 1)); a = from[i]; b = to[i]; }
+  return Math.sign(u) * (b + x - a);
+}
+const fitTab = (cat, y, hood) => { // კაბა და გრძელი ქურთუკი: ზემოთ ტანი, თეძოს ქვემოთ ფეხები
+  if (cat === 'bottom' || cat === 'shoes') return fitRow(FIT_LEGS, y);
+  return fitRow(FIT_TORSO, hood && y < 4 ? Math.min(y, -14 + Math.max(0, y + 6) * 1.8) : y); // კაპიუშონი თავის გარშემო ფართო რჩება
+};
+// ქალის ტანის ნახევარსიგანე + 1: შაბლონის გარეშე ნივთი (კაბა, ტოპი...) ამაზე ვიწრო ვერ იქნება, თორემ გვერდებზე მისი მაიკა და შორტი გამოჩნდება
+const BODY_W = [[20, [0]], [24, [19]], [30, [18.6]], [35, [17.2]], [44, [15]], [50, [15.3]], [58, [18]], [67, [20.3]], [76, [21]], [90, [21]], [94, [0]]].map(([y, w]) => [y, w, w]);
+const OUT_RGB = [26, 22, 37];
+function fitWoman(cv, a) {
+  const c = a.cell, gw = Math.round(cv.width / c), gh = Math.round(cv.height / c), sx = a.w / gw, sy = a.h / gh, src = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), S = new Uint32Array(src.data.buffer);
+  const at = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : S[Math.floor((y + 0.5) * c) * cv.width + Math.floor((x + 0.5) * c)]);
+  const isOut = v => v >>> 24 > 127 && Math.abs((v & 255) - OUT_RGB[0]) + Math.abs((v >> 8 & 255) - OUT_RGB[1]) + Math.abs((v >> 16 & 255) - OUT_RGB[2]) < 30;
+  const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;
+  const ctx = out.getContext('2d'), im = ctx.createImageData(cv.width, cv.height), D = new Uint32Array(im.data.buffer), G = new Uint32Array(gw * gh), E = new Uint8Array(gw * gh);
+  for (let y = 0; y < gh; y++) {
+    const by = a.y + (y + 0.5) * sy, { m, w } = fitTab(a.cat, by, a.hood), need = a.loose && (a.cat === 'dress' || a.cat === 'top') && by > 20 && by < 94 ? fitRow(BODY_W, by).m[0] : 0;
+    const half = [-1, 1].map(s => { // ნივთის ტანის კიდე ამ რიგში (შუიდან პირველ ცარიელ უჯრამდე), უკვე შევიწროებული
+      if (!need) return 0;
+      let x = Math.floor((40 - a.x) / sx); if (at(x, y) >>> 24 < 128) return 0;
+      while (at(x + s, y) >>> 24 > 127) x += s;
+      return Math.abs(mapX(a.x + (x + (s > 0 ? 1 : 0)) * sx - 40, m, w));
+    });
+    const back = x => { // ახალი სვეტის კიდე -> ძველი
+      let u = a.x + x * sx - 40; const h = half[u < 0 ? 0 : 1];
+      if (h && h < need) u = Math.abs(u) <= need ? u * h / need : u - Math.sign(u) * (need - h);
+      return (40 + mapX(u, w, m) - a.x) / sx;
+    };
+    for (let x = 0; x < gw; x++) {
+      const p = back(x), q = back(x + 1), v = at(Math.floor((p + q) / 2), y); G[y * gw + x] = v;
+      for (let k = Math.floor(p); k <= Math.floor(q - 0.01); k++) if (isOut(at(k, y)) && k + 0.5 >= p && k + 0.5 < q) E[y * gw + x] = 1; // შეკუმშვისას მუქი ხაზი არ უნდა დაიკარგოს
+    }
+  }
+  const solid = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && G[y * gw + x] >>> 24 > 127, LINE = ((255 << 24) | (OUT_RGB[2] << 16) | (OUT_RGB[1] << 8) | OUT_RGB[0]) >>> 0;
+  let rim = 0, dark = 0; // ნახატს მუქი კონტური აქვს? მაშინ შევიწროების მერეც მთლიანი უნდა იყოს
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const v = at(x, y); if (v >>> 24 > 127 && (at(x - 1, y) >>> 24 < 128 || at(x + 1, y) >>> 24 < 128)) { rim++; if (isOut(v)) dark++; } }
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    let v = G[y * gw + x];
+    if (dark > rim * 0.6 && v >>> 24 > 127 && (!solid(x - 1, y) || !solid(x + 1, y))) v = LINE;
+    else if (E[y * gw + x] && solid(x, y)) { if (!(x && isOut(G[y * gw + x - 1])) && !isOut(G[y * gw + x + 1])) v = LINE; }
+    if (!v) continue;
+    for (let j = 0; j < c; j++) D.fill(v, (y * c + j) * cv.width + x * c, (y * c + j) * cv.width + (x + 1) * c);
+  }
+  ctx.putImageData(im, 0, 0);
+  return out;
+}
+// წარწერა ნახატის ზემოთ იწერება: მისი ადგილიც ტანთან ერთად ვიწროვდება
+const fitTexts = (texts, a) => texts.map(t => {
+  const f = v => { const { m, w } = fitTab(a.cat, a.y + (t.y + t.h / 2) * a.h, a.hood); return (40 + mapX(a.x + v * a.w - 40, m, w) - a.x) / a.w; }, l = f(t.x), r = f(t.x + t.w);
+  return { ...t, x: l, w: r - l };
+});
+
 // ნივთის პიქსელური სურათი + ადგილი კაცუნაზე. აბრუნებს { cv, cell, x, y, w, h } (x..h sweater-ის პიქსელებში) ან null
 export async function garmentArt(it) {
   const a = await flatArt(it);
+  if (a && figure === 'woman') {
+    const plain = fitWoman(a.plain || a.cv, a), same = a.back === a.cv; // წარწერა გლუვია: ჯერ ქსოვილი ვიწროვდება, მერე წარწერა იწერება
+    a.back = same ? plain : a.back && fitWoman(a.back, a);
+    a.cv = a.texts?.length ? toCanvas(await loadImg(await drawTexts(plain.toDataURL('image/png'), fitTexts(a.texts, a)))) : plain;
+    return a;
+  }
   if (!a || !HANGER.includes(a.cat)) return a;
   const f = { x: a.x, y: a.y, sx: a.w * a.cell / a.cv.width, sy: a.h * a.cell / a.cv.height }, same = a.back === a.cv;
   a.cv = liftShoulders(a.cv, a.cell, f); a.back = same ? a.cv : a.back && liftShoulders(a.back, a.cell, f);
@@ -101,10 +182,10 @@ async function flatArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
   if (it.category === 'shoes') return shoeArt(it);
   const key = templateFor(it);
-  let cv, cell, back; // back: იგივე ნივთი ზურგიდან (წარწერის და წინა დეტალების გარეშე), 3D ტრიალისთვის
+  let cv, cell, back, plain, texts = it.icon_texts || []; // plain: წარწერის გარეშე; back: იგივე ნივთი ზურგიდან (წარწერის და წინა დეტალების გარეშე), 3D ტრიალისთვის
   if (key && it.icon_url && it.icon_ver >= tplIconVer(it)) {
     const raw = noLining(toCanvas(await loadImg(it.icon_url)));
-    cv = it.icon_texts?.length ? noLining(toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts)))) : raw; cell = 6;
+    cv = it.icon_texts?.length ? noLining(toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts)))) : raw; cell = 6; plain = raw;
     back = backOf(raw, cell, key);
   } else if (key) {
     cv = noLining(await paintGarment(key, COLOR[(it.colors || [])[0]] || '', { fur: furFor(it), long: legsLong(it) })); cell = 1;
@@ -114,17 +195,18 @@ async function flatArt(it) {
     const raw = toCanvas(await loadImg(it.icon_url));
     cv = it.icon_texts?.length ? trim(toCanvas(await loadImg(await drawTexts(it.icon_url, it.icon_texts))), skip) : trim(raw, skip); cell = 6;
     if (!cv) return null;
+    plain = trim(raw, skip); texts = plain ? texts.map(t => ({ ...t, x: (t.x * raw.width - plain._x) / plain.width, y: (t.y * raw.height - plain._y) / plain.height, w: t.w * raw.width / plain.width, h: t.h * raw.height / plain.height })) : [];
     back = it.icon_texts?.length ? trim(raw, skip) : cv;
     if (!back || back.width !== cv.width || back.height !== cv.height) back = cv;
   } else return null;
   const gw = cv.width / cell, gh = cv.height / cell;
   if (key) {
     const f = TPL_FIT[key](gh);
-    return { cv, back, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3,
+    return { cv, back, plain, texts, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3,
       open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka' || key === 'hooded', fur: furColors(cv, cell), quilt: key === 'jacket' || key === 'hooded' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
-  return { cv, back, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
+  return { loose: true, cv, back, plain, texts, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
 }
 // ვერტიკალური ზოლების/უჯრების ბიჯი უჯრებში (0: ნივთი ერთფეროვანია ან ბიჯი ვერ მოიძებნა). ვზომავთ ტანის შუა ნაწილზე
 function patternPeriod(d, W, H, cell) {
@@ -275,9 +357,15 @@ async function shoeArt(it) {
 let COLOR = {};
 export function setColors(map) { COLOR = map; }
 
-export function manHtml() {
-  return `<div class="pxman"><img class="pm-body" src="/man/body.png" alt="">
-    <div class="pm-clothes"></div><img class="pm-head" src="/man/head.png" alt=""><img class="pm-blink" src="/man/blink.png" alt=""></div>`;
+// ---------- კაცი თუ ქალი ----------
+// ნახატები: public/man/ (კაცი: body, head, blink; ქალი: w-...). თავის ფენა ტანსაცმლის ზემოთაა (ქალს კულულებიც იქ აქვს)
+const ART = { man: ['/man/body.png', '/man/head.png', '/man/blink.png'], woman: ['/man/w-body.png', '/man/w-head.png', '/man/w-blink.png'] };
+let figure = 'man';
+export function setMan(name) { figure = ART[name] ? name : 'man'; setFigure(figure); }
+export function manHtml(name = figure) {
+  const [body, head, blink] = ART[name];
+  return `<div class="pxman"><img class="pm-body" src="${body}" alt="">
+    <div class="pm-clothes"></div><img class="pm-head" src="${head}" alt=""><img class="pm-blink" src="${blink}" alt=""></div>`;
 }
 
 const pct = (v, of) => `${(v / of * 100).toFixed(4)}%`;
@@ -286,11 +374,11 @@ function place(img, a) {
   img.style.width = pct(a.w, MW); img.style.height = pct(a.h, MH);
 }
 
-let headMask = null;
+const headMask = {};
 async function getHeadMask() {
-  if (headMask) return headMask;
-  const cv = toCanvas(await loadImg('/man/head.png'));
-  return (headMask = { w: cv.width, h: cv.height, d: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data });
+  if (headMask[figure]) return headMask[figure];
+  const cv = toCanvas(await loadImg(ART[figure][1]));
+  return (headMask[figure] = { w: cv.width, h: cv.height, d: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data });
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

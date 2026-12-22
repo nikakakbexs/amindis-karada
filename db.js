@@ -2,7 +2,7 @@
 // ინტერნეტში: Cloudflare D1 (worker.js გვაძლევს env.DB-ს). კომპიუტერზე: ჩვეულებრივი ფაილი ./data/gardari.db.
 // ფოტოები: Cloudflare-ზე R2-ში, კომპიუტერზე ბაზაში (store.js). ცხრილები: schema.js.
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { SCHEMA } from './schema.js';
+import { ADDED, SCHEMA } from './schema.js';
 import { fixSubtype } from './public/garments.js';
 
 let d1 = null, runAll = null, ready = null;
@@ -37,14 +37,19 @@ async function connect() {
 }
 
 // ცხრილები მხოლოდ მაშინ იქმნება, როცა schema.js შეიცვალა: ჩვეულებრივ ერთი მოკლე შემოწმებაა
-export const schemaVersion = () => createHash('sha1').update(SCHEMA.join('\n')).digest('hex').slice(0, 16);
+export const schemaVersion = () => createHash('sha1').update(SCHEMA.join('\n') + ADDED.join()).digest('hex').slice(0, 16);
 async function migrate() {
   const ver = schemaVersion();
   try {
     const [r] = await runAll([[`SELECT value FROM app_meta WHERE key = 'schema'`]]);
     if (r[0]?.value === ver) return;
   } catch (err) { if (!/no such table/i.test(err.message)) throw err; }
-  await runAll([...SCHEMA.map(x => [x]),
+  await runAll(SCHEMA.map(x => [x]));
+  for (const [table, col, type] of ADDED) {
+    try { await runAll([[`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`]]); }
+    catch (err) { if (!/duplicate column/i.test(err.message)) throw err; }
+  }
+  await runAll([
     [`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`],
     [`INSERT INTO app_meta (key, value) VALUES ('schema', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [ver]]]);
 }
@@ -77,7 +82,7 @@ export async function createSession(userId) {
 
 export async function userFromToken(token) {
   if (!token) return null;
-  const u = await one(`SELECT u.id, u.email, u.name, u.lang, u.tutorial FROM sessions s
+  const u = await one(`SELECT u.id, u.email, u.name, u.lang, u.tutorial, u.figure FROM sessions s
     JOIN users u ON u.id = s.user_id WHERE s.token = $1`, [token]);
   return u && { ...u, tutorial: !!u.tutorial };
 }

@@ -1,5 +1,5 @@
 import { templateFor, watchGarments, tplIconVer, furFor, iconReady, legsLong } from './garments.js';
-import { manHtml, dressMan, setColors } from './pxman.js';
+import { manHtml, dressMan, setColors, setMan } from './pxman.js';
 import { attach3d } from './man3d.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
 import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor, tourOutfits } from './tour.js';
@@ -35,7 +35,7 @@ const state = { lang: localStorage.getItem('lang') || 'ka', dict: {}, user: null
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function t(key, vars = {}) {
-  const s = state.dict[key] ?? key;
+  const s = (state.user?.figure === 'woman' && state.dict[`${key}_woman`]) || (state.dict[key] ?? key); // ქალის პერსონაჟს ზოგი ტექსტი თავისი აქვს
   return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 }
 function applyT(root = document) {
@@ -170,6 +170,7 @@ async function router() {
   if (!authed && !['login', 'register'].includes(name)) { location.hash = '#/login'; return; }
   if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
   $('#top').hidden = !authed;
+  setMan(state.user?.figure);
   if (authed && state.user.tutorial && !tourActive()) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
   document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
   // ყოველ გადასვლაზე ახალი ელემენტი: ძველი გვერდის დაგვიანებული პასუხი (ამინდი, სია...) ახალ გვერდს ვეღარ შეეხება
@@ -177,8 +178,32 @@ async function router() {
   view.replaceChildren(page);
   const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit };
   window.scrollTo(0, 0);
+  if (authed && !state.user.figure && !state.figureAsked) { state.figureAsked = true; pickFigure(); } // ძველი ანგარიში: ერთხელ ვეკითხებით
   try { await (views[name] || viewToday)(page, arg); }
   catch (e) { if (page.isConnected && e.code !== 'unauthorized') toast(errText(e)); }
+}
+
+// ---------- პერსონაჟი: ქალი თუ კაცი ----------
+const figureCards = chosen => `<div class="figures" role="radiogroup" aria-label="${esc(t('figure_label'))}">${['woman', 'man'].map(f =>
+  `<label class="figure-card"><input type="radio" name="figure" value="${f}"${f === chosen ? ' checked' : ''}><span class="figure-pic face-${f}" aria-hidden="true"></span><b>${t('figure_' + f)}</b></label>`).join('')}</div>`;
+function pickFigure() {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'confirm';
+  dlg.innerHTML = `<form method="dialog" class="confirm-box"><h3 class="confirm-title">${t('figure_label')}</h3>${figureCards(state.user.figure)}
+    <p class="confirm-text">${t('figure_hint')}</p></form>`;
+  document.body.appendChild(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', async e => {
+    if (e.target === dlg) { close(); return; }
+    const inp = e.target.closest('.figure-card')?.querySelector('input'); if (!inp || dlg.busy) return;
+    e.preventDefault();
+    if (inp.value === state.user.figure) { close(); return; }
+    dlg.busy = true;
+    try { state.user = (await api('POST', '/api/figure', { figure: inp.value })).user; close(); router(); }
+    catch (err) { toast(errText(err)); dlg.busy = false; }
+  });
+  dlg.showModal();
 }
 
 // ---------- შესვლა / რეგისტრაცია ----------
@@ -192,6 +217,7 @@ function authForm(view, mode) {
       <div class="field"><label for="email">${t('email')}</label><input id="email" type="email" autocomplete="email" required></div>
       <div class="field"><label for="pw">${t('password')}</label><input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required>
         ${reg ? `<div class="small muted">${t('password_hint')}</div>` : ''}</div>
+      ${reg ? `<div class="field"><div class="label">${t('figure_label')}</div>${figureCards()}<div class="small muted">${t('figure_hint')}</div></div>` : ''}
       <p class="error" id="err"></p>
       <button class="big" type="submit">${t(reg ? 'register_btn' : 'login_btn')}</button>
       <p class="small muted" style="text-align:center">${t(reg ? 'have_account' : 'no_account')}
@@ -202,7 +228,7 @@ function authForm(view, mode) {
     const btn = $('button[type=submit]', view); btn.disabled = true;
     try {
       const body = { email: $('#email').value, password: $('#pw').value };
-      if (reg) body.name = $('#name').value;
+      if (reg) Object.assign(body, { name: $('#name').value, figure: $('[name=figure]:checked', view)?.value });
       state.user = (await api('POST', reg ? '/api/register' : '/api/login', body)).user;
       location.hash = '#/today';
     } catch (err) { $('#err').textContent = errText(err); btn.disabled = false; }
@@ -454,7 +480,7 @@ async function makeIcons(view) {
 }
 
 // ---------- კაცუნა ამინდის სცენაში ----------
-// გარდერობის თავში: კაცუნა ტრუსიკის ამარა დგას ისეთ გარემოში, როგორი ამინდიცაა ახლა გარეთ.
+// გარდერობის თავში: კაცუნა (ან ქალუნა: state.user.figure) დგას ისეთ გარემოში, როგორი ამინდიცაა ახლა გარეთ.
 // „ტანსაცმლის არჩევა“ -> AI არჩევს ჩაცმულობას, ნახატები (საჭიროებისას იხატება) კაცუნას ეცმევა.
 function sceneKind(cur) {
   const c = cur.condition;
@@ -488,6 +514,7 @@ async function renderScene(view, { choose = false } = {}) {
       ${cur && !choose ? `<div class="wx-badge"><b>${Math.round(cur.temp)}°</b> ${COND_ICON[cur.condition] || ''} ${t('cond_' + cur.condition)}
         ${windy ? `<span>💨 ${t('wind', { w: Math.round(cur.wind) })}</span>` : ''}</div>` : ''}
       <div class="figure-wrap">${manHtml()}</div>
+      <button type="button" class="figure-btn" title="${esc(t('figure_change'))}" aria-label="${esc(t('figure_change'))}"><span class="figure-mini face-${state.user?.figure === 'woman' ? 'man' : 'woman'}"></span><span aria-hidden="true">⇄</span></button>
     </div>
     ${choose ? `<div class="dress-panel stack">
       <div><h2 class="small-h">${t('occasion')}</h2>
@@ -497,6 +524,7 @@ async function renderScene(view, { choose = false } = {}) {
   // ცოცხალი ბუნება კაცუნას უკან: ამინდის, დღე-ღამის და სეზონის მიხედვით (public/landscape.js)
   mountLandscape($('.scene', box), { kind, phase, season: seasonOf(f, state.coords?.lat), wind: cur?.wind ?? 8, temp: cur?.temp ?? 15 });
   attach3d($('.pxman', box), $('.scene', box)); // თითით/მაუსით ტრიალი (public/man3d.js)
+  $('.figure-btn', box).onclick = pickFigure;
   if (!choose) return;
   box.querySelectorAll('.chip').forEach(b => b.onclick = () => {
     state.occasion = b.dataset.o; box.result = null;

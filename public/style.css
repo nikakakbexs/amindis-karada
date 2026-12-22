@@ -82,6 +82,20 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .auth .hero { text-align: center; margin-bottom: 20px; }
 .auth .hero img { width: 64px; height: 64px; }
 
+/* პერსონაჟის არჩევა: რეგისტრაციაზე და სცენის კუთხის ღილაკით */
+.label { font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.figure-card { position: relative; margin: 0; border: 2px solid var(--line); border-radius: 14px; padding: 0 0 8px; overflow: hidden; text-align: center; cursor: pointer; }
+.figure-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.figure-card:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.figure-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.figure-pic { display: block; height: 128px; margin-bottom: 8px; background-color: #bfe2fb; background-size: 174px auto; background-position: 50% 8px; background-repeat: no-repeat; image-rendering: pixelated; }
+.figure-pic.face-man { background-image: url(/man/body.png); }
+.figure-pic.face-woman { background-image: url(/man/w-body.png); }
+.confirm-box .figures { margin: 14px 0; }
+.figure-btn { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; background: rgba(255,255,255,.85); color: #222; }
+.figure-mini { width: 32px; height: 32px; border-radius: 50%; background-color: #bfe2fb; background-size: 78px auto; background-position: -23px 0; background-repeat: no-repeat; image-rendering: pixelated; }
+
 /* weather */
 .weather { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
 .weather .temp { font-size: 3rem; font-weight: 700; line-height: 1; }
@@ -421,11 +435,15 @@ dialog.confirm.closing::backdrop { animation: cf-fade .18s ease-in reverse forwa
 .tour-text b { font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }
 .tour-text p { margin: 4px 0 0; font-size: .95rem; }
 .tour-text .tour-geo { margin-top: 10px; color: var(--muted); }
-/* კაცუნას სახე: man/head.png-ის თავი (26-63 სვეტი), 2-ჯერ გადიდებული */
+/* პერსონაჟის სახე: man/head.png-ის (ქალი: w-head.png) თავი (26-63 სვეტი), 2-ჯერ გადიდებული */
 .tour-face { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line);
-  background: #bfe2fb url(/man/head.png) -56px -1px / 174px auto no-repeat; image-rendering: pixelated; }
+  background: #bfe2fb -56px -1px / 174px auto no-repeat; image-rendering: pixelated; }
+.face-man { background-image: url(/man/head.png); }
+.face-woman { background-image: url(/man/w-head.png); }
 .is-modal .tour-body { flex-direction: column; align-items: center; text-align: center; padding: 24px 24px 0; }
 .is-modal .tour-face { width: 128px; height: 128px; background-size: 348px auto; background-position: -111px -3px; }
+.tour-face.face-woman { background-size: 150px auto; background-position: -43px -3px; } /* თმიანად ეტევა */
+.is-modal .tour-face.face-woman { background-size: 300px auto; background-position: -86px -6px; }
 .is-modal .tour-text { width: 100%; }
 .is-modal .tour-text b { font-size: 1.25rem; }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 16px; }

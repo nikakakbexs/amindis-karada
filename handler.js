@@ -129,16 +129,18 @@ const route = (method, pattern, fn) =>
 
 route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), image_search: imageSearchEnabled(), languages: ['ka'] }));
 
+const FIGURES = ['man', 'woman']; // ვის ეცმევა ტანსაცმელი საიტზე
 route('POST', '/api/register', async (req, res) => {
   await limit('register', { req });
-  const { email, password, name } = await readJson(req);
+  const { email, password, name, figure } = await readJson(req);
   const e = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, 'bad_email');
   if (String(password || '').length < 8) throw new HttpError(400, 'short_password');
   if (!String(name || '').trim()) throw new HttpError(400, 'no_name');
+  if (!FIGURES.includes(figure)) throw new HttpError(400, 'no_figure');
   if (await one('SELECT 1 FROM users WHERE email = $1', [e])) throw new HttpError(409, 'email_taken');
-  const u = await one('INSERT INTO users (email, name, password_hash, tutorial) VALUES ($1, $2, $3, true) RETURNING id',
-    [e, String(name).trim().slice(0, 60), hashPassword(password)]);
+  const u = await one('INSERT INTO users (email, name, password_hash, tutorial, figure) VALUES ($1, $2, $3, true, $4) RETURNING id',
+    [e, String(name).trim().slice(0, 60), hashPassword(password), figure]);
   const token = await createSession(u.id);
   res.setHeader('Set-Cookie', sessionCookie(req, token));
   return { user: await userFromToken(token), token };
@@ -164,6 +166,13 @@ route('POST', '/api/logout', async (req, res) => {
 });
 
 route('GET', '/api/me', async req => ({ user: await requireUser(req) }));
+
+route('POST', '/api/figure', async req => {
+  const u = await requireUser(req), { figure } = await readJson(req);
+  if (!FIGURES.includes(figure)) throw new HttpError(400, 'no_figure');
+  await q('UPDATE users SET figure = $2 WHERE id = $1', [u.id, figure]);
+  return { user: { ...u, figure } };
+});
 
 // ტუტორიალის სატესტო მაისური დროებითია: იშლება ტუტორიალის ბოლოს, გამოტოვებისას ან თავიდან დაწყებისას
 async function dropTutorialItems(userId) {

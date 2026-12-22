@@ -2,6 +2,9 @@
 // AUTOINCREMENT: წაშლილი ნივთის ნომერი მეორედ აღარ გამოიყენება (ფოტოები R2-ში და ბრაუზერის ქეშში ნომრითაა).
 const NOW = `(CAST(unixepoch('subsec') * 1000 AS INTEGER))`;
 
+// სვეტები, რომლებიც უკვე არსებულ ცხრილებს მოგვიანებით დაემატა: [ცხრილი, სვეტი, ტიპი]
+export const ADDED = [['users', 'figure', 'TEXT']];
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -10,7 +13,8 @@ export const SCHEMA = [
     password_hash TEXT NOT NULL,
     lang TEXT NOT NULL DEFAULT 'ka',
     tutorial INTEGER NOT NULL DEFAULT 0, -- 1 = ტუტორიალი ჯერ არ გაუვლია (ახალი ანგარიში)
-    created_at INTEGER NOT NULL DEFAULT ${NOW})`,
+    created_at INTEGER NOT NULL DEFAULT ${NOW},
+    figure TEXT)`, // პერსონაჟი: 'man', 'woman' ან NULL (ჯერ არ აურჩევია)
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

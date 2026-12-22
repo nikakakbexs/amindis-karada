@@ -194,7 +194,7 @@ function render() {
   else {
     const bar = `<div class="tour-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${i + 1}"><i style="width:${(i + 1) / STEPS.length * 100}%"></i></div>`;
     const geo = s.id === 'welcome' && !state.coords && !localStorage.getItem('coords') ? `<p class="tour-geo small">📍 ${t('tour_geo')}</p>` : '';
-    bubble.innerHTML = `${bar}<div class="tour-body"><span class="tour-face" aria-hidden="true"></span>
+    bubble.innerHTML = `${bar}<div class="tour-body"><span class="tour-face face-${state.user.figure || 'man'}" aria-hidden="true"></span>
       <div class="tour-text"><b>${esc(t(`tour_${s.id}_title`, { name: state.user.name }))}</b><p>${esc(t(`tour_${s.id}`, s.vars?.()))}</p>${geo}${s.extra?.() || ''}</div></div>
       <div class="tour-actions">${s.id === 'finish' ? '' : skip}
         ${s.next ? `<button type="button" class="tour-next">${t(s.next)}</button>` : ''}</div>`;
