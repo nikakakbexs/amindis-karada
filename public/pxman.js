@@ -13,6 +13,7 @@ const TPL_FIT = {
   sweater: () => ({ x: 0, y: 0, sx: 1, sy: 1 }),
   turtleneck: () => ({ x: 0, y: -8, sx: 1, sy: 1 }), // სვიტერის ფორმა, ყელი 8 პიქსელით ზემოთ (კისერს ფარავს)
   zipneck: () => ({ x: 0, y: -8, sx: 1, sy: 1 }), // ელვიანი ყელიანი: იგივე ფორმა
+  shirt: () => ({ x: 0, y: -6, sx: 1, sy: 1 }), // პერანგი: სვიტერის ფორმა, საყელო 6 პიქსელით ზემოთ
   tshirt: () => ({ x: 6, y: 0, sx: 1, sy: 1 }), // იგივე საყელო, მოკლე სახელოები (ტილო 12 პიქსელით ვიწროა)
   hoodie: () => ({ x: 0, y: 5 - 17 * 83 / 68, sx: 1, sy: 83 / 68 }), // მხრები 17 -> 5, ბოლო 85 -> 88
   // ქურთუკები: სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო; y = -(საყელოს/კაპიუშონის სიმაღლე) (tools/draw-coats.py PY)
@@ -24,6 +25,7 @@ const TPL_FIT = {
   coat: () => ({ x: -4, y: -8, sx: 1, sy: 1 }),
   jacket: () => ({ x: -4, y: -10, sx: 1, sy: 1 }), // სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო, საყელო 10-ით მაღლა
   pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 128 / h : 1 }), // გრძელი: წელიდან ტერფის თავამდე (ფეხსაცმელი ჩანს)
+  shorts: () => ({ x: 12, y: 62, sx: 1, sy: 1 }), // წელიდან მუხლს ზემოთ
 };
 // შაბლონის გარეშე ნივთები: ყუთი, სადაც ხატულა ეტევა (პროპორციის დაცვით)
 const BOX = {
@@ -134,6 +136,23 @@ function backOf(src, cell, key) {
       }
     }
   }
+  // პერანგის საყელო ზურგიდან: ერთიანი გადმოკეცილი ზოლი (წინა წვერების და შიდა მხარის გარეშე), ქვემოთ მუქი კიდით
+  if (tpl?.backCollar) {
+    const { x: cx, y: cy, w: cw, h: ch } = tpl.backCollar, S = at(Math.floor((cx + cw / 2) * cell), Math.floor((cy + ch + 4.5) * cell));
+    const col = [d[S], d[S + 1], d[S + 2]], solid = (gx, gy) => d[at(Math.floor((gx + 0.5) * cell), Math.floor((gy + 0.5) * cell)) + 3] >= 128;
+    const paint = (gx, gy, c) => { for (let y = gy * cell; y < (gy + 1) * cell; y++) for (let x = gx * cell; x < (gx + 1) * cell; x++) { const o = at(x, y); for (let k = 0; k < 3; k++) d[o + k] = c[k]; d[o + 3] = 255; } };
+    const todo = [];
+    for (let gy = cy; gy < cy + ch; gy++) for (let gx = cx; gx < cx + cw; gx++) {
+      if (!solid(gx, gy)) continue;
+      const mid = cx + (cw - 1) / 2, u = Math.abs(gx - mid) / (cw / 2);
+      const inC = u <= 0.7 + 0.3 * (gy - cy) / ch, low = gy === cy + ch - 1 - Math.round(u * 1.5); // ძირი კიდეებთან ოდნავ მაღლა
+      const below = gy > cy + ch - 1 - Math.round(u * 1.5);
+      const edge = gy === cy || !solid(gx - 1, gy) || !solid(gx + 1, gy) || !solid(gx, gy - 1);
+      const k = 1.05 - 0.16 * u * u - (gy < cy + 3 ? 0 : 0.02) - (gy === cy + ch - 2 ? 0.05 : 0);
+      todo.push([gx, gy, edge || (low && inC) ? [26, 22, 37] : col.map(v => Math.min(255, Math.round(v * (below ? 0.88 : k))))]);
+    }
+    todo.forEach(t => paint(...t));
+  }
   // გამჭვირვალე ადგილი წინ (პალტოს V საყელოში): ზურგიდან ქსოვილია. თითო რიგში ცარიელი მონაკვეთი ივსება
   // მარცხენა და მარჯვენა ქსოვილის ფერებს შორის
   for (const [rx, ry, rw, rh] of tpl?.open || []) {
@@ -177,6 +196,12 @@ async function shoeArt(it) {
   let colors = null, side = null; // side: ნივთის საკუთარი გვერდითი ხატულა, 3D-ში ფეხსაცმლის გვერდებზე ჩანს
   if (it.icon_url) {
     try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) { colors = shoeColors(cv, 6); side = cv; } } catch { /* ფერი ნივთიდან */ }
+  }
+  if (!colors && templateFor(it)) { // ხატულა ჯერ არ არის: შაბლონი ნივთის ფერში (ხატულის ზომაზე, 6x)
+    const cv = await paintGarment(templateFor(it), COLOR[(it.colors || [])[0]] || '');
+    side = document.createElement('canvas'); side.width = cv.width * 6; side.height = cv.height * 6;
+    const c = side.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(cv, 0, 0, side.width, side.height);
+    colors = shoeColors(side, 6);
   }
   if (!colors) {
     const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));

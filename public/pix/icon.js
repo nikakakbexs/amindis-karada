@@ -46,13 +46,14 @@ export async function makeItemIcon(item, api, known = null) {
   const patterns = graphics.filter(isPattern);
   const tpl = templateFor(it);
   // შარვალი: გრძელია თუ მუხლამდე, AI ფოტოზე ხედავს (bottom kind); თორემ ფოტოს პროპორციით
-  const long = g?.kind === 'trousers' ? true : ['shorts', 'knee'].includes(g?.kind) ? false : undefined;
+  const long = g?.kind === 'trousers' ? true : g?.kind === 'knee' ? tpl === 'shorts' : g?.kind === 'shorts' ? false : undefined;
   const paint = (src, photo = true) => tpl
     ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
     : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
 
+  // კედი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს
   let r = null, how = null;
-  if (!ai || (g.found && !g.worn && g.complete)) {
+  if (!ai || (g.found && !g.worn && g.complete && !(tpl === 'sneaker' && g.side === false))) {
     r = await paint(small).catch(() => null);
     if (r?.how === 'flood') how = 'photo'; else r = null;
   }

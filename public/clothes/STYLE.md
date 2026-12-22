@@ -88,9 +88,19 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   Long coats widen quickly below the waist so they cover baggy trousers.
 - `pants.png`: trousers / jeans / chinos / cargo / joggers (waistband with belt loops and button, fly, front
   pockets, seams, folds; drawn to below the knee with rolled cuffs). Only for items in the `bottom` category,
-  never for shorts or skirts (those need their own skeleton). When the item's photo is long (height / width
+  never for shorts (own skeleton below) or skirts (still missing). When the item's photo is long (height / width
   of the garment at least 1.75), the server stretches the leg rows (`stretch` in `TEMPLATES`) so long trousers
   keep their proportions. The blue denim and yellow stitching were that one example's colors only.
+
+- Drawn by Claude with `tools/draw-basics.py`:
+  - `shirt.png`: long-sleeve button-up shirt on sweater.png's shape (turn-down collar 6 px above it, placket, chest pocket,
+    cuffs). `backCollar` draws one whole collar on the back view. Short-sleeve shirts still use the T-shirt skeleton.
+  - `shorts.png`: shorts above the knee (waistband, button, slanted pockets, turned-up hem). Knee-length ones get the legs
+    stretched (`stretch`, AI `kind` = knee).
+  - `sneaker.png`: low-top sneaker, SIDE view, toe left. Used in the wardrobe list; on the man `shoes.js` draws the front view
+    from its colors. `facing`: mirrored when the photo's toe points right. `sole`: sole pixels have alpha 253, they stay
+    off-white without a photo and keep the photo's sole color otherwise. A photo that is not one shoe from the side
+    (AI `side` = false) is first redrawn by AI. High-tops, boots, loafers and sandals do not use it.
 
 If the owner's drawing is in real colors (sweater.png was drawn with a blue-to-white gradient), turn it into a
 skeleton first: keep the outline, replace every other pixel with the beige base plus its local light/dark

@@ -69,7 +69,7 @@ const SANDAL = [
 
 const KINDS = [
   [/sandal|slide|flip|სანდალ|ჩუსტ|შლოპ/i, SANDAL],
-  [/boot|chelsea|ჩექმ|ბოტ/i, BOOT],
+  [/boot|chelsea|ჩექმ|ბოტ(?!ას)/i, BOOT],
   [/loafer|oxford|derby|brogue|moccasin|heel|pump|ballet|ლოფერ|ტუფლ|მოკასინ|ქუსლ|ბალეტკ/i, LOAFER],
 ];
 export const shoeShape = it => {

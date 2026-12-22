@@ -12,7 +12,9 @@ export const OUTER_ICON_VER = 14; // 10: გახსნილი ქურთ�
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
-  : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+  : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER : TEMPLATE_ICON_VER;
+// პერანგი 11: ადრე ზოგი პერანგი სვიტერის ჩონჩხზე იხატებოდა, ახლა თავისი აქვს
+export const SHIRT_ICON_VER = 11;
 export const ZIP_ICON_VER = 12; // 10: მომრგვალებული ყელი
 // მოსაცმელი 12: ადრე ბუმბულის ქურთუკად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const ZIPUP_ICON_VER = 15; // 13: თეთრი ფონის ლაქები კიდეებზე
@@ -20,9 +22,11 @@ export const ZIPUP_ICON_VER = 15; // 13: თეთრი ფონის ლა�
 export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
 const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
 // ზედა ტანსაცმლის სახეობა ფოტოდან (AI kind) -> subtype და შაბლონი. მაგ. სახელით „მაისური“ იყო, ფოტოზე კი ელვიანი ყელიანია
-export const TOP_KINDS = { tee: 't-shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
+export const TOP_KINDS = { tee: 't-shirt', shirt: 'button-up shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
   turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck', zipup: 'zip-up jacket' };
-const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
+const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', shirt: 'shirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
+// ფეხსაცმლის სახეობა ფოტოდან: მაგ. სახელით „კედი“ იყო, ფოტოზე კი მაღალყელიანია (მას კედის ჩონჩხი არ უხდება)
+const SHOE_KINDS = { sneaker: 'sneakers', hightop: 'high-top sneakers', boot: 'boots', loafer: 'loafers', sandal: 'sandals' };
 // ქვედა: AI ფოტოზე ხედავს, გრძელია თუ შორტი (მაგ. სახელით „შორტი“ ჩაითვალა, ფოტოზე კი გრძელი შარვალია)
 export function bottomFix(it, kind) {
   if (it.category !== 'bottom') return null;
@@ -35,6 +39,7 @@ export function bottomFix(it, kind) {
 }
 export function subtypeForKind(it, kind) {
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
+  if (it.category === 'shoes') return SHOE_KINDS[kind] && (templateFor(it) === 'sneaker') !== (kind === 'sneaker') ? SHOE_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
   return OUTER_KINDS[kind];
 }
@@ -131,6 +136,18 @@ export const TEMPLATES = {
     match: /turtle.?neck|roll.?neck|polo.?neck|mock.?neck|funnel.?neck|high.?neck|ყელიან|ბადლონ|გოლფ|водолазк/i,
     not: /short.?sleeve|sleeveless|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ/i,
   },
+  // გრძელმკლავიანი ღილებიანი პერანგი: საყელო, ღილების ზოლი, მკერდის ჯიბე, მანჟეტები. მოკლემკლავიანი ჯერ მაისურის
+  // ჩონჩხზე რჩება. ნახატი: tools/draw-basics.py (საყელო სვიტერის ტილოს ზემოთ 6 პიქსელით)
+  shirt: {
+    src: '/clothes/shirt.png',
+    base: [219, 198, 171],
+    cats: ['top'],
+    chest: { x: 50, y: 33, w: 9, h: 8 },
+    back: [[36, 15, 10, 77], [24, 11, 33, 12], [48, 30, 13, 17, 'v']], // ზურგიდან არ ჩანს: ღილები, საყელოს წვერები, ჯიბე
+    backCollar: { x: 24, y: 0, w: 33, h: 12 },                       // ზურგიდან: მთლიანი გადმოკეცილი საყელო
+    match: /(^|[^a-z-])(shirt|overshirt)|button.?(up|down)|dress.?shirt|oxford|flannel|პერანგ|рубаш/i,
+    not: /\bt.?shirt|\btee\b|short.?sleeve|sleeveless|tank|polo|მაისურ|მოკლემკლავ|მოკლესახელო|უსახელო|hood|ჰუდ/i,
+  },
   // თბილი სვიტერი / ჯემპრი / გრძელსახელოიანი (მრგვალი საყელო, სწორი სახელოები). ჰუდი ზემოთაა, ამიტომ ჯერ ის მოწმდება.
   sweater: {
     src: '/clothes/sweater.png',
@@ -156,6 +173,27 @@ export const TEMPLATES = {
     match: /jean|trouser|pant|chino|cargo|jogger|slack|denim|შარვალ|ჯინს|ჩინოს|კარგო|ჯოგერ/i,
     not: /short|skirt|შორტ|ქვედაბოლო|ბრიჯ/i,
     stretch: { from: 48, to: 77, long: 130, minRatio: 1.75 },
+  },
+  // შორტი მუხლს ზემოთ (ქამრის ადგილი, ღილი, ირიბი ჯიბეები, გადაკეცილი ბოლო); მუხლამდე შორტს ფეხები უგრძელდება
+  shorts: {
+    src: '/clothes/shorts.png',
+    base: [219, 198, 171],
+    cats: ['bottom'],
+    back: [[24, 8, 11, 28], [24, 1, 9, 6]], // ზურგიდან არ ჩანს: ელვა და ღილი
+    match: /short|bermuda|შორტ|ბრიჯ|ბერმუდ/i,
+    not: /skirt|skort|ქვედაბოლო/i,
+    stretch: { from: 38, to: 48, long: 74, minRatio: 1.25 },
+  },
+  // კედი გვერდიდან (დაბალი). სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
+  // sole: ძირს (alpha 253) თავისი ფერი აქვს. facing: ნახატის ცხვირი მარცხნივაა; ფოტოზე თუ მარჯვნივაა, შაბლონი ბრუნდება
+  sneaker: {
+    src: '/clothes/sneaker.png',
+    base: [219, 198, 171],
+    cats: ['shoes'],
+    sole: true,
+    facing: 'left',
+    match: /sneaker|trainer|tennis|running|skate|plimsoll|gym.?shoe|კედ|სპორტულ|ბოტას|кед|кроссов/i,
+    not: /high.?top|mid.?top|boot|sandal|slide|loafer|heel|მაღალყელ|ჩექმ|სანდალ|ჩუსტ/i,
   },
 };
 
@@ -206,6 +244,7 @@ function hslToRgb([h, s, l]) {
   return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
 }
 
+const SOLE_ALPHA = 253, SOLE_COLOR = [236, 232, 224]; // კედის ძირი ფოტოს გარეშე: ღია
 const OUTLINE_L = 0.14; // ამაზე მუქი პიქსელები კონტურია და არ იცვლება
 const images = {};
 function loadImage(src) {
@@ -234,6 +273,11 @@ export async function paintGarment(key, color, { logo, fur = false } = {}) {
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
       if (px[i + 3] === 254) { px[i + 3] = 255; if (fur) continue; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
+      if (tpl.sole && px[i + 3] === SOLE_ALPHA) { // ძირი: ღია ფერი, შაბლონის ჩრდილებით
+        const d = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2] - lb, [h, s, l] = rgbToHsl(SOLE_COLOR);
+        const c = hslToRgb([h, s, Math.min(0.97, l + d * 0.8)]);
+        px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; continue;
+      }
       const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
       let out = memo.get(k);
       if (!out) {

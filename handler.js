@@ -456,7 +456,7 @@ route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
   // ქვედა: AI-მ ფოტოზე გრძელი შარვალი დაინახა, ნივთი კი შორტად იყო ჩაწერილი (ან პირიქით)
   const fix = bottomFix(item, g.kind);
   if (fix) { ({ subtype, name } = fix); await q('UPDATE items SET subtype = $2, name = $3 WHERE id = $1', [item.id, subtype, name || item.name]); }
-  return { ai: true, found: g.found, worn: g.worn, complete: g.complete, fur: g.fur, texts: g.texts, graphics: g.graphics, box: g.box, kind: g.kind, subtype, name };
+  return { ai: true, found: g.found, worn: g.worn, complete: g.complete, fur: g.fur, texts: g.texts, graphics: g.graphics, box: g.box, kind: g.kind, side: g.side, subtype, name };
 });
 
 // 2) ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს: AI ხატავს სრულ ნივთს (SVG), ბრაუზერი აქცევს პიქსელებად

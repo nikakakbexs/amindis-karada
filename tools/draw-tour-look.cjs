@@ -13,7 +13,7 @@ const CLOTHES = [
   ['zipup', 'zipup', '#9a9a9a'],
   ['trousers-navy', 'pants', '#1d2b4f', { long: true }],
   ['trousers-beige', 'pants', '#d9c7a7', { long: true }],
-  ['shorts', 'pants', '#d9c7a7'],
+  ['shorts', 'shorts', '#d9c7a7'],
 ];
 const SHOES = [
   ['boots', { name: 'boots' }, { upper: [122, 82, 50], sole: [70, 48, 32], accent: null }],

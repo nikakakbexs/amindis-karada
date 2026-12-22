@@ -14,9 +14,16 @@ const OUTLINE_L = 0.14;
 const SHADE = 0.6; // შაბლონის ჩრდილების სიძლიერე ქსოვილზე (რბილი, რომ ნივთის ფერი არ გაუმუქდეს)
 
 const tplCache = {};
-async function loadTemplate(key, long = false) {
-  const id = key + (long ? ':long' : '');
+async function loadTemplate(key, long = false, flip = false) {
+  const id = key + (long ? ':long' : '') + (flip ? ':flip' : '');
   if (tplCache[id]) return tplCache[id];
+  if (flip) { // სარკისებური (კედი, რომლის ცხვირი ფოტოზე მეორე მხარესაა)
+    const t = await loadTemplate(key, long), out = new Uint8Array(t.data.length);
+    for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+      const s = (y * t.w + t.w - 1 - x) * 4; out.set(t.data.subarray(s, s + 4), (y * t.w + x) * 4);
+    }
+    return (tplCache[id] = { data: out, w: t.w, h: t.h });
+  }
   const { data, w, h: h0 } = await decodeRgba(TEMPLATES[key].src);
   const st = TEMPLATES[key].stretch;
   if (!long || !st) return (tplCache[id] = { data, w, h: h0 });
@@ -59,6 +66,13 @@ function mainFill(rgb, mask) {
   return best[1] < n * 0.1 ? null : [best[0] >> 16, (best[0] >> 8) & 255, best[0] & 255];
 }
 
+// ფეხსაცმლის ცხვირი რომელ მხარესაა ამოჭრილ ფოტოზე: ქუსლის მხარე უფრო მაღალია
+function toeSide({ mask, w, x0, y0, bw, bh }) {
+  let L = 0, R = 0; const q = Math.max(1, Math.floor(bw / 4));
+  for (let y = y0; y < y0 + bh; y++) for (let k = 0; k < q; k++) { L += mask[y * w + x0 + k] ? 1 : 0; R += mask[y * w + x0 + bw - 1 - k] ? 1 : 0; }
+  return L > R ? 'right' : 'left';
+}
+
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
@@ -66,7 +80,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && (typeof longAi === 'boolean' ? longAi : bh / bw >= meta.stretch.minRatio); // გრძელი შარვალი
-  const tpl = await loadTemplate(key, long);
+  const tpl = await loadTemplate(key, long, !!meta.facing && toeSide(src) !== meta.facing);
   const { w: tw, h: th, data: td } = tpl;
   const lb = rgbToHsl(meta.base)[2];
 
@@ -134,9 +148,10 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const want = chosenFabric(fabricRgb, colors), oh = want ? rgbToHsl(want) : fh;
   // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
   // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
-  const oneColor = colors.length === 1 && colors[0] !== 'multicolor';
+  // კედის ძირი და ზედა ნაწილი ხშირად სხვადასხვა ფერია, თუნდაც ნივთს ერთი ფერი ეწეროს: დიდ ნაწილებს ფოტოდან ვინარჩუნებთ
+  const oneColor = !meta.sole && colors.length === 1 && colors[0] !== 'multicolor';
   const dist = c => Math.hypot(c[0] - fabricRgb[0], c[1] - fabricRgb[1], c[2] - fabricRgb[2]);
-  const darkShade = !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
+  const darkShade = !meta.sole && !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
   const isFabric = cents.map((c, i) => {
     const h = rgbToHsl(c);
     // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
@@ -148,6 +163,9 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
         : h[2] < fh[2] && h[2] > 0.12 && (hueDist(h[0], fh[0]) < 0.1 || h[1] < 0.35);
       return shade || !(dist(c) > 90 && count[i] < idx.length * 0.06);
     }
+    // თეთრი/ნაცრისფერი ქსოვილის ჩრდილი ფერადი არ არის: ლურჯი ზოლი ან უჯრა თეთრ პერანგზე ნამდვილი ფერია (თუნდაც ტონი ემთხვეოდეს)
+    const chr = c2 => c2[1] * (1 - Math.abs(2 * c2[2] - 1));
+    if (chr(fh) < 0.1 && chr(h) > 0.22) return false;
     // დიდი მუქი უფერო ლაქა (ფოტოს ჩრდილი, გახსნილი ქურთუკის შიგნით ჩანს მოდელის შავი ტანსაცმელი):
     // თუ ნივთის ფერებში შავი/მუქი არ არის, ეს ქსოვილია ჩრდილში და არა ახალი შავი ფერი
     if (darkShade && h[2] < fh[2] - 0.12 && h[2] < 0.3 && h[1] * (1 - Math.abs(2 * h[2] - 1)) < 0.12 && count[i] > idx.length * 0.015) return true;
@@ -194,7 +212,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const lightNamed = colors.some(c => /white|cream|beige|ivory|grey|gray|silver/.test(c));
   // უფერო (ნაცრისფერი, მკრთალი ზეთისხილისფერი) ქსოვილზეც: მხოლოდ თითქმის თეთრი და თუ ქსოვილი თვითონ ღია არ არის
   const strict = lightNamed || fh[1] < 0.15;
-  if ((fh[1] >= 0.15 || fh[2] < 0.65) && !colors.some(c => /white|ivory|silver/.test(c))) {
+  if (!meta.sole && (fh[1] >= 0.15 || fh[2] < 0.65) && !colors.some(c => /white|ivory|silver/.test(c))) {
     const pale = l => { const c = hsl[l].c, ch = c[1] * (1 - Math.abs(2 * c[2] - 1));
       return !hsl[l].fabric && (strict ? c[2] > Math.max(0.8, fh[2] + 0.3) && ch < 0.08 : c[2] > 0.5 && ch < 0.2); };
     const solid = t => td[t * 4 + 3] > 0;

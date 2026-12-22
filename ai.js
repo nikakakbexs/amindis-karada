@@ -366,7 +366,7 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
 }
 
 const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'box_2d'],
-  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, kind: { type: 'string' },
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, kind: { type: 'string' }, side: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
       properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } },
@@ -398,13 +398,16 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"other" (blazer, vest, windbreaker, rain jacket, anything else). `
       + `For a top (not a jacket), "kind" is one of: "tee" (short-sleeve t-shirt or polo), "longsleeve" (long-sleeve crew or v-neck top, no high collar), `
       + `"sweater" (knit sweater or sweatshirt with a round neck), "hoodie" (has a hood), "turtleneck" (long sleeves, high folded or roll collar, no zipper), `
-      + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "zipup" (zipper all the way down the front, no hood), "other" (button shirt, blouse, tank top, anything else). `
+      + `"zipneck" (long sleeves, high stand-up collar with a zipper at the neck: half-zip, quarter-zip, zip mock neck), "zipup" (zipper all the way down the front, no hood), `
+      + `"shirt" (long-sleeve button-up shirt with a turn-down collar and buttons all the way down the front: dress shirt, oxford, flannel, denim shirt), "other" (short-sleeve button shirt, blouse, tank top, anything else). `
       + `Look at the photo itself: sleeves length, collar height and whether there is a zipper. `
       + `For a bottom garment (trousers, jeans, shorts), "kind" is one of: "trousers" (the legs reach the ankles or close to them, full length; `
       + `also when the legs are folded, bunched or the photo is taken from an angle), "knee" (legs end around the knee or mid-calf: capri, bermuda), `
       + `"shorts" (legs end clearly above the knee), "skirt", "other". Judge the leg length relative to the waistband width and the rise, not the photo's shape. `
+      + `For shoes, "kind" is one of: "sneaker" (low-top sneaker or trainer), "hightop" (sneaker covering the ankle), "boot", "loafer" (also oxford, derby, heels), "sandal" (also slides), "other"; `
+      + `and "side": true only if the photo shows exactly ONE shoe in a clean side profile (not a pair, not from above, not at an angle), else false. `
       + `"" for other garments. `
-      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
+      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "side": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);
   const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
@@ -425,7 +428,7 @@ export async function garmentBox({ image, category, subtype, color }) {
     if (box.w < 0.02 || box.h < 0.01) return null;
     return { text, ...box, color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' };
   }).filter(Boolean).slice(0, 6);
-  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, kind: typeof r.kind === 'string' ? r.kind.toLowerCase().trim() : '', box: valid ? b : null, texts, graphics };
+  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, kind: typeof r.kind === 'string' ? r.kind.toLowerCase().trim() : '', side: typeof r.side === 'boolean' ? r.side : undefined, box: valid ? b : null, texts, graphics };
 }
 
 // ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.
