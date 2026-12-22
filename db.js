@@ -106,6 +106,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS rate_events_at ON rate_events (bucket, at)`,
   // ტუტორიალი: true = მომხმარებელმა ჯერ არ გაიარა (ახალი ანგარიში). ძველ მომხმარებლებს არ ვაწუხებთ
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS tutorial BOOLEAN NOT NULL DEFAULT false`,
+  // გარდერობის სია მომხმარებლით იძებნება
+  `CREATE INDEX IF NOT EXISTS items_user ON items (user_id)`,
   // ამინდის ქეში (weather.js): MET Norway-ს პასუხი თითო ადგილზე, Expires-მდე
   `CREATE TABLE IF NOT EXISTS weather_cache (
     key TEXT PRIMARY KEY,
@@ -148,6 +150,10 @@ export const deleteSession = token => q('DELETE FROM sessions WHERE token = $1',
 
 export const LAUNDRY_DAYS = 3;
 
+// ლოგოს სურათი სიაში არ იგზავნება (დიდია), მხოლოდ მისამართი: ბრაუზერი ერთხელ იწერს და ინახავს
+const iconTexts = (r, v) => (r.icon_texts ? JSON.parse(r.icon_texts) : [])
+  .map((t, i) => (t.logo ? { ...t, logo: `/api/items/${r.id}/logo/${i}?v=${v}` } : t));
+
 export function rowToItem(r) {
   return {
     ...r,
@@ -158,7 +164,7 @@ export function rowToItem(r) {
     image_url: r.has_image ? `/api/items/${r.id}/image` : null,
     // ვერსია მისამართში, რომ ხელახლა დახატვისას ბრაუზერმა ძველი ქეშიდან არ აჩვენოს
     icon_url: r.icon_at ? `/api/items/${r.id}/icon?v=${new Date(r.icon_at).getTime()}` : null,
-    icon_texts: r.icon_texts ? JSON.parse(r.icon_texts) : [],
+    icon_texts: iconTexts(r, r.icon_at ? new Date(r.icon_at).getTime() : 0),
     drawing_url: r.drawing_at ? `/api/items/${r.id}/drawing?v=${new Date(r.drawing_at).getTime()}` : null,
   };
 }

@@ -30,7 +30,7 @@ look like they come from the same set.
    checkerboard background first (that is how hoodie.png was made).
 2. Add it to `TEMPLATES` in `public/garments.js`: `src`, `base` (the body color), `chest` box
    `{x, y, w, h}` in sprite pixels, and `match` (a regex on the item's subtype or name, English and Georgian).
-3. Add the file to the `SHELL` list in `public/sw.js` and bump the cache name.
+3. Nothing else to list: `tools/build.mjs` picks the file up for the offline cache on deploy.
 
 ## How an item gets drawn
 

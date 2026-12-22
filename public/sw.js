@@ -1,20 +1,35 @@
 // მარტივი service worker: საშუალებას აძლევს ტელეფონს საიტი აპლიკაციასავით დააყენოს.
-// საიტის ფაილები: ჯერ ინტერნეტიდან, ქსელის გარეშე ქეშიდან. API-ს არასოდეს ვინახავთ ქეშში.
-const CACHE = 'karada-v61';
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/i18n/ka.json', '/icon.svg', '/icon-192.png', '/garments.js', '/tour.js', '/tour-sample.js', '/tour-tshirt.jpg', '/pxman.js', '/man3d.js', '/landscape.js', '/shoes.js', '/man/body.png', '/man/head.png', '/man/blink.png', '/man/body-back.png', '/man/head-back.png', '/man/parts.png', '/clothes/hoodie.png', '/clothes/sweater.png', '/clothes/turtleneck.png', '/clothes/zipneck.png', '/clothes/pants.png', '/clothes/tshirt.png', '/clothes/jacket.png', '/clothes/parka.png', '/clothes/sherpa.png', '/clothes/bomber.png', '/clothes/zipup.png', '/clothes/leather.png', '/clothes/coat.png'];
+// გვერდი (HTML): ჯერ ინტერნეტიდან, რომ ახალი ვერსია მაშინვე ჩანდეს; ნელ ქსელში (3 წამი) ან მის გარეშე ქეშიდან.
+// კოდი და სურათები: პირდაპირ ქეშიდან, მათ მისამართში შიგთავსის კოდია და შეცვლილს ახალი მისამართი აქვს.
+// API-ს არასოდეს ვინახავთ ქეშში. CACHE და SHELL ივსება ატვირთვისას (tools/build.mjs).
+const CACHE = 'karada-dev';
+const SHELL = ['/'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // თუ რომელიმე ფაილი ვერ ჩამოვიდა (ან მის მაგივრად გვერდი მოვიდა), არაფერს ვცვლით: შემდეგ გახსნაზე თავიდან ცდის
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(async url => {
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok || (url !== '/' && /text\/html/.test(res.headers.get('content-type')))) throw new Error(url);
+    await c.put(url, res);
+  }))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+
+async function page(request) {
+  const cached = caches.open(CACHE).then(c => c.match('/'));
+  const net = fetch(request);
+  net.catch(() => {});
+  const slow = new Promise(ok => setTimeout(ok, 3000)).then(() => cached);
+  try { return (await Promise.race([net, slow])) || await net; }
+  catch { return (await cached) || Response.error(); }
+}
+
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  e.respondWith(fetch(e.request).then(res => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-    return res;
-  }).catch(() => caches.match(e.request).then(r => r || caches.match('/index.html'))));
+  if (e.request.mode === 'navigate') { e.respondWith(page(e.request)); return; }
+  e.respondWith(caches.open(CACHE).then(c => c.match(e.request)).then(r => r || fetch(e.request)));
 });

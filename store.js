@@ -31,6 +31,16 @@ export async function saveImage(itemId, img) {
   await q(`INSERT INTO item_images (item_id, media_type, data) VALUES ($1, $2, $3)
     ON CONFLICT (item_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data`, [itemId, img.mediaType, data]);
 }
+// ფაილი ერთი მოთხოვნით: სესიის, მფლობელის და თვითონ ფაილის შემოწმება ერთად (ადრე 3 ცალკე მოთხოვნა იყო).
+// აბრუნებს null-ს, თუ სესია არასწორია; { file: null }, თუ ნივთი ან ფაილი არ არის
+export async function loadOwned(kind, token, itemId) {
+  const [table, type] = kind === 'icon' ? ['item_icons', `'image/png'`] : ['item_images', 'f.media_type'];
+  const row = await one(`SELECT ${type} AS media_type, f.data FROM sessions s
+    LEFT JOIN items i ON i.id = $2 AND i.user_id = s.user_id LEFT JOIN ${table} f ON f.item_id = i.id WHERE s.token = $1`, [token, itemId]);
+  if (!row) return null;
+  if (row.data) return { file: { mediaType: row.media_type, bytes: Buffer.from(row.data, 'base64') } };
+  return { file: row.data === '' && bucket ? await r2Get(key(kind, itemId)) : null };
+}
 // აბრუნებს { mediaType, bytes } ან null
 export async function loadImage(itemId) {
   const row = await one('SELECT media_type, data FROM item_images WHERE item_id = $1', [itemId]);

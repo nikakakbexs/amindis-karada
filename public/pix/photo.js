@@ -4,13 +4,15 @@ import { loadImage, toJpeg, imageSize } from './codec.js';
 
 // src: File, data: URL ან მისამართი (ინტერნეტის ფოტო ჩვენი სერვერის გავლით, /api/img?...)
 // item: { category, subtype, colors }; api: app.js-ის api(); ai: AI ჩართულია?
-export async function prepareGarmentPhoto(src, item, api, ai = true) {
+// onCheck: AI-ს სრული პასუხი, თუ ნივთი ფოტოზე მარტოა (ხატულის დახატვისას იგივეს მეორედ აღარ ვეკითხებით)
+export async function prepareGarmentPhoto(src, item, api, ai = true, onCheck = null) {
   const img = await loadImage(src);
   const full = await toJpeg(img, 1000);
   if (!ai) return full;
   try {
     const small = await toJpeg(img, 768);
     const g = await api('POST', '/api/photo/check', { image: small, category: item.category, subtype: item.subtype, colors: item.colors });
+    if (g.ai && g.found && !g.worn && !g.failed) onCheck?.(g);
     if (!g.found || !g.worn) return full;
     if (g.packshot) return toJpeg(g.packshot, 1000);
     if (g.box) {

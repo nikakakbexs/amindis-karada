@@ -2,7 +2,7 @@
 //  1) check: ნივთი მარტოა და მთლიანად ჩანს? სად არის წარწერა/ნახატი? ბეწვი? (ai.js garmentBox)
 //  2) redraw: თუ ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს, AI ხატავს სრულ ნივთს (SVG, ai.js drawProduct)
 // მზა PNG სერვერზე ინახება (PUT /api/items/:id/icon).
-import { templateFor, tplIconVer, furFor, ICON_VERSION } from '../garments.js';
+import { templateFor, tplIconVer, furFor, iconReady, ICON_VERSION } from '../garments.js';
 import { photoOnTemplate, iconOnTemplate } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
@@ -11,15 +11,9 @@ import { toJpeg, svgToPng } from './codec.js';
 
 const HANGER_CATS = ['top', 'outer', 'dress'];
 
-// ხატულა უკვე მზადაა და ახალი ვერსია არ სჭირდება?
-export function iconReady(it) {
-  if (!it.icon_url || !(it.icon_ver > 0) || it.icon_stale) return false;
-  if (templateFor(it)) return it.icon_ver >= tplIconVer(it);
-  return it.icon_ver >= ICON_VERSION || !it.image_url; // ძველი ხატულა ფოტოს გარეშე: გადასახატი აღარაფერია
-}
-
 // api(method, url, body) -> JSON (app.js). აბრუნებს განახლებულ ნივთს.
-export async function makeItemIcon(item, api) {
+// known: AI-ს პასუხი ამ ფოტოზე, თუ უკვე გვაქვს (photo.js onCheck)
+export async function makeItemIcon(item, api, known = null) {
   if (iconReady(item)) return item;
   const save = body => api('PUT', `/api/items/${item.id}/icon`, body).then(r => r.item);
   const colors = item.colors || [];
@@ -39,7 +33,7 @@ export async function makeItemIcon(item, api) {
 
   const small = await toJpeg(item.image_url, 768);
   let g = null;
-  try { g = await api('POST', `/api/items/${item.id}/icon/check`, { image: small }); }
+  try { g = await api('POST', `/api/items/${item.id}/icon/check`, known ? { known } : { image: small }); }
   catch (err) { if (err.code === 'rate_limited') throw err; }
   let it = item;
   if (g?.subtype) it = { ...item, subtype: g.subtype, name: g.name || item.name };

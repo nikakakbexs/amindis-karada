@@ -7,7 +7,7 @@ import handler from './handler.js';
 import { aiProvider } from './ai.js';
 
 const PORT = +process.env.PORT || 3000;
-const PUBLIC = path.resolve('public');
+const PUBLIC = path.resolve(process.env.PUBLIC_DIR || 'public'); // PUBLIC_DIR=dist: გაერთიანებული ვერსიის შესამოწმებლად
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };

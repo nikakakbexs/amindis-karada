@@ -22,8 +22,8 @@ const nearOutline = c => Math.abs((c & 255) - 26) + Math.abs((c >> 8 & 255) - 22
 let base = null; // სხეულის ნახატები (ერთხელ იტვირთება)
 async function loadBase() {
   if (base) return base;
-  const [bf, bb, hf, hb, pm] = await Promise.all(['body', 'body-back', 'head', 'head-back', 'parts']
-    .map(n => loadImg(`/man/${n}.png?v=3d1`)));
+  const [bf, bb, hf, hb, pm] = await Promise.all(['/man/body.png', '/man/body-back.png', '/man/head.png', '/man/head-back.png', '/man/parts.png']
+    .map(loadImg));
   const parts = grid(pm).map(c => c & 255);
   return (base = { bf: grid(bf), bb: grid(bb), hf: grid(hf), hb: grid(hb), parts });
 }

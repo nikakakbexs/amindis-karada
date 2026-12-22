@@ -29,15 +29,27 @@ export function validTz(tz) {
 }
 
 // tz: მომხმარებლის საათის სარტყელი (ბრაუზერიდან). MET დროს UTC-ში აბრუნებს, ჩვენ ადგილობრივს ვაჩვენებთ.
-export async function getForecast(lat, lon, tz) {
+// allowed: მოთხოვნების ლიმიტის შემოწმება (promise); MET-თან მხოლოდ მის მერე მივდივართ, ქეშს კი პარალელურად ვკითხულობთ
+export async function getForecast(lat, lon, tz, allowed) {
   lat = +lat.toFixed(2); lon = +lon.toFixed(2); // ~1 კმ: ახლოს მყოფები ერთ ქეშს იყენებენ
-  return normalize(await fetchSeries(lat, lon), { lat, lon, tz: validTz(tz) });
+  return normalize(await fetchSeries(lat, lon, allowed), { lat, lon, tz: validTz(tz) });
 }
 
-async function fetchSeries(lat, lon) {
+// ბოლო პროგნოზები სერვერის მეხსიერებაში: იგივე ადგილზე ბაზასაც აღარ ვაწუხებთ
+const memory = new Map();
+function remember(key, series, expires) {
+  if (memory.size >= 100) memory.delete(memory.keys().next().value);
+  memory.set(key, { series, expires: new Date(expires) });
+  return series;
+}
+
+async function fetchSeries(lat, lon, allowed) {
   const key = `${lat},${lon}`;
+  const mem = memory.get(key);
+  if (mem && mem.expires > new Date()) return mem.series;
   const row = await one('SELECT data, last_modified, expires FROM weather_cache WHERE key = $1', [key]);
-  if (row && new Date(row.expires) > new Date()) return JSON.parse(row.data);
+  if (row && new Date(row.expires) > new Date()) return remember(key, JSON.parse(row.data), row.expires);
+  await allowed;
 
   const headers = { 'User-Agent': UA, Accept: 'application/json' };
   if (row?.last_modified) headers['If-Modified-Since'] = row.last_modified;
@@ -59,7 +71,7 @@ async function fetchSeries(lat, lon) {
   }
   // ძველი ჩანაწერები (დღეზე მეტი ხნის) იშლება
   q(`DELETE FROM weather_cache WHERE expires < now() - interval '1 day'`).catch(() => {});
-  return series;
+  return remember(key, series, expires);
 }
 
 // ადგილობრივი დრო ტექსტად, მაგ. "2026-11-27T21:00"

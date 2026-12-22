@@ -1,11 +1,14 @@
-import { templateFor, watchGarments, tplIconVer, furFor } from './garments.js';
+import { templateFor, watchGarments, tplIconVer, furFor, iconReady } from './garments.js';
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
-import { makeItemIcon, iconReady } from './pix/icon.js';
-import { prepareGarmentPhoto } from './pix/photo.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
 import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor } from './tour.js';
 import { SAMPLE_ITEM } from './tour-sample.js';
+
+// ფოტოების დამუშავება დიდი კოდია და მხოლოდ ხატვისას გვჭირდება: ცალკე იტვირთება, როცა გვერდი უკვე ჩანს
+const makeItemIcon = async (...a) => (await import('./pix/icon.js')).makeItemIcon(...a);
+const prepareGarmentPhoto = async (...a) => (await import('./pix/photo.js')).prepareGarmentPhoto(...a);
+const preloadPix = () => Promise.all([import('./pix/icon.js'), import('./pix/photo.js')]).catch(() => {});
 
 // ამინდის გარდერობი: ინტერფეისი. ტექსტები მოდის public/i18n/<ენა>.json-დან,
 // ახალი ენისთვის საკმარისია ახალი ფაილის დამატება (მაგ. en.json).
@@ -26,7 +29,7 @@ const CITIES = [['თბილისი', 41.7151, 44.8271], ['ბათუმ�
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tbilisi';
 
 const state = { lang: localStorage.getItem('lang') || 'ka', dict: {}, user: null, config: {},
-  coords: null, forecast: null, occasion: 'everyday', items: [] };
+  coords: null, forecast: null, occasion: 'everyday', items: [], rev: 0 };
 
 // ---------- დამხმარეები ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -70,10 +73,12 @@ function confirmDialog({ title, text = '', thumb = '', ok, cancel = t('cancel'),
     dlg.querySelector('.confirm-cancel').focus();
   });
 }
-async function api(method, url, body) {
-  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {},
+async function api(method, url, body, early = null) { // early: უკვე გაგზავნილი მოთხოვნა (index.html)
+  if (method !== 'GET') state.rev += 1; // იხ. loadItems
+  const res = await (early || fetch)(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
+  if (method !== 'GET') state.rev += 1;
   if (!res.ok) {
     if (res.status === 401 && !url.match(/login|register|\/api\/me/)) { state.user = null; location.hash = '#/login'; }
     const err = new Error(data.error || 'generic'); err.code = data.error || 'generic'; err.retry = data.retry_after; throw err;
@@ -251,10 +256,21 @@ function askCity(view) {
   };
 }
 
+// პროგნოზი საათობრივია: იმავე საათში და იმავე ადგილზე (მაქს. 20 წუთი) თავიდან აღარ ვითხოვთ
+async function getWeather() {
+  const key = `${state.coords.lat},${state.coords.lon},${TZ},${Math.floor(Date.now() / 3600e3)}`;
+  const w = state.weather;
+  if (!w || w.key !== key || Date.now() - w.at > 20 * 60e3) {
+    const entry = state.weather = { key, at: Date.now(), data: api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}&tz=${encodeURIComponent(TZ)}`) };
+    entry.data.catch(() => { if (state.weather === entry) state.weather = null; });
+  }
+  return (state.forecast = await state.weather.data);
+}
+
 async function loadWeather(view) {
   const wx = $('#wx', view);
   try {
-    state.forecast = await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}&tz=${encodeURIComponent(TZ)}`);
+    await getWeather();
   } catch (e) { wx.innerHTML = `<p class="error">${t('weather_failed')}</p>`; return; }
   if (!view.isConnected) return;
   renderWeather(view);
@@ -314,12 +330,22 @@ function wearItem(view, it) {
     await dressMan(man, box.worn, { stage: $('.scene', box) });
   }).catch(() => {});
 }
+// გარდერობის სია: უკვე ნანახი სია მაშინვე ჩანს, ახალი კი ფონზე მოდის
+const itemsCached = () => state.user && state.itemsOf === state.user.id;
+async function loadItems() {
+  const uid = state.user?.id, rev = state.rev, { items } = await api('GET', '/api/items');
+  // სანამ სია მოდიოდა, აქ რამე შეიცვალა (წაშლა, სარეცხი...): მოსული სია უკვე ძველია
+  if (itemsCached() && state.rev !== rev) return false;
+  const changed = !itemsCached() || JSON.stringify(items) !== JSON.stringify(state.items);
+  if (changed && state.user?.id === uid) { state.items = items; state.itemsOf = uid; }
+  return changed;
+}
 async function viewWardrobe(view, focusId) {
   view.innerHTML = `<div class="stack"><section id="scene" class="stack"></section><div class="row"><h1 style="margin:0">${t('wardrobe_title')}</h1>
     <span class="muted" id="count"></span><a class="btn desktop-only" href="#/add" style="margin-left:auto">+ ${t('nav_add')}</a></div>
     <p class="small muted" id="wear-hint" style="margin:0" hidden>👆 ${t('wear_hint')}</p><div class="chips" id="filters"></div><div class="items" id="items"><span class="spinner"></span></div></div>`;
-  state.items = (await api('GET', '/api/items')).items;
-  if (!view.isConnected) return;
+  const cached = itemsCached(), fresh = loadItems();
+  if (!cached) { await fresh; if (!view.isConnected) return; }
   // მთავარი გვერდის არჩეული სეტიდან მოვედით: ჯერ მხოლოდ ეს სეტი ჩანს, კაცუნას აცვია
   const fromSet = !!(focusId && state.outfit?.ids.includes(+focusId));
   const setIds = new Set(fromSet ? state.outfit.ids : []);
@@ -384,7 +410,8 @@ async function viewWardrobe(view, focusId) {
     card.classList.add('focus');
     setTimeout(() => card.classList.remove('focus'), 2600);
   }, 150);
-  makeIcons(view, render);
+  if (cached) fresh.then(changed => { if (changed && view.isConnected) render(); }, () => {}).then(() => makeIcons(view));
+  else makeIcons(view);
   // სურათზე შეხება: კაცუნას ეცმევა; 📷 ღილაკი: ნამდვილი ფოტოს ჩვენება და დაბრუნება
   $('#items', view).addEventListener('click', e => {
     const rb = e.target.closest('.realbtn');
@@ -397,8 +424,8 @@ async function viewWardrobe(view, focusId) {
 
 // პიქსელური ხატულები: ფონურად ვქმნით იმ ნივთებისთვის, რომლებსაც ფოტო აქვთ და ხატულა ჯერ არა
 let iconsRunning = false;
-async function makeIcons(view, render) {
-  if (iconsRunning) return;
+async function makeIcons(view) {
+  if (iconsRunning || !view.isConnected) return;
   iconsRunning = true;
   try {
     const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i));
@@ -442,7 +469,7 @@ async function renderScene(view, { choose = false } = {}) {
   if (!box) return;
   box.innerHTML = `<div class="scene sky-cloudy"><div class="scene-msg"><span class="spinner"></span></div></div>`;
   await sceneCoords();
-  try { state.forecast ??= await api('GET', `/api/weather?lat=${state.coords.lat}&lon=${state.coords.lon}&tz=${encodeURIComponent(TZ)}`); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
+  try { await getWeather(); } catch { /* სცენა ამინდის გარეშეც ჩანს */ }
   if (!box.isConnected) return;
   const f = state.forecast, cur = f?.current;
   const kind = cur ? sceneKind(cur) : 'partly';
@@ -478,9 +505,8 @@ async function dressUp(box) {
     let r = box.result;
     if (!r || box.pick + 1 >= r.outfits.length) {
       btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
-      const [res, all] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion }), api('GET', '/api/items')]);
-      state.items = all.items;
-      r = box.result = { ...res, outfits: res.outfits || [], total: all.items.length };
+      const [res] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion }), loadItems()]);
+      r = box.result = { ...res, outfits: res.outfits || [], total: state.items.length };
       box.pick = -1;
     }
     box.pick += 1;
@@ -851,7 +877,8 @@ function viewAdd(view) {
       try {
         const body = { item: data, source: sample ? 'tutorial' : mode };
         // ფოტოს ბრაუზერი ამზადებს (public/pix/photo.js): ამცირებს და, თუ ნივთი ადამიანს აცვია, ჭრის
-        const prep = src => prepareGarmentPhoto(src, data, api, !!state.config.ai);
+        let known = null; // AI-მ ფოტო უკვე შეამოწმა: ხატვისას იგივეს აღარ ვეკითხებით
+        const prep = src => { known = null; return prepareGarmentPhoto(src, data, api, !!state.config.ai, g => { known = g; }); };
         if (sample) body.image = image;
         else if (!labelMode) body.image = await prep(image);
         else if (choice.kind === 'own') body.image = await prep(ownPhoto);
@@ -866,8 +893,9 @@ function viewAdd(view) {
           if (!data.product_url && c.link) data.product_url = c.link;
         }
         const saved = (await api('POST', '/api/items', body)).item;
+        if (itemsCached()) state.items = [saved, ...state.items.filter(i => i.id !== saved.id)];
         // ფოტო აქვს: მაშინვე ვიწყებთ პიქსელურ გადახატვას და შედეგს აქვე ვაჩვენებთ
-        if (saved?.image_url || (saved && needsTplIcon(saved) && saved.icon_url)) drawNow(saved);
+        if (saved?.image_url || (saved && needsTplIcon(saved) && saved.icon_url)) drawNow(saved, known);
         else { toast(t('added')); location.hash = '#/wardrobe'; }
       } catch (e) { $('#err2', step2).textContent = errText(e); $('#save', step2).disabled = false; }
     };
@@ -875,7 +903,7 @@ function viewAdd(view) {
   }
 
   // დამატების ბოლო ნაბიჯი: ნივთი შენახულია, ვხატავთ პიქსელურად და ვაჩვენებთ
-  async function drawNow(it) {
+  async function drawNow(it, known) {
     const step2 = $('#step2', view);
     $('#step1', view).hidden = true;
     view.querySelector('.modes')?.setAttribute('hidden', '');
@@ -890,7 +918,7 @@ function viewAdd(view) {
       <p><span class="spinner"></span> ${t('drawing_now')}</p></div>`;
     step2.scrollIntoView({ behavior: 'smooth' });
     try {
-      Object.assign(it, await makeItemIcon(it, apiFor(it, api)));
+      Object.assign(it, await makeItemIcon(it, apiFor(it, api), known));
       done(true);
     } catch { done(false); }
   }
@@ -913,7 +941,10 @@ async function viewEdit(view, id) {
     const data = form.read(view);
     if (!data.name) { $('#err', view).textContent = t('err_no_name'); return; }
     $('#save', view).disabled = true;
-    try { await api('PATCH', `/api/items/${item.id}`, { item: data }); toast(t('saved')); location.hash = '#/wardrobe'; }
+    try {
+      const saved = (await api('PATCH', `/api/items/${item.id}`, { item: data })).item;
+      if (itemsCached()) state.items = state.items.map(i => (i.id === saved.id ? saved : i));
+      toast(t('saved')); location.hash = '#/wardrobe'; }
     catch (e) { $('#err', view).textContent = errText(e); $('#save', view).disabled = false; }
   };
 }
@@ -924,7 +955,9 @@ if ('serviceWorker' in navigator) {
 }
 
 async function start() {
-  state.dict = await (await fetch(`/i18n/${state.lang}.json`, { cache: "no-cache" })).json();
+  const boot = window.boot || {}; // index.html-ში უკვე გაგზავნილი მოთხოვნები
+  const early = p => p && (() => p);
+  state.dict = await (await (state.lang === 'ka' && boot.dict || fetch(`/i18n/${state.lang}.json`))).json();
   document.documentElement.lang = state.lang;
   applyT();
   setupTour({ state, t, esc, api, toast, reload: router });
@@ -937,7 +970,7 @@ async function start() {
   $('#logout').onclick = async () => {
     await api('POST', '/api/logout').catch(() => {});
     stopTour();
-    Object.assign(state, { user: null, items: [], outfit: null, forecast: null });
+    Object.assign(state, { user: null, items: [], itemsOf: null, outfit: null, forecast: null, weather: null });
     location.hash = '#/login';
   };
   // უკვე გახსნილ გვერდზე დაჭერა (მაგ. „დამატება“ ნივთის დამატების შემდეგ): გვერდი თავიდან იხსნება
@@ -945,11 +978,12 @@ async function start() {
     if (location.hash === a.getAttribute('href')) router();
   }));
   // ორივე ერთად (ადრე ერთმანეთის მერე)
-  const [me, config] = await Promise.all([api('GET', '/api/me').catch(() => null), api('GET', '/api/config').catch(() => ({}))]);
+  const [me, config] = await Promise.all([api('GET', '/api/me', null, early(boot.me)).catch(() => null), api('GET', '/api/config', null, early(boot.config)).catch(() => ({}))]);
   state.user = me?.user || null;
   state.config = config;
   window.addEventListener('hashchange', router);
   watchGarments();
   router();
+  setTimeout(preloadPix, 3000);
 }
 start();

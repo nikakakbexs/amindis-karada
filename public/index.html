@@ -29,6 +29,11 @@
   </header>
   <main id="view"></main>
   <div id="toast" role="status" aria-live="polite"></div>
+  <script>
+    // მონაცემებს მაშინვე ვითხოვთ, სანამ საიტის კოდი იტვირთება (app.js start)
+    window.boot = { dict: fetch('/i18n/ka.json'), me: fetch('/api/me'), config: fetch('/api/config') };
+    for (const k in boot) boot[k].catch(() => {});
+  </script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

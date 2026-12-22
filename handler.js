@@ -4,7 +4,7 @@
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix } from './public/garments.js';
-import { saveImage, loadImage, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64, moveDbFilesToR2, inR2 } from './store.js';
+import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64, moveDbFilesToR2, inR2 } from './store.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -68,8 +68,11 @@ function parseImage(dataUrl) {
   return { mediaType: m[1], base64: m[2] };
 }
 
+// წარწერები და ლოგოები; ლოგოს სურათის მაგივრად ბაზიდან მხოლოდ true მოდის (rowToItem მისამართს წერს)
+const ICON_TEXTS = `CASE WHEN ico.texts LIKE '%"logo"%' THEN (SELECT jsonb_agg(CASE WHEN jsonb_exists(e, 'logo') THEN jsonb_set(e, '{logo}', 'true') ELSE e END ORDER BY n)::text
+  FROM jsonb_array_elements(ico.texts::jsonb) WITH ORDINALITY AS x(e, n)) ELSE ico.texts END`;
 // icon_stale: ხატულა ძველი ვერსიითაა შექმნილი და ფოტო ჯერ კიდევ გვაქვს, ამიტომ თავიდან შეიქმნება
-const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver, ico.texts AS icon_texts,
+const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver, ${ICON_TEXTS} AS icon_texts,
   (ico.ver < ${ICON_VERSION} AND img.item_id IS NOT NULL) AS icon_stale
   FROM items i LEFT JOIN item_images img ON img.item_id = i.id
   LEFT JOIN item_drawings drw ON drw.item_id = i.id AND drw.body = ${BODY_VERSION}
@@ -80,6 +83,21 @@ async function getItem(userId, id) {
   const row = await one(`${ITEM_SELECT} WHERE i.id = $1 AND i.user_id = $2`, [id, userId]);
   if (!row) throw new HttpError(404, 'not_found');
   return row;
+}
+
+// მომხმარებელი და მისი ნივთ(ებ)ი ერთდროულად (ადრე ჯერ ერთი მოთხოვნა მიდიოდა ბაზაში, მერე მეორე)
+const OWNER = 'i.user_id = (SELECT user_id FROM sessions WHERE token = $1)';
+async function userAndItem(req, id) {
+  const token = tokenOf(req);
+  const [user, row] = await Promise.all([requireUser(req),
+    token && Number.isInteger(id) ? one(`${ITEM_SELECT} WHERE ${OWNER} AND i.id = $2`, [token, id]) : null]);
+  if (!row) throw new HttpError(404, 'not_found');
+  return [user, row];
+}
+async function userAndItems(req, order = '') {
+  const token = tokenOf(req);
+  const [user, rows] = await Promise.all([requireUser(req), token ? q(`${ITEM_SELECT} WHERE ${OWNER} ${order}`, [token]) : []]);
+  return [user, rows.map(rowToItem)];
 }
 
 // ძებნა + AI-ით გაფილტვრა: ტანსაცმლის გარდა სხვა არაფერი უნდა გამოჩნდეს
@@ -161,9 +179,8 @@ route('POST', '/api/tutorial', async req => {
 });
 
 route('GET', '/api/items', async req => {
-  const u = await requireUser(req);
-  const rows = await q(`${ITEM_SELECT} WHERE i.user_id = $1 ORDER BY i.created_at DESC, i.id DESC`, [u.id]);
-  return { items: rows.map(rowToItem) };
+  const [, items] = await userAndItems(req, 'ORDER BY i.created_at DESC, i.id DESC');
+  return { items };
 });
 
 // ფოტოს ანალიზი AI-ით (არ ინახება; მომხმარებელი ჯერ ნახავს და შეასწორებს)
@@ -320,7 +337,8 @@ route('POST', '/api/photo/check', async req => {
     colors: Array.isArray(b.colors) ? b.colors.map(String) : [] });
   try {
     const g = await garmentBox({ image: img, ...info });
-    if (!g.found || !g.worn) return { ai: true, found: g.found, worn: g.worn };
+    // ნივთი მარტოა: სრულ პასუხს ვაბრუნებთ, რომ ხატულის დახატვისას AI-ს იგივე ფოტოზე მეორედ აღარ ვკითხოთ
+    if (!g.found || !g.worn) return { ai: true, ...g };
     const ps = await packshotImage({ image: img, ...info });
     return { ai: true, found: true, worn: true, box: g.box,
       packshot: ps ? `data:${ps.mediaType};base64,${ps.base64}` : null };
@@ -348,8 +366,8 @@ route('POST', '/api/items', async req => {
 });
 
 route('PATCH', '/api/items/:id', async (req, res, p) => {
-  const u = await requireUser(req);
-  const old = rowToItem(await getItem(u.id, +p.id));
+  const [u, row] = await userAndItem(req, +p.id);
+  const old = rowToItem(row);
   const it = normalizeItem({ ...old, ...(await readJson(req)).item });
   await q(`UPDATE items SET name=$1, brand=$2, category=$3, subtype=$4, colors=$5, material=$6, warmth=$7,
     waterproof=$8, style=$9, product_url=$10 WHERE id=$11 AND user_id=$12`, [
@@ -364,35 +382,41 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
 
 // „სარეცხშია“ ჩართვა/გამორთვა
 route('POST', '/api/items/:id/laundry', async (req, res, p) => {
-  const u = await requireUser(req);
-  const row = await getItem(u.id, +p.id);
+  const [u, row] = await userAndItem(req, +p.id);
   const on = (await readJson(req)).on !== false;
   await q(`UPDATE items SET laundry_at = ${on ? 'now()' : 'NULL'} WHERE id = $1 AND user_id = $2`, [row.id, u.id]);
   return { item: rowToItem(await getItem(u.id, row.id)) };
 });
 
 route('DELETE', '/api/items/:id', async (req, res, p) => {
-  const u = await requireUser(req);
-  const row = await getItem(u.id, +p.id);
+  const [u, row] = await userAndItem(req, +p.id);
   await q('DELETE FROM items WHERE id = $1 AND user_id = $2', [row.id, u.id]);
   await deleteItemFiles(row.id).catch(err => console.error('delete files failed:', err.message));
   return { ok: true };
 });
 
+// ნივთის ფოტო არასოდეს იცვლება, ხატულას და ლოგოს მისამართში ვერსია აქვს (?v=): ბრაუზერი ერთხელ იწერს და ინახავს
+const FOREVER = 'private, max-age=31536000, immutable';
+async function ownedFile(req, kind, id) {
+  const token = tokenOf(req);
+  if (!Number.isInteger(id)) throw new HttpError(404, 'not_found');
+  const r = token && await loadOwned(kind, token, id);
+  if (!r) throw new HttpError(401, 'unauthorized');
+  if (!r.file) throw new HttpError(404, 'not_found');
+  return r.file;
+}
+
 route('GET', '/api/items/:id/image', async (req, res, p) => {
-  const u = await requireUser(req);
-  await getItem(u.id, +p.id);
-  const img = await loadImage(+p.id);
-  if (!img) throw new HttpError(404, 'not_found');
-  res.writeHead(200, { 'Content-Type': img.mediaType, 'Cache-Control': 'private, max-age=86400' });
+  const img = await ownedFile(req, 'image', +p.id);
+  res.writeHead(200, { 'Content-Type': img.mediaType, 'Cache-Control': FOREVER });
   res.end(img.bytes);
   return undefined;
 });
 
 // 2D ნახატი: AI ნივთის ფოტოდან ხატავს SVG-ს (იხ. ai.js drawGarment). საჭიროა ნივთს ფოტო ჰქონდეს.
 route('POST', '/api/items/:id/drawing', async (req, res, p) => {
-  const u = await requireUser(req);
-  const item = rowToItem(await getItem(u.id, +p.id));
+  const [u, row] = await userAndItem(req, +p.id);
+  const item = rowToItem(row);
   if (!item.has_image && !item.icon_at) throw new HttpError(422, 'no_photo');
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
   await limit('ai', { req, userId: u.id });
@@ -410,14 +434,18 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
 // პიქსელური ხატულა: ბრაუზერი ხატავს (public/pix/icon.js), სერვერი AI-ს ეკითხება და მზა PNG-ს ინახავს.
 // 1) ფოტოს შემოწმება: ნივთი მარტოა? წარწერები, ნახატები, ბეწვი, ქურთუკის/ზედას სახეობა
 route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
-  const u = await requireUser(req);
-  const item = rowToItem(await getItem(u.id, +p.id));
-  const img = parseImage((await readJson(req)).image);
+  const [u, row] = await userAndItem(req, +p.id);
+  const item = rowToItem(row);
+  const b = await readJson(req);
   if (!aiEnabled()) return { ai: false };
-  await limit('icon', { req, userId: u.id });
   let g;
-  try { g = await garmentBox({ image: img, ...photoInfo(item) }); }
-  catch (err) { console.error('garment check failed:', err.message); return { ai: false }; }
+  if (b.known) g = { ...b.known, kind: String(b.known.kind || '') }; // AI-მ ეს ფოტო უკვე ნახა (/api/photo/check)
+  else {
+    const img = parseImage(b.image);
+    await limit('icon', { req, userId: u.id });
+    try { g = await garmentBox({ image: img, ...photoInfo(item) }); }
+    catch (err) { console.error('garment check failed:', err.message); return { ai: false }; }
+  }
   // AI-მ ფოტოზე სხვა სახეობის ქურთუკი დაინახა (მაგ. სახელით „ზამთრის ქურთუკი“, ფოტოზე პარკაა): ვინახავთ
   let subtype = subtypeForKind(item, g.kind), name;
   if (subtype) await q('UPDATE items SET subtype = $2 WHERE id = $1', [item.id, subtype]);
@@ -429,8 +457,8 @@ route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
 
 // 2) ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს: AI ხატავს სრულ ნივთს (SVG), ბრაუზერი აქცევს პიქსელებად
 route('POST', '/api/items/:id/icon/redraw', async (req, res, p) => {
-  const u = await requireUser(req);
-  const item = rowToItem(await getItem(u.id, +p.id));
+  const [u, row] = await userAndItem(req, +p.id);
+  const item = rowToItem(row);
   const img = parseImage((await readJson(req)).image);
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
   await limit('icon', { req, userId: u.id });
@@ -440,8 +468,8 @@ route('POST', '/api/items/:id/icon/redraw', async (req, res, p) => {
 
 // 3) მზა ხატულის შენახვა. how: photo | redrawn (სუფთაა) | full | flood | template | recolor
 route('PUT', '/api/items/:id/icon', async (req, res, p) => {
-  const u = await requireUser(req);
-  const item = rowToItem(await getItem(u.id, +p.id));
+  const [u, row] = await userAndItem(req, +p.id);
+  const item = rowToItem(row);
   const b = await readJson(req);
   const ver = Number.isInteger(b.ver) && b.ver >= 0 && b.ver <= 100 ? b.ver : 0;
   if (b.keep) {
@@ -472,12 +500,23 @@ route('PUT', '/api/items/:id/icon', async (req, res, p) => {
 });
 
 route('GET', '/api/items/:id/icon', async (req, res, p) => {
-  const u = await requireUser(req);
-  await getItem(u.id, +p.id);
-  const d = await loadIcon(+p.id);
-  if (!d) throw new HttpError(404, 'not_found');
-  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
+  const d = await ownedFile(req, 'icon', +p.id);
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': FOREVER });
   res.end(d.bytes);
+  return undefined;
+});
+
+// ლოგო ხატულაზე (ფოტოდან ამოჭრილი PNG, pix/logos.js): n = რიგითი ნომერი icon_texts-ში
+route('GET', '/api/items/:id/logo/:n', async (req, res, p) => {
+  const token = tokenOf(req), id = +p.id, n = +p.n;
+  if (!token) throw new HttpError(401, 'unauthorized');
+  if (!Number.isInteger(id) || !Number.isInteger(n)) throw new HttpError(404, 'not_found');
+  const r = await one(`SELECT ico.texts::jsonb -> $3::int ->> 'logo' AS logo FROM item_icons ico JOIN items i ON i.id = ico.item_id
+    WHERE ${OWNER} AND i.id = $2`, [token, id, n]);
+  const m = /^data:image\/png;base64,(.+)$/.exec(r?.logo || '');
+  if (!m) throw new HttpError(404, 'not_found');
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': FOREVER });
+  res.end(Buffer.from(m[1], 'base64'));
   return undefined;
 });
 
@@ -498,25 +537,29 @@ function coords(lat, lon) {
   return { lat, lon };
 }
 
+// ამინდი და ლიმიტის შემოწმება ერთდროულად მიდის
+const forecastFor = (lat, lon, tz, allowed) => getForecast(lat, lon, tz, allowed).catch(err => {
+  if (err instanceof RateLimitError) throw err;
+  console.error('weather failed:', err.message);
+  throw new HttpError(502, 'weather_failed');
+});
+
 route('GET', '/api/weather', async (req, res, p, query) => {
   const u = await requireUser(req);
   const { lat, lon } = coords(query.get('lat'), query.get('lon'));
-  await limit('weather', { req, userId: u.id });
-  try { return await getForecast(lat, lon, query.get('tz')); }
-  catch (err) { console.error('weather failed:', err.message); throw new HttpError(502, 'weather_failed'); }
+  const allowed = limit('weather', { req, userId: u.id });
+  const [forecast] = await Promise.all([forecastFor(lat, lon, query.get('tz'), allowed), allowed]);
+  return forecast;
 });
 
 route('POST', '/api/outfit', async req => {
-  const u = await requireUser(req);
+  const [u, all] = await userAndItems(req);
   const body = await readJson(req);
   const { lat, lon } = coords(body.lat, body.lon);
-  await limit('ai', { req, userId: u.id });
-  let forecast;
-  try { forecast = await getForecast(lat, lon, body.tz); }
-  catch { throw new HttpError(502, 'weather_failed'); }
+  const allowed = limit('ai', { req, userId: u.id });
+  const [forecast] = await Promise.all([forecastFor(lat, lon, body.tz, allowed), allowed]);
   const day = forecast.next24;
   const occasion = String(body.occasion || 'everyday');
-  const all = (await q(`${ITEM_SELECT} WHERE i.user_id = $1`, [u.id])).map(rowToItem);
   const items = all.filter(i => !i.laundry); // სარეცხში მყოფი ნივთები არ მონაწილეობს
   // სეტიდან ერთი ნივთი სარეცხშია: მხოლოდ ის იცვლება (ან, თუ შემცვლელი არ ჩანს, ახალი სეტი)
   if (body.replace != null) {

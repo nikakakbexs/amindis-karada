@@ -178,6 +178,13 @@ export function templateFor(it) {
   return null;
 }
 
+// ხატულა უკვე მზადაა და ახალი ვერსია არ სჭირდება? (ხატავს pix/icon.js)
+export function iconReady(it) {
+  if (!it.icon_url || !(it.icon_ver > 0) || it.icon_stale) return false;
+  if (templateFor(it)) return it.icon_ver >= tplIconVer(it);
+  return it.icon_ver >= ICON_VERSION || !it.image_url; // ძველი ხატულა ფოტოს გარეშე: გადასახატი აღარაფერია
+}
+
 const hexToRgb = hex => {
   let h = String(hex).replace('#', '');
   if (h.length === 3) h = h.split('').map(c => c + c).join('');

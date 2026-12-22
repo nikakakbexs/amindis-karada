@@ -2,8 +2,6 @@
 // ორი შესაძლო AI: Claude (ANTHROPIC_API_KEY) ან Google Gemini (GEMINI_API_KEY, აქვს უფასო ლიმიტი).
 // არჩევა: AI_PROVIDER=claude|gemini; თუ არ არის მითითებული, გამოიყენება ის, რომლის გასაღებიც არსებობს.
 // გასაღების გარეშე საიტი მაინც მუშაობს: ველებს მომხმარებელი ავსებს, ჩაცმულობას კი წესები არჩევს.
-import Anthropic from '@anthropic-ai/sdk';
-import { GoogleGenAI } from '@google/genai';
 import { templateFor } from './public/garments.js';
 
 export const CATEGORIES = ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'];
@@ -28,6 +26,9 @@ export function aiProvider() {
 export const aiEnabled = () => !!aiProvider();
 
 let claude = null, gemini = null;
+// AI-ს ბიბლიოთეკები დიდია: იტვირთება მხოლოდ მაშინ, როცა AI მართლა გვჭირდება (სხვა მოთხოვნები სწრაფად იწყება)
+const getGemini = async () => (gemini ??= new (await import('@google/genai')).GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' }));
+const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')).default({ timeout: 90000, maxRetries: 1 }));
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
@@ -35,7 +36,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
   const imgs = image ? [image, ...images] : images;
   const provider = aiProvider();
   if (provider === 'gemini') {
-    gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' });
+    await getGemini();
     const parts = [];
     for (const im of imgs) parts.push({ inlineData: { mimeType: im.mediaType, data: im.base64 } });
     parts.push({ text: prompt });
@@ -64,7 +65,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     return res.text;
   }
   if (provider === 'claude') {
-    claude ??= new Anthropic({ timeout: 90000, maxRetries: 1 });
+    await getClaude();
     const content = [];
     for (const im of imgs) content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } });
     content.push({ type: 'text', text: prompt });
@@ -424,7 +425,7 @@ const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-l
 let imageEditOff = process.env.IMAGE_EDIT === '0';
 export async function packshotImage({ image, category, subtype, color }) {
   if (imageEditOff || aiProvider() !== 'gemini') return null;
-  gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: 'v1beta' });
+  await getGemini();
   try {
     const res = await gemini.models.generateContent({
       model: GEMINI_IMAGE_MODEL,
