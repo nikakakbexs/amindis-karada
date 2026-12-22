@@ -143,7 +143,7 @@ function faceBump(x, y, s) {
   d += C.ridge * g2(X, y, 4.4, -26.6, 3.6, 1.1);                                         // წარბის რკალი
   d += C.cheek * g2(X, y, 7.6, -19, 2.4, 2);                                             // ყვრიმალი
   d -= C.cheek * 0.7 * g2(X, y, 7.4, -13.6, 2, 2.4);
-  d += 1.15 * g2(x, y, 0, -12.9, 2.7, 0.75) + 1.05 * g2(x, y, 0, -11.1, 2.3, 0.75) - 0.5 * g2(x, y, 0, -12, 2.8, 0.35); // ტუჩები
+  { const m = C.mouth || 0; d += 1.15 * g2(x, y, 0, m - 12.9, 2.7, 0.75) + 1.05 * g2(x, y, 0, m - 11.1, 2.3, 0.75) - 0.5 * g2(x, y, 0, m - 12, 2.8, 0.35); } // ტუჩები
   d -= 0.8 * g2(x, y, 0, -9.5, 2.8, 0.8);
   d += 1.2 * g2(x, y, 0, C.jaw ? -7.7 : -7, 2.9, 1.5);                                              // ნიკაპი
   return d;
@@ -152,6 +152,11 @@ const flat = (v, r, g, b) => { v.mat = MAT.FLAT; v.c = rgb(r, g, b); };
 const toneAt = (v, k) => { v.ao *= k; };
 function paintFace(v, closed) {
   const { x, y } = v, X = Math.abs(x);
+  if (C.face) { // ნახატივით მშვიდი სახე: პროფილი ნამდვილია, ჩრდილები კი რბილი
+    const a = x / 14, b = (y + 24) / 34, c = (v.z + 1) / 14, l = Math.hypot(a, b, c) || 1, k = 0.72;
+    v.nx = v.nx * (1 - k) + a / l * k; v.ny = v.ny * (1 - k) + b / l * k; v.nz = v.nz * (1 - k) + c / l * k; v.ao = 0.93;
+  }
+  if (C.face) { const f = v.z > 1.5 && C.face[Math.floor(x + 40.5) + ',' + Math.floor(y)]; if (f) typeof f === 'number' ? (v.ao *= f) : flat(v, ...f); return; }
   if (C.jaw) { // ყბის ხაზი ყურიდან ნიკაპამდე: ზემოთ ღია კიდე, ქვემოთ და ლოყის ჩაღრმავებაში ჩრდილი
     const edge = -9.9 + 3.1 * smooth(-5, 9, v.z), q = y - edge;
     if (X > 3) v.ao *= 1 + 0.07 * Math.exp(-(((q + 1.1) / 0.9) ** 2)) - 0.24 * smooth(-0.2, 1, q) - 0.07 * Math.exp(-(((q + 4.2) / 1.6) ** 2)) * smooth(9.5, 5, v.z);
@@ -232,6 +237,7 @@ function paintMane(v) { // კისერზე და მხრებზე �
   v.mat = MAT.HAIR; v.ao = (0.85 + 0.62 * (n - 0.5)) * (v.nz > 0 ? 0.74 : 1) * (1 - 0.12 * smooth(end - 3, end, v.y));
 }
 function hairBump(x, y, s, c, z) {
+  if (C.fringe) return 0;
   if (C.cut === 'back') { const r = Math.hypot(x, z + 1.5) || 1, k = 1.5 * (swept(x, y, z) - 0.5) / r; return [x * k, (z + 1.5) * k]; }
   if (C.waves) { // გრძელი ტალღოვანი თმა შუაში განაყოფით: კულულები გვერდებზე და უკან ეშვება
     const ph = Math.atan2(x, z + 1.5), a = Math.abs(ph), low = smooth(-40, -31, y);
@@ -248,6 +254,14 @@ function hairBump(x, y, s, c, z) {
   return [x * k, (z + 1.5) * k];
 }
 function paintHair(v) {
+  if (C.fringe) { // ქოჩორი: კბილანა კიდე შუბლზე; საფეთქელი, ყურის გარშემო და კეფა ცხრილიდან
+    const pd = phiOf(v.x, v.z), sx = Math.floor(v.x + 40.5), ph = Math.atan2(v.x, v.z + 1.5);
+    const below = (v.z > 0 && sx >= 29 && sx <= 51 ? C.fringe[sx - 29] : C.hairline(pd)[0] + (noise(ph * 9 + 5) - 0.5) * 1.2) - v.y;
+    if (below < 0) { v.skip = true; return; }
+    const k = 1 - 0.06 * smooth(2.5, 0, below); v.x *= k; v.z = (v.z + 1.5) * k - 1.5;
+    v.mat = MAT.HAIR; v.ao = (0.93 - 0.3 * smooth(5, 0.5, below)) * (hash(Math.floor(v.x) * 5.3 + Math.floor(v.y) * 2.9 + Math.floor(v.z) * 7.7) < 0.1 ? 0.84 : 1);
+    return;
+  }
   if (C.cut === 'back') {
     const ph = Math.atan2(v.x, v.z + 1.5), pd = phiOf(v.x, v.z), below = C.hairline(pd)[0] + (noise(ph * 14 + 3) - 0.5) * 0.9 - v.y;
     if (below < 0) { v.skip = true; return; }
@@ -312,6 +326,7 @@ function paintTorso(v) {
   if (brief(v)) { if (z > 0 && X < 0.35 && y > 66) v.ao *= 0.84; if (z < 0 && X < 0.35 && y > 66) v.ao *= 0.8; return; }
   v.ao *= 1 - 0.3 * smooth(16.5, 21.5, X) * smooth(12, 24, y) * (1 - 0.5 * smooth(45, 60, y)); // ხელის ჩრდილი გვერდზე
   v.ao *= 1 - 0.28 * smooth(3, -2, y) * (z > -2 ? 1 : 0.3);
+  if (C.lines) { const k = (z > 0 ? C.lines.front : C.lines.back)[Math.floor(X + 0.5) + ',' + Math.floor(y)]; if (k) v.ao *= k; return; }
   if (z > 0) {
     if (Math.hypot(X - 10.6, (y - 24.4) * 1.15) < 1.15) { v.mat = MAT.LIP; v.ao *= 0.95; }
     if (Math.hypot(x, (y - 54.6) * 0.75) < 0.75) v.ao *= 0.6;
@@ -319,7 +334,7 @@ function paintTorso(v) {
 }
 function legBump() {
   return (x, y, s) => {
-    const u = -(Math.abs(x) + LEG(y)[0]); // + = შიდა მხარე
+    const u = -(Math.abs(x) + C.leg(y)[0]); // + = შიდა მხარე
     if (s > 0) return 1.3 * g2(u, y, 0, 138.6, 2.7, 3) - 0.6 * g2(u, y, 0, 144, 3.6, 1.4) - 0.5 * g2(Math.abs(u), y, 4, 137, 1.2, 3)
       + 0.9 * g2(u, y, 3, 126, 2.4, 6) + 0.7 * g2(u, y, -3, 116, 2.8, 12) + 0.4 * g2(u, 0, 0.6, 0, 0.9, 1) * smooth(146, 152, y) * smooth(190, 180, y);
     return 0.9 * g2(u, y, 2.4, 154, 2.4, 8) + 0.6 * g2(u, y, -2.6, 151, 2.2, 7) - 0.8 * g2(u, y, 0, 140, 3, 3) + 0.6 * g2(u, 0, 0, 0, 1, 1) * smooth(176, 184, y);
@@ -340,13 +355,14 @@ const CHARS = {
     ramp([[20, 25, 48], [27, 35, 66], [35, 46, 86], [44, 58, 106], [54, 71, 126], [66, 86, 146], [82, 104, 166]]),
     ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
     ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]])],
-    head: HEAD, jaw: 0, hair: HAIR, nose: NOSE, hairline: HAIRLINE, torso: TORSO, arm: ARM, eye: EYE, iris: [[58, 36, 26], [112, 74, 46]],
+    head: HEAD, jaw: 0, hair: HAIR, neck: NECK, hand: HAND, thumb: THUMB, leg: LEG, foot: FOOT, nose: NOSE, hairline: HAIRLINE, torso: TORSO, arm: ARM, eye: EYE, iris: [[58, 36, 26], [112, 74, 46]],
     socket: 1.5, ridge: 0.8, nostril: 1.2, noseK: 1, cheek: 0.7, brow: 0.7, smile: 0.055, lips: 1, muscle: 1 },
   2: { ramps: [ramp(SKIN2), ramp(HAIR2),
     ramp([[22, 24, 28], [31, 34, 39], [42, 46, 52], [54, 59, 66], [68, 74, 82], [84, 91, 100], [104, 112, 122]]),
     ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
     ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]]), null, null,
     mixSkin(0.4), ramp(SKIN2.map(([a, b, c]) => [Math.min(255, a + 6), b - 12, c - 9]))],
+    neck: NECK, hand: HAND, thumb: THUMB, leg: LEG, foot: FOOT,
     head: curve([[-41.5, 0.5, -3, -1.5, 0], [-40.6, 4.5, -7.5, -1.5, 5], [-39, 7.6, -10.6, -1.5, 8.2], [-36.5, 10, -13, -1.5, 10.8], [-33, 11.4, -14.6, -1.5, 12.1], [-28, 12, -15.4, -1.5, 12.6], [-23, 12, -14.8, -1, 12.2],
       [-18, 11.7, -12.8, -0.5, 12], [-14, 11, -8.4, -0.4, 11.9], [-11.5, 10.3, -6.2, 0, 11.8], [-9.6, 9.2, -5, 0.8, 11.8], [-8.2, 7.7, -2.6, 2.8, 11.9], [-7, 6, 2.2, 5.8, 11.8], [-6.1, 4.5, 5.6, 8.2, 11.3], [-5.5, 3, 7.2, 9, 10.4]]), jaw: 1,
     hair: curve([[-42.1, 0.8, -3, -1.5, 0.4], [-41.2, 5, -8, -1.5, 5.6], [-39.5, 8.1, -11.2, -1.5, 8.9], [-36.8, 10.6, -13.6, -1.5, 11.4], [-33, 12, -15.2, -1.5, 12.7], [-28, 12.5, -16, -1.5, 13], [-23, 12.4, -15.3, -1, 12.6], [-18, 12, -13.2, -0.5, 12.2], [-13, 11, -9.6, 0, 12], [-9, 9.4, -8.6, 0, 12]]),
@@ -366,6 +382,45 @@ const SWEPT = { cut: 'back', beard: true, ramps: CHARS.b.ramps,
 CHARS.d = { ...CHARS[2], ...SWEPT, mane: { top: -27, end: 0, form: curve([[-27, 12.4, -16.6, -7.5, -6], [-20, 12.5, -16, -7.5, -5.4], [-13, 12, -14.6, -7.5, -4.6], [-7, 11.2, -13.6, -7.5, -4], [-2, 10, -13, -8, -5], [1, 8.4, -12.4, -8.6, -6.4]]) } };
 CHARS.e = { ...CHARS[2], ...SWEPT, mane: { top: -27, end: 10, form: curve([[-27, 12.5, -16.8, -7.5, -6], [-20, 13, -16.6, -7.5, -5.2], [-13, 12.8, -15.4, -7.5, -4.2], [-6, 12.6, -14.6, -7.6, -3.2], [0, 13.4, -14.4, -8, -2.6], [5, 14.2, -14.4, -8.6, -3.4], [11, 13.4, -13.8, -9, -6]]) } };
 CHARS.f = { ...CHARS[2], ...SWEPT, bun: [-31, -18.8, 4.7] };
+// პირვანდელი კაცუნა: წინა ხედი ხელით დახატული სურათია (public/man/body.png...), აქ იგივე კაცის ნამდვილი 3D ფორმაა,
+// რომ გვერდიდან ცხვირი, ტუჩი, ნიკაპი, ყური და კეფა ჰქონდეს. coarse: იგივე მსხვილი პიქსელები, რაც ნახატში
+const FACE = {};
+{
+  const put = (k, c, ...ps) => { for (const [x, y] of ps) FACE[x + ',' + y] = c; }, two = (c, ...ps) => put(0, c, ...ps, ...ps.map(([x, y]) => [80 - x, y]));
+  const H0 = [30, 20, 18], H1 = [52, 34, 26], IR = [86, 62, 44], EW = [246, 244, 240];
+  two(H1, [30, -28], [31, -29], [32, -29], [33, -29], [34, -29], [35, -28], [32, -28], [33, -28]);
+  two(H0, [32, -25], [33, -25], [34, -25]); two(H1, [31, -24]); two(EW, [32, -24], [32, -23]); two(IR, [33, -24], [34, -24], [34, -23]); two([20, 16, 24], [33, -23]);
+  two(0.88, [35, -23], [32, -22], [33, -22], [34, -22]); put(0, [255, 255, 255], [34, -24], [48, -24]);
+  put(0, 0.9, [41, -23], [41, -22], [41, -21], [41, -20], [41, -19], [42, -17], [38, -17], [40, -17]); put(0, 0.76, [41, -18], [39, -17], [41, -17], [40, -16]);
+  put(0, [150, 78, 70], ...[37, 38, 39, 40, 41, 42, 43].map(x => [x, -13])); two(0.78, [36, -14]);
+  put(0, [192, 112, 98], ...[38, 39, 40, 41, 42].map(x => [x, -12])); put(0, 0.9, ...[38, 39, 40, 41, 42].map(x => [x, -10])); two([236, 150, 128], [31, -17], [32, -17]);
+}
+const LINES = { front: {}, back: {} };
+for (let x = 2; x <= 18; x++) LINES.front[x + ',' + (27 + Math.round(((x - 10) / 8) ** 2 * 2))] = 0.78;
+for (let y = 31; y < 54; y++) LINES.front['0,' + y] = 0.9;
+for (const k of ['2,37', '3,37', '2,44', '3,44']) LINES.front[k] = 0.9;
+LINES.front['0,55'] = 0.6; LINES.front['0,56'] = 0.78; for (const k of ['10,7', '9,7', '8,8', '7,8', '6,8']) LINES.front[k] = 0.8;
+for (let y = 8; y < 56; y++) LINES.back['0,' + y] = 0.78;
+for (const k of ['12,18', '13,19', '13,20', '13,21', '12,22', '11,23', '10,24', '9,25', '8,25']) LINES.back[k] = 0.82;
+CHARS.o = { coarse: true, face: FACE, lines: LINES, fringe: [0, 1, 2, 1, 0, 1, 2, 3, 2, 1, 2, 3, 2, 1, 0, 1, 2, 1, 0, 1, 0, 0, 0].map((d, i) => Math.round(-32 + i * 0.1 + d)),
+  ramps: [ramp([[122, 70, 52], [164, 101, 72], [196, 129, 95], [224, 160, 122], [240, 186, 147], [250, 211, 176]]), ramp([[30, 20, 18], [52, 34, 26], [78, 52, 36], [106, 74, 50], [134, 98, 66]]),
+    ramp([[24, 30, 58], [36, 48, 92], [52, 70, 128], [72, 96, 160]]), ramp([[150, 156, 170], [196, 202, 214], [232, 236, 242]]), ramp([[150, 78, 70], [192, 112, 98]])],
+  jaw: 0,
+  head: curve([[-41.5, 0.5, -3, -1.5, 0], [-40.6, 4.5, -7.5, -1.5, 5], [-39, 8, -10.6, -1.5, 8.2], [-36.5, 10.6, -13, -1.5, 10.8], [-33, 12.6, -14.6, -1.5, 12], [-28, 13.8, -15.4, -1.5, 12.5], [-23, 14, -14.8, -1, 12.2],
+    [-18, 13.1, -12.6, -0.5, 12], [-14, 11.6, -8.6, 0, 11.8], [-11, 10, -4.4, 1.5, 11.6], [-8.5, 8.2, -0.4, 4, 11.5], [-6.4, 6.6, 3, 6.4, 11.3], [-4.8, 4.9, 5.2, 8, 10.7], [-3.8, 3, 6.6, 8.4, 9.8]]),
+  hair: curve([[-43.6, 3, -4.6, -1.5, 2.6], [-42.8, 6.6, -8.4, -1.5, 7], [-41.2, 9.8, -12, -1.5, 10.6], [-38.8, 12.4, -14.6, -1.5, 12.8], [-35.5, 14.4, -16.4, -1.5, 14], [-31, 15.3, -17.2, -1.5, 14], [-27, 15.2, -17.2, -1.5, 13.4], [-22, 14.6, -16, -1, 12.8], [-17, 13.2, -13.4, -0.5, 12.4], [-12, 11.2, -10, 0, 12], [-9, 9.6, -8.6, 0, 12]]),
+  hairline: curve([[0, -30], [40, -30], [52, -27], [62, -25.4], [70, -22], [84, -21], [90, -25.6], [112, -26], [124, -20.4], [140, -13.6], [180, -11]]),
+  nose: curve([[-26.5, 0, 1.3], [-24, 0.5, 1.2], [-21, 1.6, 1.2], [-18.8, 2.8, 1.4], [-17.4, 3.1, 1.6], [-16.4, 2.4, 1.7], [-15.6, 0.7, 1.7], [-15, 0, 1.6]]),
+  mouth: -0.4, ear: 2.5, handEnd: 97.4, eye: EYE, iris: null, socket: 1.1, ridge: 0.45, nostril: 0.7, noseK: 1, cheek: 0.4, brow: 0.7, smile: 0, lips: 1, muscle: 0.3,
+  neck: curve([[-16, 7, -9.5, -2, 4], [-9, 7, -8.8, -2.2, 4.4], [-3, 7, -8.6, -2.6, 3.8], [1, 8.4, -8.8, -3, 3.6], [6, 10, -9, -3, 3.6]]),
+  torso: curve([[-3, 7.4, -8, -3, 2.6], [-0.5, 9.6, -8.8, -3, 3.2], [3, 15, -9.8, -2.8, 4.2], [7.3, 21, -10.8, -2.4, 5.6], [9.5, 22.8, -11.2, -2.2, 6.6], [12, 24, -11.6, -2, 7.4], [21, 23.4, -12, -1.5, 9],
+    [30, 22.6, -11.2, -1, 9.2], [40, 21.4, -9.2, -0.4, 8.6], [49, 20, -7.6, 0, 8.4], [57, 19.2, -7.6, 0, 8.6], [66, 20, -10, -1, 8.6], [75, 20.4, -11.4, -2, 8], [84, 20, -10.8, -2, 7.4], [88, 17.6, -8.5, -1.5, 5.5]]),
+  arm: curve([[8.4, -21.6, 2.6, -5, -2.4, 0.2], [9.4, -22, 4.6, -6.6, -2.3, 2], [11.5, -22.4, 6.2, -8, -2.2, 3.8], [16, -22.6, 7, -8.8, -2.2, 4.6], [22, -24.2, 6.4, -8.5, -2.3, 4.2], [30, -26, 5.8, -7.8, -2.4, 3], [37, -27.2, 5.5, -7.2, -2.5, 2.5],
+    [48, -29, 5.2, -6.6, -2, 2.6], [64, -31.4, 4.7, -4.4, 0, 4], [75, -32.8, 4.3, -2.6, 1.4, 5], [82, -33.6, 4, -2, 2.2, 6]]),
+  hand: curve([[79, -33.6, 4, -1.8, 2.2, 5.8], [83, -33.6, 4.6, -1.8, 3, 7.4], [88, -33.7, 4.8, -1.2, 3.6, 8], [92, -33.8, 4.4, -0.4, 3.8, 7.8], [95.4, -33.6, 3.7, 0.4, 4, 7.4], [97.4, -33.5, 2.6, 1.4, 4.2, 6.6]]), thumb: THUMB,
+  leg: curve([[80, -10.3, 10, -11, -2, 7.4], [90, -10.8, 10, -10.2, -1.6, 8], [100, -11.4, 9.6, -9.2, -1.2, 8.2], [112, -12.1, 8.8, -8.1, -0.8, 7.6], [124, -12.8, 8.1, -7, -0.6, 6.6], [133, -13.4, 7.3, -6.4, -0.6, 6], [140, -13.8, 7, -6.4, -0.9, 5.6], [146, -14.1, 7.2, -7.4, -1.4, 4.6],
+    [155, -14.4, 7.6, -8.8, -2, 4], [165, -14.6, 7.1, -8.4, -2, 3.4], [176, -14.8, 6.2, -6.8, -1.8, 3], [186, -14.8, 5.3, -5.6, -1.5, 2.9], [193, -14.8, 5, -5.2, -1.2, 3.2], [198, -14.8, 5.2, -5.4, -1, 4]]),
+  foot: curve([[190, -14.8, 4.6, -4.8, -1, 2.8], [194, -14.8, 5, -5.4, 0, 5.4], [197, -15, 6, -6, 2, 9.4], [200, -15.5, 7.2, -6.8, 5, 14.2], [203, -15.9, 7.8, -7.2, 7, 18], [205.6, -16, 7.8, -7.2, 8, 20], [207, -16, 6.6, -6.8, 8, 19]]) };
 let C = CHARS[1];
 function build() {
   const cl = new Cloud(260000);
@@ -384,13 +439,13 @@ function build() {
     const yc = -22.4, hh = 5.3;
     addPart(cl, PART.EAR, yc - hh, yc + hh, 60, y => {
       const u = (y - yc) / hh, k = Math.sqrt(Math.max(0.02, 1 - u * u)), d = (u > 0.2 ? 2.9 - 1.3 * smooth(0.2, 1, u) : 2.9) * k, zc = -2.6 - 0.9 * u * -1 - 0.4;
-      return [sg * (12.3 + 0.35 * -u), 1.75 * k ** 0.6, zc - d, zc, zc + d];
+      return [sg * (12.3 + (C.ear || 0) + 0.35 * -u), 1.75 * k ** 0.6, zc - d, zc, zc + d];
     }, { n: 2.6, paint: v => {
       const u = (v.y - yc) / hh, zc = -3 + 0.9 * u, q = Math.hypot((v.z - zc - 0.4) / 1.75, (u + 0.08) / 0.62);
-      if (v.x * sg > 12.6) { if (q < 0.55) v.ao = 0.62; else if (q < 1) v.ao = 0.82; }
+      if (v.x * sg > 12.6 + (C.ear || 0)) { if (q < 0.55) v.ao = 0.62; else if (q < 1) v.ao = 0.82; }
     } });
   }
-  addPart(cl, PART.NECK, -15, 4, 90, center(NECK), { bump: (x, y, s) => (s > 0 ? 0.8 * g2(x, y, 0, -4.4, 1.3, 1.5) + 0.5 * g2(Math.abs(x) - 0.28 * (2 - y), 0, 1.4, 0, 0.9, 1) : -0.5 * g2(x, 0, 0, 0, 1.4, 1)),
+  addPart(cl, PART.NECK, -15, 4, 90, center(C.neck), { bump: (x, y, s) => (s > 0 ? 0.8 * g2(x, y, 0, -4.4, 1.3, 1.5) + 0.5 * g2(Math.abs(x) - 0.28 * (2 - y), 0, 1.4, 0, 0.9, 1) : -0.5 * g2(x, 0, 0, 0, 1.4, 1)),
     paint: v => { v.ao = 1 - 0.36 * smooth(3, -4, v.y) * smooth(-5, 0, v.z) - 0.14; if (v.z < -4) v.ao += 0.08; } });
   addPart(cl, PART.TORSO, -2.6, 88, 220, center(C.torso), { n: y => 2.15 + 0.35 * smooth(8, 24, y), bump: torsoBump, paint: paintTorso });
   for (const sg of [-1, 1]) {
@@ -399,27 +454,27 @@ function build() {
       const u = (Math.abs(x) + C.arm(y)[0]); // + = გარეთ
       return s > 0 ? 0.8 * g2(u, y, 0, 31, 2.6, 6) - 0.4 * g2(u, y, 0, 44.5, 2.6, 2) : 0.7 * g2(u, y, 0.5, 27, 2.4, 7) + 0.5 * g2(u, y, 0, 46, 1.6, 1.8);
     }, paint: v => { const inner = -(Math.abs(v.x) + C.arm(v.y)[0]) / 4; v.ao = 1 - 0.2 * smooth(0.2, 1, inner) * smooth(14, 24, v.y); if (v.z < -5.6 && Math.abs(inner) < 0.45 && Math.abs(v.y - 46) < 0.5) v.ao *= 0.88; } });
-    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 80.5, 99.8, 70, m(HAND), { n: 2.4, paint: v => {
-      const k = (v.z - HAND(v.y)[2]) / (HAND(v.y)[4] - HAND(v.y)[2]); // თითებს შორის ხაზები
+    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 80.5, C.handEnd || 99.8, 70, m(C.hand), { n: 2.4, paint: v => {
+      const k = (v.z - C.hand(v.y)[2]) / (C.hand(v.y)[4] - C.hand(v.y)[2]); // თითებს შორის ხაზები
       if (v.y > 90) for (const q of [0.27, 0.5, 0.73]) if (Math.abs(k - q) < 0.045) v.ao = 0.66;
       if (v.y > 89 && v.y < 90 && k > 0.12 && k < 0.88) v.ao *= 0.92;
     } });
-    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 81, 92.4, 40, m(THUMB), { paint: v => { v.ao = 0.97; } });
-    addPart(cl, L ? PART.LEG_L : PART.LEG_R, 80, 197, 110, m(LEG), { n: 2.1, bump: legBump(), paint: v => {
-      const inner = -(Math.abs(v.x) + LEG(v.y)[0]) / 8;
+    addPart(cl, L ? PART.ARM_L : PART.ARM_R, 81, 92.4, 40, m(C.thumb), { paint: v => { v.ao = 0.97; } });
+    addPart(cl, L ? PART.LEG_L : PART.LEG_R, 80, 197, 110, m(C.leg), { n: 2.1, bump: legBump(), paint: v => {
+      const inner = -(Math.abs(v.x) + C.leg(v.y)[0]) / 8;
       if (!brief(v)) { v.ao = 1 - 0.18 * smooth(98, 91, v.y); if (v.z < 0 && Math.abs(v.y - 140) < 0.5 && Math.abs(inner) < 0.34) v.ao *= 0.82; }
       v.ao *= 1 - 0.26 * smooth(0.25, 1, inner) * smooth(150, 110, v.y);
     } });
-    addPart(cl, L ? PART.FOOT_L : PART.FOOT_R, 192, 206.6, 90, m(FOOT), { n: 2.3, bump: (x, y, s) => {
-      const u = (Math.abs(x) + FOOT(y)[0]); // დიდი თითი შიგნით უფრო წინაა
+    addPart(cl, L ? PART.FOOT_L : PART.FOOT_R, 192, 206.6, 90, m(C.foot), { n: 2.3, bump: (x, y, s) => {
+      const u = (Math.abs(x) + C.foot(y)[0]); // დიდი თითი შიგნით უფრო წინაა
       return s > 0 ? -0.35 * (u + 5) * smooth(198, 203, y) * smooth(-3, 6, u) + 0.8 * g2(u, y, -2.6, 197, 1.4, 3) : 0;
     }, paint: v => {
-      const u = Math.abs(v.x) + FOOT(v.y)[0];
+      const u = Math.abs(v.x) + C.foot(v.y)[0];
       if (v.y > 201.5 && v.z > 10 && v.nz > 0.35) for (const q of [-2.2, 0, 1.9, 3.7]) if (Math.abs(u - q) < 0.24) v.ao = 0.7;
       if (Math.hypot(Math.abs(Math.abs(v.x) - 14.9) - 4.2, v.y - 194) < 1) v.ao = 1.06;
     } });
   }
-  cl.ramps = C.ramps;
+  cl.ramps = C.ramps; cl.coarse = C.coarse;
   return cl;
 }
 const bodies = {};
@@ -459,6 +514,12 @@ export function render(m, deg, buf) {
     }
     px = sx; pd = d;
   }
+  if (m.coarse) for (let y = 0; y < RH; y += S) for (let q = 0; q < RW; q += S) { // მსხვილი პიქსელები: SxS უჯრა = ყველაზე წინა წერტილი
+    let n = 0, best = -1;
+    for (let k = 0; k < S * S; k++) { const p = (y + (k / S | 0)) * RW + q + k % S; if (idx[p] >= 0) { n++; if (best < 0 || zb[p] > zb[best]) best = p; } }
+    const i = n * 2 >= S * S ? idx[best] : -1, d = best < 0 ? -1e9 : zb[best];
+    for (let k = 0; k < S * S; k++) { const p = (y + (k / S | 0)) * RW + q + k % S; idx[p] = i; zb[p] = i < 0 ? -1e9 : d; }
+  }
   const clothK = Math.min(1, Math.abs(s) * 1.4), cols = Math.abs(s) > 0.26 ? m.c2 : m.c;
   for (let o = 0; o < out.length; o++) {
     const i = idx[o]; if (i < 0) continue;
@@ -474,13 +535,13 @@ export function render(m, deg, buf) {
     out[o] = R[clamp(Math.round((v - 0.1) / 0.84 * (R.length - 1)), 0, R.length - 1)];
   }
   // კონტურები: გარე კიდე; შიგნით, სადაც ერთი ნაწილი მეორის წინ დგას (ხელი ტანის წინ, ყბა კისრის წინ, ტანსაცმლის კიდე)
-  const lid = m.lid, edge = [];
-  for (let y = 0; y < RH; y++) for (let q = 0; q < RW; q++) {
+  const lid = m.lid, edge = [], G = m.coarse ? S : 1;
+  for (let y = 0; y < RH; y += G) for (let q = 0; q < RW; q += G) {
     const o = y * RW + q, i = idx[o]; if (i < 0) continue;
     const li = lid[i], cloth = li >= 2 && li < 255;
     let hit = 0;
     for (let k = 0; k < 4 && hit < 2; k++) {
-      const on = k === 0 ? q > 0 : k === 1 ? q < RW - 1 : k === 2 ? y > 0 : y < RH - 1, p = on ? o + (k === 0 ? -1 : k === 1 ? 1 : k === 2 ? -RW : RW) : -1, j = p < 0 ? -1 : idx[p];
+      const on = k === 0 ? q > 0 : k === 1 ? q < RW - G : k === 2 ? y > 0 : y < RH - G, p = on ? o + G * (k === 0 ? -1 : k === 1 ? 1 : k === 2 ? -RW : RW) : -1, j = p < 0 ? -1 : idx[p];
       if (j < 0) { hit = 2; break; }
       const lj = lid[j];
       if (cloth && lj < li) hit = 2;                                                   // ტანსაცმლის კიდე
@@ -489,6 +550,9 @@ export function render(m, deg, buf) {
     if (hit) edge.push(o, hit, i);
   }
   const dark = (p, k) => ((p & 0xff000000) | (Math.round((p >> 16 & 255) * k) << 16) | (Math.round((p >> 8 & 255) * k) << 8) | Math.round((p & 255) * k)) >>> 0;
-  for (let e = 0; e < edge.length; e += 3) out[edge[e]] = edge[e + 1] === 2 ? LINE[m.mat[edge[e + 2]]] : dark(out[edge[e]], m.mat[edge[e + 2]] === MAT.CLOTH ? 0.45 : 0.6);
+  for (let e = 0; e < edge.length; e += 3) {
+    const o = edge[e], c = edge[e + 1] === 2 ? (m.coarse ? LINE[MAT.CLOTH] : LINE[m.mat[edge[e + 2]]]) : dark(out[o], m.mat[edge[e + 2]] === MAT.CLOTH ? 0.45 : 0.6);
+    for (let k = 0; k < G * G; k++) out[o + (k / G | 0) * RW + k % G] = c;
+  }
   return out;
 }
