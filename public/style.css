@@ -426,12 +426,14 @@ dialog.confirm.closing::backdrop { animation: cf-fade .18s ease-in reverse forwa
   background: #bfe2fb url(/man/head.png) -56px -1px / 174px auto no-repeat; image-rendering: pixelated; }
 .is-modal .tour-body { flex-direction: column; align-items: center; text-align: center; padding: 24px 24px 0; }
 .is-modal .tour-face { width: 128px; height: 128px; background-size: 348px auto; background-position: -111px -3px; }
+.is-modal .tour-text { width: 100%; }
 .is-modal .tour-text b { font-size: 1.25rem; }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 16px; }
 .is-modal .tour-actions { flex-direction: column-reverse; align-items: stretch; gap: 6px; padding: 20px 24px 18px; }
 .tour-actions .tour-next { padding: 10px 20px; }
 .tour-bubble .tour-skip { background: none; color: var(--muted); font-weight: 500; padding: 10px 4px; }
-.tour-tap { font-weight: 600; font-size: .92rem; }
+.tour-look { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.tour-look img { flex: 0 1 76px; min-width: 0; width: 76px; height: 84px; padding: 6px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .tour.waiting .tour-bubble { left: auto; right: 12px; top: calc(66px + env(safe-area-inset-top)); width: auto; display: flex; align-items: center; gap: 10px;
   padding: 2px 14px; border-radius: 999px; font-size: .9rem; }
 .tour.waiting .spinner { width: 16px; height: 16px; }

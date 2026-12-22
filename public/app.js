@@ -2,7 +2,7 @@ import { templateFor, watchGarments, tplIconVer, furFor, iconReady } from './gar
 import { manHtml, dressMan, setColors } from './pxman.js';
 import { attach3d } from './man3d.js';
 import { mountLandscape, dayPhase, seasonOf } from './landscape.js';
-import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor } from './tour.js';
+import { setupTour, startTour, stopTour, tourActive, afterWelcome, apiFor, tourOutfits } from './tour.js';
 import { SAMPLE_ITEM } from './tour-sample.js';
 
 // ფოტოების დამუშავება დიდი კოდია და მხოლოდ ხატვისას გვჭირდება: ცალკე იტვირთება, როცა გვერდი უკვე ჩანს
@@ -505,13 +505,14 @@ async function dressUp(box) {
     let r = box.result;
     if (!r || box.pick + 1 >= r.outfits.length) {
       btn.innerHTML = `<span class="spinner"></span> ${t('thinking')}`;
-      const [res] = await Promise.all([api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion }), loadItems()]);
+      const demo = await tourOutfits(); // ტუტორიალი: მზა სატესტო ლუქი
+      const [res] = demo ? [demo] : await Promise.all([api('POST', '/api/outfit', { ...state.coords, tz: TZ, occasion: state.occasion }), loadItems()]);
       r = box.result = { ...res, outfits: res.outfits || [], total: state.items.length };
       box.pick = -1;
     }
     box.pick += 1;
     const o = r.outfits[box.pick];
-    const byId = new Map(state.items.map(i => [i.id, i]));
+    const byId = new Map([...state.items, ...(r.demo || [])].map(i => [i.id, i]));
     if (r.hints?.empty || !o) {
       box.result = null;
       out.innerHTML = `<div class="card stack"><p>${t(r.hints?.all_laundry ? 'all_laundry' : r.total ? 'not_enough' : 'empty_wardrobe')}</p>
@@ -520,7 +521,7 @@ async function dressUp(box) {
       return;
     }
     const set = o.item_ids.map(id => byId.get(id)).filter(Boolean);
-    const missing = needIcon(set);
+    const missing = r.demo ? [] : needIcon(set);
     if (missing.length) await iconsFor(missing, (i, total) => {
       btn.innerHTML = `<span class="spinner"></span> ${t('drawing_progress', { n: i + 1, total })}`;
     });
@@ -528,7 +529,7 @@ async function dressUp(box) {
     btn.innerHTML = `<span class="spinner"></span> ${t('dressing')}`;
     out.innerHTML = '';
     box.worn = set;
-    state.outfit = { ids: set.map(i => i.id), title: o.title || '' }; // გარდერობში გადასვლისას იგივე სეტი გაჰყვება
+    if (!r.demo) state.outfit = { ids: set.map(i => i.id), title: o.title || '' }; // გარდერობში გადასვლისას იგივე სეტი გაჰყვება
     if (innerWidth < 820) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await dressMan(man, set, { stage });
     man.classList.remove('hop'); void man.offsetWidth; man.classList.add('hop');
@@ -960,7 +961,7 @@ async function start() {
   state.dict = await (await (state.lang === 'ka' && boot.dict || fetch(`/i18n/${state.lang}.json`))).json();
   document.documentElement.lang = state.lang;
   applyT();
-  setupTour({ state, t, esc, api, toast, reload: router });
+  setupTour({ state, t, esc, api, toast, reload: router, photo, loadItems });
   $('#help').title = t('tour_replay'); $('#help').setAttribute('aria-label', t('tour_replay'));
   $('#help').onclick = async () => { // ტუტორიალის თავიდან ნახვა
     try { await api('POST', '/api/tutorial', { active: true }); } catch (e) { toast(errText(e)); return; }

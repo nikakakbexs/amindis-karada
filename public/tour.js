@@ -1,9 +1,9 @@
 // ტუტორიალი ახალი მომხმარებლისთვის: კაცუნა თვითონ აჩვენებს საიტს და სატესტო მაისურს ატვირთვინებს.
 // მთლიანად ჩვეულებრივი კოდია, AI არ ირთვება: სატესტო მაისურის „ამოცნობის“ პასუხი აქვე წერია (SAMPLE).
 // ნაბიჯი ან „შემდეგ“ ღილაკით გადადის, ან მაშინ, როცა მომხმარებელი განათებულ ადგილს დააჭერს და შედეგი გამოჩნდება.
-import { SAMPLE_CHECK } from './tour-sample.js';
+import { SAMPLE_CHECK, sampleLook } from './tour-sample.js';
 
-let deps = null;   // { state, t, esc, api, toast, reload } (app.js)
+let deps = null;   // { state, t, esc, api, toast, reload, photo, loadItems } (app.js)
 let run = null;    // მიმდინარე ტუტორიალი, null = გამორთულია
 const $ = s => document.querySelector(s);
 const route = () => (location.hash.split('/')[1] || 'today');
@@ -21,8 +21,27 @@ export const apiFor = (it, api) => it.source !== 'tutorial' ? api : async (metho
   return api(method, url, body);
 };
 
+// სატესტო ლუქი ახლანდელი ტემპერატურით (tour-sample.js). null = ამინდი ჯერ არ ვიცით
+function look() {
+  const { state, t } = deps, f = state.forecast;
+  if (!f) return null;
+  const temp = Math.round(f.current.temp), { kind, items } = sampleLook(temp, testItem());
+  return { temp, kind: t(`tour_look_${kind}`), items: items.map(i => (i.key ? { ...i, name: t(`tour_item_${i.key}`) } : i)) };
+}
+// „ტანსაცმლის არჩევა“ ტუტორიალის დროს: სერვერის (და AI-ს) მაგივრად პასუხს აქედან იღებს (app.js dressUp)
+export async function tourOutfits() {
+  if (run?.step.id !== 'pick') return null;
+  if (!testItem()) await deps.loadItems(); // გვერდი თავიდან გაიხსნა
+  const l = look(), day = deps.state.forecast?.next24;
+  if (!l) return null;
+  await new Promise(ok => setTimeout(ok, 700));
+  return { demo: l.items, by: 'rules', hints: { need_waterproof: day.rain_chance >= 50 && day.condition !== 'snow' },
+    outfits: [{ item_ids: l.items.map(i => i.id), title: deps.t('tour_look_name', { kind: l.kind }), reason: deps.t('tour_look_reason', l) }] };
+}
+
 // ---------- ნაბიჯები ----------
 // target: რა უნდა განათდეს (null = ჯერ არ ჩანს, ველოდებით); hit: რაზე შეიძლება დაჭერა; advance: როდის გადავიდეს შემდეგზე
+// skip: ნაბიჯი საერთოდ არ გვჭირდება; vars: ტექსტში ჩასასმელი; extra: დამატებითი HTML ტექსტის ქვეშ
 // save: აქედან გაგრძელდება გვერდის თავიდან გახსნისას; settle: რამდენი მწ დაველოდოთ ანიმაციას
 const STEPS = [
   { id: 'welcome', route: 'today', save: true, modal: true, next: 'tour_start' },
@@ -41,7 +60,14 @@ const STEPS = [
   { id: 'wear', route: 'wardrobe', save: true, target: () => testItem() && $('#scene .pxman') && $(`.item .ph[data-id="${testItem().id}"]`), hit: true,
     advance: () => $('.item.worn'), back: () => $('#items .item, #items .empty-note') && !testItem() && 'mode' },
   { id: 'worn', route: 'wardrobe', target: () => $('#scene .pxman.dressed') && $('#scene .scene'), next: 'tour_next', settle: 1500 },
-  { id: 'finish', route: 'wardrobe', modal: true, next: 'tour_finish_btn' },
+  { id: 'look', route: 'wardrobe', modal: true, next: 'tour_look_btn', skip: () => !look(), vars: look,
+    extra: () => `<div class="tour-look">${look().items.map(i => deps.photo(i)).join('')}</div>` },
+  { id: 'pick', route: 'today', save: true, target: () => $('#scene .pxman') && $('#dress'), hit: true, optional: () => $('#wx .error'),
+    advance: () => $('#dress:disabled') },
+  { id: 'picked', route: 'today', target: () => $('#dressed .outfit') && $('#scene .scene'), next: 'tour_next', settle: 900,
+    optional: () => $('#wx .error, #dressed .error') },
+  { id: 'tip', route: 'today', modal: true, next: 'tour_next' },
+  { id: 'finish', route: 'today', modal: true, next: 'tour_finish_btn' },
 ];
 
 // ატვირთვის გვერდზე ვამატებთ სატესტო მაისურის ღილაკს (მხოლოდ ტუტორიალის დროს)
@@ -92,7 +118,7 @@ export function stopTour() {
 async function endTour(skipped) {
   localStorage.removeItem(placeKey());
   stopTour();
-  const hadItem = !!testItem();
+  const hadItem = !!testItem() || !!$('#dressed .outfit');
   deps.state.user.tutorial = false;
   deps.state.items = deps.state.items.filter(i => i.source !== 'tutorial');
   try { await deps.api('POST', '/api/tutorial', { active: false }); }
@@ -104,6 +130,7 @@ async function endTour(skipped) {
 }
 
 function go(i) {
+  while (STEPS[i]?.skip?.()) i++;
   if (i >= STEPS.length) { endTour(false); return; }
   const s = STEPS[i];
   if (i > 0) run.passWelcome();
@@ -168,9 +195,9 @@ function render() {
     const bar = `<div class="tour-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${i + 1}"><i style="width:${(i + 1) / STEPS.length * 100}%"></i></div>`;
     const geo = s.id === 'welcome' && !state.coords && !localStorage.getItem('coords') ? `<p class="tour-geo small">📍 ${t('tour_geo')}</p>` : '';
     bubble.innerHTML = `${bar}<div class="tour-body"><span class="tour-face" aria-hidden="true"></span>
-      <div class="tour-text"><b>${esc(t(`tour_${s.id}_title`, { name: state.user.name }))}</b><p>${esc(t(`tour_${s.id}`))}</p>${geo}</div></div>
+      <div class="tour-text"><b>${esc(t(`tour_${s.id}_title`, { name: state.user.name }))}</b><p>${esc(t(`tour_${s.id}`, s.vars?.()))}</p>${geo}${s.extra?.() || ''}</div></div>
       <div class="tour-actions">${s.id === 'finish' ? '' : skip}
-        ${s.next ? `<button type="button" class="tour-next">${t(s.next)}</button>` : `<span class="tour-tap">👆 ${t('tour_tap')}</span>`}</div>`;
+        ${s.next ? `<button type="button" class="tour-next">${t(s.next)}</button>` : ''}</div>`;
   }
   const sk = bubble.querySelector('.tour-skip'), nx = bubble.querySelector('.tour-next');
   if (sk) sk.onclick = () => endTour(true);
