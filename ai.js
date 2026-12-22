@@ -367,7 +367,7 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
   return { keep, packshot: ok(r.packshot).filter(i => keep.includes(i)) };
 }
 
-const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'box_2d'],
+const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'fur', 'hood', 'seams', 'hem', 'plain', 'fabric', 'fur_color', 'fur_name', 'lining', 'kind', 'box_2d'],
   properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, hood: { type: 'boolean' }, seams: { type: 'integer' }, hem: { type: 'string', enum: ['', 'waist', 'hip', 'thigh', 'knee'] }, plain: { type: 'boolean' }, fabric: { type: 'string' }, fur_color: { type: 'string' }, fur_name: { type: 'string', enum: ['', 'white', 'cream', 'beige', 'grey', 'brown', 'black', 'other'] }, lining: { type: 'string' }, kind: { type: 'string' }, side: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
@@ -441,8 +441,8 @@ export async function garmentBox({ image, category, subtype, color }) {
   // ნივთის ნამდვილი ფერები: დახრილად ან რთულ ფონზე გადაღებულ ფოტოზე ბრაუზერი ადგილით ვერ ხვდება, სად არის ბეწვი და სარჩული
   const hexOk = v => (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
   const look = hexOk(r.fabric) ? { plain: r.plain === true, fabric: hexOk(r.fabric), fur: hexOk(r.fur_color), furName: r.fur_name || undefined, lining: hexOk(r.lining) } : undefined;
-  // კაპიუშონიანი დაბმული ქურთუკი: AI მას ხშირად „პარკას“ ეძახის, ამიტომ სახელს კი არა, ნაკერებს ვენდობით
-  if (r.hood === true && (/^(puffer|hooded)$/i.test(r.kind) || (/^parka$/i.test(r.kind) && r.seams >= 2 && r.hem !== 'knee'))) r.kind = 'hooded';
+  // კაპიუშონიანი დაბმული ქურთუკი: AI მას ხშირად „პარკას“ ეძახის, ამიტომ სახელს კი არა, სიგრძეს (თეძომდე) და ნაკერებს ვენდობით
+  if (r.hood === true && (/^(puffer|hooded)$/i.test(r.kind) || (/^parka$/i.test(r.kind) && (r.hem === 'hip' || r.hem === 'waist' || (r.seams >= 2 && r.hem !== 'knee'))))) r.kind = 'hooded';
   return { found: !!r.found, worn: !!r.worn, hood: r.hood === true, seams: r.seams, hem: r.hem, look, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, kind: typeof r.kind === 'string' ? r.kind.toLowerCase().trim() : '', side: typeof r.side === 'boolean' ? r.side : undefined, box: valid ? b : null, texts, graphics };
 }
 
