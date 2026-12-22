@@ -8,8 +8,8 @@ export const S = 2, RW = MW * S, RH = MH * S; // S: რამდენი წვ
 
 const rgb = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const ramp = a => Uint32Array.from(a.map(c => rgb(...c)));
-export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, LIP: 4, FLAT: 5, CLOTH: 6, BEARD: 7 };
-const LINE = [rgb(66, 32, 30), rgb(18, 11, 12), rgb(15, 18, 36), rgb(70, 74, 92), rgb(66, 32, 30), rgb(66, 32, 30), rgb(26, 22, 37), rgb(66, 32, 30)];
+export const MAT = { SKIN: 0, HAIR: 1, BRIEF: 2, BAND: 3, LIP: 4, FLAT: 5, CLOTH: 6, BEARD: 7, BLUSH: 8 };
+const LINE = [rgb(66, 32, 30), rgb(18, 11, 12), rgb(15, 18, 36), rgb(70, 74, 92), rgb(66, 32, 30), rgb(66, 32, 30), rgb(26, 22, 37), rgb(66, 32, 30), rgb(66, 32, 30)];
 
 // ---------- დამხმარე ----------
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -137,10 +137,10 @@ function faceBump(x, y, s) {
   const X = Math.abs(x);
   let d = 0;
   const [h, w] = C.nose(y); d += C.noseK * h * Math.exp(-((x / w) ** 2) / 2);
-  d += 1.2 * g2(X, y, 2.1, -16.6, 0.85, 0.8);                                        // ნესტოები
-  d -= 1.5 * g2(X, y, 4.9, -23.6, 2.6, 1.7);                                         // თვალის ფოსო
+  d += C.nostril * g2(X, y, 2.1, -16.6, 0.85, 0.8);                                        // ნესტოები
+  d -= C.socket * g2(X, y, 4.9, -23.6, 2.6, 1.7);                                         // თვალის ფოსო
   d += 0.9 * g2(X, y, C.eye.x, C.eye.y, 1.8, 1.1);                                       // თვალის კაკალი
-  d += 0.8 * g2(X, y, 4.4, -26.6, 3.6, 1.1);                                         // წარბის რკალი
+  d += C.ridge * g2(X, y, 4.4, -26.6, 3.6, 1.1);                                         // წარბის რკალი
   d += C.cheek * g2(X, y, 7.6, -19, 2.4, 2);                                             // ყვრიმალი
   d -= C.cheek * 0.7 * g2(X, y, 7.4, -13.6, 2, 2.4);
   d += 1.15 * g2(x, y, 0, -12.9, 2.7, 0.75) + 1.05 * g2(x, y, 0, -11.1, 2.3, 0.75) - 0.5 * g2(x, y, 0, -12, 2.8, 0.35); // ტუჩები
@@ -154,12 +154,12 @@ function paintFace(v, closed) {
   const { x, y } = v, X = Math.abs(x);
   if (v.z < 2) { v.ao *= 0.97; if (C.beard && v.z > -3.2) beard(v, X); return; }
   // წარბი
-  const by = -27.1 + 0.05 * (X - 5) ** 2 - 0.05 * (X - 2.4), bt = C.brow - 0.07 * Math.max(0, X - 5);
+  const by = C.happy ? -28.1 + 0.085 * (X - 5.6) ** 2 - 0.02 * (X - 5) : -27.1 + 0.05 * (X - 5) ** 2 - 0.05 * (X - 2.4), bt = C.brow - 0.07 * Math.max(0, X - 5);
   if (X > 2.1 && X < 8.6 && Math.abs(y - by) < bt) { v.mat = MAT.HAIR; v.ao = 0.62; return; }
   // თვალი: ნუშისებრი, ზედა წამწამი მუქია
   const u = (X - C.eye.x) / C.eye.w;
   if (Math.abs(u) < 1.12) {
-    const k = Math.max(0, 1 - u * u), up = C.eye.y - C.eye.h * Math.sqrt(k) - 0.12 * u, lo = C.eye.y + C.eye.h * 0.72 * k;
+    const k = Math.max(0, 1 - u * u), up = C.eye.y - C.eye.h * Math.sqrt(k) - 0.12 * u, lo = C.eye.y + C.eye.h * (C.happy ? 0.5 : 0.72) * k; // ღიმილისას ქვედა ქუთუთო აწეულია
     if (closed) {
       if (y > up - 0.3 && y < lo + 0.6) { toneAt(v, 0.92); if (Math.abs(y - lo) < 0.3) flat(v, 70, 38, 32); }
     } else if (Math.abs(u) < 1.05 && y >= up - 0.55 && y < up + 0.1) flat(v, 34, 20, 20);
@@ -172,6 +172,7 @@ function paintFace(v, closed) {
     } else if (y > lo && y < lo + 0.5) toneAt(v, 0.86);
     else if (y > up - 1.4 && y < up - 0.8) toneAt(v, 0.88); // ქუთუთოს ნაკეცი
   }
+  if (C.happy) { smile(v, X); return; }
   // ნესტო, ტუჩები
   if (X > 0.7 && X < 2.1 && y > -15.95 && y < -15.3) { flat(v, 92, 46, 40); return; }
   const lw = 3.7, my = y + C.smile * X * X; // პირის კუთხეები ოდნავ აწეულია
@@ -184,10 +185,26 @@ function paintFace(v, closed) {
   // წვერის მსუბუქი ჩრდილი ყბაზე
   if (C.beard) { if (v.mat === MAT.SKIN) beard(v, X); } else v.ao *= 1 - 0.07 * smooth(-15, -10, y) * smooth(1.5, 5, X);
 }
+// ღიმილიანი სახე: პირის კუთხეები ზემოთ, კბილები ჩანს, თვალის კუთხეში პატარა ნაოჭი, ლოყები ოდნავ ვარდისფერი
+function smile(v, X) {
+  const { y } = v;
+  if (X > 0.8 && X < 1.9 && y > -15.6 && y < -15) { toneAt(v, 0.66); return; }
+  const lw = 5, my = y + 0.095 * X * X, e = Math.max(0, 1 - (X / lw) ** 2);
+  if (X < lw) {
+    const a = -12.3, b = a + 1.75 * Math.sqrt(e), top = a - 0.85 * e + 0.25 * Math.exp(-((X / 0.6) ** 2)), bot = b + 1.05 * e;
+    if (my > a && my < b) { X > 4.1 ? flat(v, 120, 62, 56) : flat(v, ...(my < a + 0.45 ? [216, 206, 200] : [247, 244, 239])); return; }
+    if (my > a - 0.3 && my <= a) { flat(v, 128, 66, 60); return; }
+    if (my > top && my < bot) { v.mat = MAT.LIP; return; }
+  }
+  if (Math.hypot((X - 5.7) / 0.5, (y + 14.6) / 1.1) < 1) toneAt(v, 0.88);                        // ღიმილის ნაოჭი
+  if (X > 8.3 && X < 9.6 && (Math.abs(y + 23.9 + 0.3 * (X - 8.3)) < 0.26 || Math.abs(y + 22.7 - 0.3 * (X - 8.3)) < 0.26)) toneAt(v, 0.9);
+  if (v.mat === MAT.SKIN && g2(X, y, 7.6, -18.4, 1.7, 1.2) > 0.6) v.mat = MAT.BLUSH;
+  if (C.beard) { if (v.mat === MAT.SKIN) beard(v, X); } else v.ao *= 1 - 0.05 * smooth(-14, -9, y) * smooth(2, 6, X);
+}
 // მოკლე, მოვლილი წვერი: ლოყის ხაზი საფეთქლიდან პირის კუთხემდე, ულვაში, ნიკაპი; კიდე უსწორმასწოროა
 function beard(v, X) {
   const { x, y } = v, e = (noise(x * 3.1 + 50) - 0.5) * 0.7;
-  const line = -12.2 - 0.9 * (X - 4.4) + e, jaw = X > 4.4 && y > line && hash(Math.round(x * 2) * 7.3 + Math.round(y * 2) * 3.1) < (y - line + 0.25) / 1.3, // ლოყის ხაზი თანდათან მეჩხერდება
+  const line = -11.6 - (C.happy ? 0.62 : 0.9) * (X - 4.4) - 5 * smooth(10, 11.6, X) + e, jaw = X > 4.4 && y > line && hash(Math.round(x * 2) * 7.3 + Math.round(y * 2) * 3.1) < (y - line + 0.25) / 1.3, // ლოყის ხაზი თანდათან მეჩხერდება
     chin = y > -9.3 + e * 0.6 && (X > 1 || y > -8.6), lip = y > -14.7 + 0.12 * X && y < -12.9 && X > 0.5 && X < 4.6, corner = X > 3.7 && X <= 4.4 && y > -14.2;
   if (!(jaw || chin || lip || corner)) return;
   v.mat = MAT.BEARD; v.ao *= 0.93 + 0.14 * noise(x * 4.3 + y * 1.7 + 90);
@@ -204,10 +221,11 @@ function hairBump(x, y, s, c, z) {
     const part = -1.3 * Math.exp(-(((ph + 0.16) / 0.1) ** 2)) * smooth(12, 4, -z) * smooth(-31, -36, y), k = (w + part) / (Math.hypot(x, z + 1.5) || 1);
     return [x * k, (z + 1.5) * k];
   }
+  if (C.cut === 'buzz') { const k = 1 + 0.012 * (hash(Math.round(x * 2) * 3.7 + Math.round(y * 2) * 9.1 + Math.round(z)) - 0.5); return [x * (k - 1), (z + 1.5) * (k - 1)]; }
   const ph = Math.atan2(x, z + 1.5), top = smooth(-29, -37, y), front = smooth(75, 20, Math.abs(ph) * 180 / Math.PI);
   // ღერები: ზემოთ გვერდზე გადავარცხნილი ტალღები, გვერდებზე მოკლე
   const w = (noise(ph * 5 + y * 0.22 + 40) - 0.5) * 1.5 * top + (noise(ph * 13 + y * 0.5 + 9) - 0.5) * (0.35 + 0.5 * top);
-  const q = front * smooth(-33.5, -37, y) * (0.8 + 0.5 * Math.sin(ph * 2.2 + 0.7)); // ქოჩორი
+  const q = front * smooth(-33.5, -37, y) * (C.cut ? 0.15 : 0.8 + 0.5 * Math.sin(ph * 2.2 + 0.7)); // ქოჩორი
   const r = Math.hypot(x, z + 1.5) || 1, k = (w + q) / r;
   return [x * k, (z + 1.5) * k];
 }
@@ -223,14 +241,19 @@ function paintHair(v) {
     return;
   }
   const ph = Math.atan2(v.x, v.z + 1.5), pd = phiOf(v.x, v.z), front = pd < 48;
-  const jag = front ? (noise(ph * 9 + 3) - 0.5) * 2.6 + 0.8 * Math.sin(ph * 1.6 + 0.4) : (noise(ph * 16 + 5) - 0.5) * 0.9;
+  const buzz = C.cut === 'buzz', jag = buzz ? (noise(ph * 22 + 5) - 0.5) * 0.7 : C.cut && front ? (noise(ph * 13 + 3) - 0.5) * 1.9 : front ? (noise(ph * 9 + 3) - 0.5) * 2.6 + 0.8 * Math.sin(ph * 1.6 + 0.4) : (noise(ph * 16 + 5) - 0.5) * 0.9;
   const line = C.hairline(pd)[0] + jag, below = line - v.y;
   if (below < 0) { v.skip = true; return; }
-  { const k = 1 - (front ? 0.07 : 0.035) * smooth(2.4, 0, below); v.x *= k; v.z = (v.z + 1.5) * k - 1.5; } // კიდესთან თხელია
+  { const k = 1 - (buzz ? 0.03 : front ? 0.07 : 0.035) * smooth(2.4, 0, below); v.x *= k; v.z = (v.z + 1.5) * k - 1.5; } // კიდესთან თხელია
   v.mat = MAT.HAIR;
   const side = smooth(50, 72, pd), fade = side * smooth(-28, -14, v.y); // საფეთქელზე და კეფაზე მოკლეა (ღია)
   const strand = noise(ph * 17 + v.y * (front ? 0.55 : 0.3) + 70);
   v.ao = (0.86 + 0.3 * (strand - 0.5) + 0.1 * smooth(-35, -41, v.y)) * (front ? 0.8 + 0.2 * smooth(0, 2.2, below) : 1) + 0.12 * fade;
+  if (C.cut) { // მოკლე შეჭრა: გვერდებზე თანდათან მოკლდება და კანი გამოჩნდება
+    const dot = hash(Math.round(v.x * 2) * 5.3 + Math.round(v.y * 2) * 2.9 + Math.round(v.z * 2) * 7.7);
+    if (buzz) v.ao = 0.78 + 0.16 * (dot - 0.5) + 0.08 * smooth(-34, -41, v.y);
+    if (dot < smooth(-33, -17, v.y) * side * 1.1 || below < 0.6 && dot < 0.5) v.mat = MAT.BEARD, v.ao = 0.84;
+  }
 }
 
 // ---------- ტანი, ხელები, ფეხები ----------
@@ -282,7 +305,8 @@ function legBump() {
 const fit = (f, k) => y => { const v = [...f(y)], n = v.length, g = k(y), zm = v[n - 2]; v[n - 4] *= g; v[n - 3] = zm + (v[n - 3] - zm) * g; v[n - 1] = zm + (v[n - 1] - zm) * g; return v; };
 const memo = f => { let ly = NaN, lv; return y => (y === ly ? lv : (ly = y, lv = f(y))); };
 const SKIN2 = [[84, 45, 34], [112, 63, 45], [139, 82, 57], [164, 102, 71], [186, 121, 86], [204, 139, 101], [219, 156, 117], [231, 172, 133], [241, 188, 150], [248, 205, 171]];
-const HAIR2 = [[44, 27, 18], [64, 40, 24], [86, 55, 32], [109, 72, 41], [133, 91, 52], [157, 112, 66], [181, 135, 84], [205, 160, 107]];
+const HAIR2 = [[30, 19, 15], [44, 28, 21], [59, 38, 28], [76, 50, 36], [94, 63, 45], [113, 77, 55], [133, 93, 67], [154, 111, 82]];
+const mixSkin = k => ramp(SKIN2.map((c, i) => c.map((v, j) => Math.round(v * (1 - k) + HAIR2[Math.min(7, Math.round(i * 0.55))][j] * k))));
 const CHARS = {
   1: { ramps: [
     ramp([[92, 48, 40], [122, 68, 52], [150, 88, 65], [176, 110, 80], [198, 131, 97], [215, 150, 113], [229, 168, 130], [240, 185, 148], [248, 201, 167], [253, 217, 187]]),
@@ -291,28 +315,30 @@ const CHARS = {
     ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
     ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]])],
     head: HEAD, hair: HAIR, nose: NOSE, hairline: HAIRLINE, torso: TORSO, arm: ARM, eye: EYE, iris: [[58, 36, 26], [112, 74, 46]],
-    noseK: 1, cheek: 0.7, brow: 0.7, smile: 0.055, lips: 1, muscle: 1 },
+    socket: 1.5, ridge: 0.8, nostril: 1.2, noseK: 1, cheek: 0.7, brow: 0.7, smile: 0.055, lips: 1, muscle: 1 },
   2: { ramps: [ramp(SKIN2), ramp(HAIR2),
     ramp([[22, 24, 28], [31, 34, 39], [42, 46, 52], [54, 59, 66], [68, 74, 82], [84, 91, 100], [104, 112, 122]]),
     ramp([[120, 126, 142], [150, 156, 171], [178, 184, 197], [203, 208, 218], [223, 227, 234], [240, 242, 246]]),
     ramp([[98, 46, 42], [122, 62, 55], [146, 79, 69], [168, 97, 84], [186, 114, 99], [201, 131, 114], [214, 148, 130]]), null, null,
-    ramp(SKIN2.map((c, i) => c.map((v, k) => Math.round(v * 0.68 + HAIR2[Math.min(7, Math.round(i * 0.55))][k] * 0.32))))],
+    mixSkin(0.4), ramp(SKIN2.map(([a, b, c]) => [Math.min(255, a + 6), b - 12, c - 9]))],
     head: curve([[-41.5, 0.5, -3, -1.5, 0], [-40.6, 4.5, -7.5, -1.5, 5], [-39, 7.6, -10.6, -1.5, 8.2], [-36.5, 10, -13, -1.5, 10.8], [-33, 11.4, -14.6, -1.5, 12.1], [-28, 12, -15.4, -1.5, 12.6], [-23, 12, -14.8, -1, 12.2],
       [-18, 11.7, -12.8, -0.5, 12], [-14, 10.7, -9, 0, 11.9], [-11, 9.7, -4.8, 1.2, 11.7], [-8.5, 7.9, -0.6, 3.6, 11.6], [-6.6, 5.9, 2.6, 6.2, 11.6], [-5.2, 4.3, 4.8, 8, 11.1], [-4.3, 2.2, 6.5, 8.5, 10]]),
-    hair: curve([[-43.6, 1.5, -4, -1.5, 3], [-43, 5.4, -8.4, -1.5, 8], [-41.8, 8.9, -11.8, -1.5, 11.6], [-39.8, 11.5, -14.6, -1.5, 13.8], [-37, 13.3, -16.6, -1.5, 14.8], [-34, 14.2, -17.6, -1.5, 14.8], [-30, 14.5, -18, -1.5, 14.2],
-      [-25, 14.4, -17.6, -1.5, 13.6], [-20, 13.5, -15.8, -1.5, 12.8], [-15, 11.4, -12.6, -1.5, 12], [-10, 8.4, -10, -1.5, 11], [-7, 7, -9.2, -1.5, 10]]),
-    hairline: curve([[0, -35], [8, -34.2], [20, -32.6], [34, -30.6], [46, -28], [56, -25.4], [66, -23.4], [78, -21.4], [92, -21], [106, -19], [122, -14], [140, -10], [160, -8.4], [180, -8]]),
-    nose: curve([[-26.5, 0, 1.2], [-24, 0.9, 1.1], [-21, 2.1, 1.1], [-18.6, 3.2, 1.3], [-17.3, 3.6, 1.5], [-16.2, 2.6, 1.6], [-15.4, 0.7, 1.6], [-14.9, 0, 1.5]]),
+    hair: curve([[-42.1, 0.8, -3, -1.5, 0.4], [-41.2, 5, -8, -1.5, 5.6], [-39.5, 8.1, -11.2, -1.5, 8.9], [-36.8, 10.6, -13.6, -1.5, 11.4], [-33, 12, -15.2, -1.5, 12.7], [-28, 12.5, -16, -1.5, 13], [-23, 12.4, -15.3, -1, 12.6], [-18, 12, -13.2, -0.5, 12.2], [-13, 11, -9.6, 0, 12], [-9, 9.4, -8.6, 0, 12]]),
+    hairline: curve([[0, -34.2], [25, -34.2], [40, -34.8], [50, -32.8], [58, -29.4], [66, -28], [72, -23.4], [84, -22.4], [90, -26.4], [112, -26.8], [124, -21.4], [140, -14.8], [180, -12.6]]),
+    nose: curve([[-26.5, 0, 1.2], [-24, 0.9, 1.1], [-21, 2.1, 1.1], [-18.6, 3.2, 1.3], [-17.4, 3.5, 1.5], [-16.4, 2.8, 1.6], [-15.4, 1.4, 1.6], [-14.2, 0.2, 1.5]]),
     torso: memo(fit(TORSO, y => 1 + 0.03 * smooth(4, 10, y) * smooth(46, 30, y) - 0.02 * smooth(36, 50, y) * smooth(66, 58, y))),
     arm: memo(fit(ARM, y => 1 + 0.07 * smooth(10, 18, y) * smooth(80, 60, y))),
-    eye: { x: 5.1, y: -23.3, w: 2.85, h: 1.4 }, iris: [[44, 66, 46], [98, 134, 88]],
-    noseK: 0.95, cheek: 1, brow: 0.82, smile: 0.08, lips: 1.12, muscle: 1.3, waves: true, beard: true },
+    eye: { x: 5.2, y: -23.2, w: 2.9, h: 1.6 }, iris: [[44, 66, 46], [98, 134, 88]],
+    socket: 0.9, ridge: 0.35, nostril: 0.8, noseK: 0.95, cheek: 1.3, brow: 0.66, muscle: 1.3, happy: true, cut: 'buzz' },
 };
+CHARS.b = { ...CHARS[2], beard: true }; CHARS.b.ramps = CHARS[2].ramps.map((q, i) => (i === 7 ? mixSkin(0.27) : q));
+CHARS.c = { ...CHARS[2], cut: 'crop', hair: curve([[-43.4, 1.2, -4, -1.5, 3], [-42.7, 5.2, -8, -1.5, 8.2], [-41.3, 8.6, -11.4, -1.5, 11.6], [-39.2, 10.9, -13.8, -1.5, 13.4], [-36.5, 12.2, -15.3, -1.5, 13.9], [-33, 12.6, -16, -1.5, 13.4], [-28, 12.6, -16.1, -1.5, 13], [-23, 12.4, -15.3, -1, 12.6], [-18, 12, -13.2, -0.5, 12.2], [-13, 11, -9.6, 0, 12], [-9, 9.4, -8.6, 0, 12]]),
+  hairline: curve([[0, -32.8], [25, -32.8], [40, -33.2], [50, -31.6], [58, -29], [66, -27.6], [72, -22.6], [84, -21.8], [90, -26.2], [112, -26.8], [124, -21.4], [140, -14.8], [180, -12.6]]) };
 let C = CHARS[1];
 function build() {
   const cl = new Cloud(260000);
   addPart(cl, PART.HEAD, -41.5, -4.2, 210, center(C.head), { n: y => 2 + 0.25 * smooth(-20, -10, y), bump: faceBump, paint: v => paintFace(v, false) });
-  addPart(cl, PART.HAIR, -43.6, -9, 220, center(C.hair), { bump: hairBump, paint: paintHair });
+  addPart(cl, PART.HAIR, C.cut === 'buzz' ? -42 : -43.6, -9, 220, center(C.hair), { bump: hairBump, paint: paintHair });
   for (const sg of [-1, 1]) {
     // ყური: ოდნავ უკან გადახრილი; ნიჟარის შიგნით მუქია
     const yc = -22.4, hh = 5.3;
