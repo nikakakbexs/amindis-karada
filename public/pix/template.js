@@ -47,10 +47,22 @@ function hslToRgb([h, s, l]) {
 }
 const hueDist = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 
+// ბრტყელი ნახატის მთავარი ფერი: ყველაზე ხშირი; კონტური (#1b1b1b) მხოლოდ მაშინ, თუ ნივთი მართლა ასეთი შავია
+function mainFill(rgb, mask) {
+  const cnt = new Map(); let n = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) {
+    const k = (rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2]; cnt.set(k, (cnt.get(k) || 0) + 1); n++;
+  }
+  const top = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 2);
+  if (!top.length) return null;
+  const best = top[0][0] === 0x1b1b1b && top[0][1] < n * 0.35 && top[1] ? top[1] : top[0];
+  return best[1] < n * 0.1 ? null : [best[0] >> 16, (best[0] >> 8) & 255, best[0] & 255];
+}
+
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long: longAi } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long: longAi, photo } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const long = !!meta.stretch && (typeof longAi === 'boolean' ? longAi : bh / bw >= meta.stretch.minRatio); // გრძელი შარვალი
@@ -113,7 +125,10 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const flat = [];
   idx.forEach((t, i) => { if (Math.abs(rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2] - lb) < 0.05) flat.push(i); });
   const pick = flat.length > 30 ? flat : idx.map((_, i) => i);
-  const fabricRgb = [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
+  // AI-ს ნახატი (photo: false) სუფთა ფერებითაა შევსებული: ვიღებთ ყველაზე დიდ ფერს. მედიანა ნახატის შავ ხაზებსაც
+  // ურევდა და ნივთი ხანდახან ფოტოზე ნაცრისფერი და მუქი გამოდიოდა
+  const fabricRgb = (photo === false && mainFill(rgb, inner))
+    || [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
   const fh = rgbToHsl(fabricRgb);
   // მომხმარებელმა სხვა ფერი აირჩია (colors.js): ქსოვილი იხატება არჩეული ფერით, ფოტოს ფერი მხოლოდ ამოცნობისთვისაა
   const want = chosenFabric(fabricRgb, colors), oh = want ? rgbToHsl(want) : fh;

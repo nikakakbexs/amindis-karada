@@ -35,7 +35,7 @@ const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, tryMs = 30000 }) {
   const imgs = image ? [image, ...images] : images;
   const provider = aiProvider();
   if (provider === 'gemini') {
@@ -44,7 +44,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     for (const im of imgs) parts.push({ inlineData: { mimeType: im.mediaType, data: im.base64 } });
     parts.push({ text: prompt });
     // თითო მცდელობას 30 წამი; ჯამში ~90 წამზე მეტს არ ველოდებით (მომხმარებელი დიდხანს არ უნდა ელოდოს)
-    const config = { httpOptions: { timeout: 30000 } };
+    const config = { httpOptions: { timeout: tryMs } };
     const started = Date.now();
     if (system) config.systemInstruction = system;
     // პატარა ესკიზებს სრული დეტალები არ სჭირდება: ფოტოზე 1120-ის ნაცვლად 280 ტოკენი
@@ -521,7 +521,9 @@ export async function drawProduct({ image, item }) {
     image,
     model: GEMINI_DRAW_MODEL,
     effort: 'medium',
-    think: 'LOW', // შედარებული 2026-12-22: ნახატი ისეთივეა, 3-ჯერ სწრაფი და იაფი (ადრე ხშირად 30 წამში ვერ ასწრებდა)
+    // შაბლონიანი ტიპი (ჰუდი, ქურთუკი...): ფორმას შაბლონი ხატავს, ნახატიდან მხოლოდ ფერი და ნახატი მოდის, ამიტომ ნაკლები
+    // „ფიქრი“ საკმარისია (3-ჯერ სწრაფი და იაფი). უშაბლონო ნივთის დეტალები პირდაპირ ნახატიდან მოდის: სრული ფიქრი, მეტი დრო
+    ...(templateFor(item) ? { think: 'LOW' } : { tryMs: 45000 }),
     prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
 e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,
 centered, filling about 85% of a viewBox="0 0 400 400". No person, no skin, no hair, no hanger, no background, no shadow.
