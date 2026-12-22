@@ -3,7 +3,6 @@
 import handler from './handler.js';
 import { setBucket } from './store.js';
 import { setDb } from './db.js';
-import { migrateRoute } from './migrate-d1.js';
 
 function nodeReq(request, body) {
   const url = new URL(request.url);
@@ -36,7 +35,6 @@ export default {
     setDb(env.DB);
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (url.pathname === '/api/admin/d1-import' && request.method === 'POST') return migrateRoute(request, env); // დროებითი: Neon -> D1
     const body = ['GET', 'HEAD'].includes(request.method) ? new ArrayBuffer(0) : await request.arrayBuffer();
     if (body.byteLength > 4 * 1024 * 1024) return Response.json({ error: 'too_large' }, { status: 413 });
     const req = nodeReq(request, body), res = nodeRes();
