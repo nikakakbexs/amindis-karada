@@ -19,10 +19,16 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# ფოტოების საცავი R2: ჩაირთვება გაშვებისას (R2 ბარათის მიბმას ითხოვს). მანამდე ფოტოები ბაზაშია (store.js).
-# [[r2_buckets]]
-# binding = "PHOTOS"
-# bucket_name = "gardari-photos"
+# ფოტოების საცავი R2 (store.js)
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "gardari-photos"
+
+# ბაზა D1 (SQLite, დასავლეთ ევროპა)
+[[d1_databases]]
+binding = "DB"
+database_name = "gardari"
+database_id = "cd34da0f-e9e1-4419-8c93-8a1afd5882ed"
 
 # კომპიუტერზე ჩაშენებული ბაზა Cloudflare-ზე არ გვჭირდება (იქ Neon-ია)
 [alias]
