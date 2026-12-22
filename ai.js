@@ -35,7 +35,7 @@ const getClaude = async () => (claude ??= new (await import('@anthropic-ai/sdk')
 
 // ერთიანი გამოძახება ორივე AI-სთვის. აბრუნებს პასუხის ტექსტს.
 // image: { base64, mediaType } | null;  search: ინტერნეტში ძიება;  schema: JSON სქემა პასუხისთვის.
-async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, tryMs = 30000 }) {
+async function generate({ system, prompt, image = null, images = [], search = false, schema = null, effort = 'medium', model = null, lowRes = false, think = null, tryMs = 30000, strongOnly = false }) {
   const imgs = image ? [image, ...images] : images;
   const provider = aiProvider();
   if (provider === 'gemini') {
@@ -54,7 +54,8 @@ async function generate({ system, prompt, image = null, images = [], search = fa
     if (useSearch) config.tools = [{ googleSearch: {} }];
     else if (schema) { config.responseMimeType = 'application/json'; config.responseJsonSchema = schema; }
     let res, lastErr;
-    const models = model ? [model, GEMINI_STRONG_2, GEMINI_MODEL] : [GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_MODEL];
+    // strongOnly: სწრაფ (ნახატში სუსტ) მოდელზე არ გადავდივართ, ჯობია შეცდომა და მოგვიანებით ხელახლა ცდა
+    const models = model ? [model, GEMINI_STRONG_2, ...(strongOnly ? [] : [GEMINI_MODEL])] : [GEMINI_MODEL, GEMINI_FALLBACK, GEMINI_MODEL];
     for (let i = 0; i < models.length; i++) {
       // „ფიქრის“ დონე მხოლოდ ძლიერ მოდელს ეხება (სწრაფი ისედაც მინიმალურად ფიქრობს); ფიქრიც ფასიანი ტოკენია
       if (think && models[i] !== GEMINI_MODEL) config.thinkingConfig = { thinkingLevel: think }; else delete config.thinkingConfig;
@@ -517,7 +518,7 @@ Reply with only the SVG in a \`\`\`svg block. The root must be <svg xmlns="http:
 // ნივთის სრული ნახატი ადამიანის გარეშე (როცა ფოტოზე ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს).
 // შედეგი SVG-ია (400x400), რომელსაც pixel.js პიქსელურ ნახატად აქცევს. ფოტოს რედაქტირება უფასოდ არ გამოდის,
 // ამიტომ AI ფოტოს უყურებს და ნივთს თავიდან ხატავს: ზუსტი ფერები, ლოგო, ნახატი, ღილაკები.
-export async function drawProduct({ image, item }) {
+export async function drawProduct({ image, item, strongOnly = false }) {
   const desc = [item.colors?.join('/'), item.subtype || item.category, item.brand && `by ${item.brand}`, item.material && `(${item.material})`]
     .filter(Boolean).join(' ');
   const text = await generate({
@@ -526,6 +527,7 @@ export async function drawProduct({ image, item }) {
     effort: 'medium',
     // შაბლონიანი ტიპი (ჰუდი, ქურთუკი...): ფორმას შაბლონი ხატავს, ნახატიდან მხოლოდ ფერი და ნახატი მოდის, ამიტომ ნაკლები
     // „ფიქრი“ საკმარისია (3-ჯერ სწრაფი და იაფი). უშაბლონო ნივთის დეტალები პირდაპირ ნახატიდან მოდის: სრული ფიქრი, მეტი დრო
+    strongOnly,
     ...(templateFor(item) ? { think: 'LOW' } : { tryMs: 45000 }),
     prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
 e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,

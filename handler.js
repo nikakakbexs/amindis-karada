@@ -463,10 +463,10 @@ route('POST', '/api/items/:id/icon/check', async (req, res, p) => {
 route('POST', '/api/items/:id/icon/redraw', async (req, res, p) => {
   const [u, row] = await userAndItem(req, +p.id);
   const item = rowToItem(row);
-  const img = parseImage((await readJson(req)).image);
+  const b = await readJson(req), img = parseImage(b.image);
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
   await limit('icon', { req, userId: u.id });
-  try { return { svg: await drawProduct({ image: img, item }) }; }
+  try { return { svg: await drawProduct({ image: img, item, strongOnly: b.strong === true }) }; }
   catch (err) { console.error('product redraw failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
 });
 

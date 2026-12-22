@@ -97,7 +97,7 @@ const swatches = colors => `<div class="swatches">${colors.map(c =>
 const needsTplIcon = it => !!templateFor(it) && !(it.icon_ver >= tplIconVer(it));
 const tplImg = it => { const k = templateFor(it); return k ? `<img class="pixel" data-tpl="${k}"${furFor(it) ? ' data-fur="1"' : ''} data-color="${esc(COLOR_HEX[(it.colors || [])[0]] || '')}" alt="${esc(it.name)}">` : ''; };
 const hasArt = it => !!(templateFor(it) || it.icon_url);
-const photo = it => (needsTplIcon(it) && tplImg(it))
+const photo = it => (needsTplIcon(it) && !(it.icon_url && it.icon_ver > 0) && tplImg(it)) // ძველი ნახატი ჩანს, სანამ ახალი მზადდება
   || (it.icon_url ? `<img class="pixel" src="${esc(it.icon_url)}" alt="${esc(it.name)}"${it.icon_texts?.length
     ? ` data-texts="${esc(JSON.stringify(it.icon_texts))}"` : ' loading="lazy"'}>` : realPhoto(it));
 const realPhoto = it => it.image_url ? `<img src="${esc(it.image_url)}" alt="${esc(it.name)}" loading="lazy">` : `<span class="emoji">${EMOJI[it.category] || '👕'}</span>`;
@@ -422,13 +422,22 @@ async function viewWardrobe(view, focusId) {
   });
 }
 
+// გადადებული გადახატვა (AI დაკავებულია): იმავე ნივთს 3 საათი აღარ ვცდით, რომ ლიმიტი ტყუილად არ იხარჯებოდეს
+const LATER_MS = 3 * 3600e3;
+const laterMap = () => { try { return JSON.parse(localStorage.getItem('draw_later') || '{}'); } catch { return {}; } };
+const postponed = it => Date.now() - (laterMap()[it.id] || 0) < LATER_MS;
+function postpone(it) {
+  const m = Object.fromEntries(Object.entries(laterMap()).filter(([, t0]) => Date.now() - t0 < LATER_MS));
+  m[it.id] = Date.now(); try { localStorage.setItem('draw_later', JSON.stringify(m)); } catch { /* */ }
+}
+
 // პიქსელური ხატულები: ფონურად ვქმნით იმ ნივთებისთვის, რომლებსაც ფოტო აქვთ და ხატულა ჯერ არა
 let iconsRunning = false;
 async function makeIcons(view) {
   if (iconsRunning || !view.isConnected) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i));
+    const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i) && !(i.icon_ver > 0 && postponed(i)));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();
@@ -436,7 +445,7 @@ async function makeIcons(view) {
           Object.assign(it, await makeItemIcon(it, apiFor(it, api)));
           const ph = view.isConnected && view.querySelector(`.ph[data-id="${it.id}"]`);
           if (ph) { ph.classList.toggle('flip', !!it.image_url); ph.innerHTML = phInner(it); }
-        } catch { /* ფოტო დარჩება */ }
+        } catch (e) { if (e.code === 'draw_later') postpone(it); /* ფოტო ან ძველი ნახატი დარჩება */ }
         if (!view.isConnected) return;
       }
     };

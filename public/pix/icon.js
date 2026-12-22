@@ -17,13 +17,18 @@ export async function makeItemIcon(item, api, known = null) {
   if (iconReady(item)) return item;
   const save = body => api('PUT', `/api/items/${item.id}/icon`, body).then(r => r.item);
   const colors = item.colors || [];
+  // ნივთი უკვე დახატულია და მხოლოდ ახალ ფორმაზე გადადის: თუ AI ახლა დაკავებულია ან ძლიერი მოდელის ლიმიტი ამოიწურა,
+  // ძველი ნახატი რჩება და მოგვიანებით ვცდით (სუსტი მოდელით არ ვაფუჭებთ)
+  const keepOld = !!item.icon_url && item.icon_ver > 0;
+  const later = () => Object.assign(new Error('draw_later'), { code: 'draw_later' });
 
   // ფოტო აღარ გვაქვს (ინტერნეტის ფოტო არ ინახება), მაგრამ ხატულა არის
   if (!item.image_url) {
     if (!item.icon_url) throw new Error('no_photo');
     const tpl = templateFor(item);
     if (tpl) { // ძველი ხატულიდან გადავხატავთ შაბლონზე
-      const r = await iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category), { colors, fur: furFor(item) });
+      const r = await iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
+        { colors, fur: furFor(item) });
       return save({ image: r.png, ver: tplIconVer(item), how: 'template' });
     }
     // ფერი შეიცვალა: არსებულ ხატულას ვღებავთ ახალ ფერად
@@ -38,6 +43,7 @@ export async function makeItemIcon(item, api, known = null) {
   let it = item;
   if (g?.subtype) it = { ...item, subtype: g.subtype, name: g.name || item.name };
   const ai = !!g?.ai;
+  if (!ai && keepOld) throw later();
   const graphics = g?.graphics || [];
   // ლოგოები ფოტოდან ამოჭრილი, პიქსელების გარეშე (logos.js); მათ ქვეშ პიქსელური ვერსია იშლება, როგორც წარწერისას
   const logos = ai ? await cutLogos(item.image_url, g.box, graphics, g.texts || []).catch(() => []) : [];
@@ -59,10 +65,11 @@ export async function makeItemIcon(item, api, known = null) {
   }
   if (!r && ai) {
     try { // სრული ნივთი ადამიანის გარეშე: AI ხატავს, ჩვენ ვაქცევთ პიქსელებად
-      const { svg } = await api('POST', `/api/items/${item.id}/icon/redraw`, { image: small });
+      const { svg } = await api('POST', `/api/items/${item.id}/icon/redraw`, { image: small, strong: keepOld });
       r = await paint(await svgToPng(svg), false); how = 'redrawn';
     } catch (err) { if (err.code === 'rate_limited') throw err; r = null; }
   }
+  if (!r && keepOld) throw later();
   if (!r) { r = await paint(small); how = r.how; }
   return save({ image: r.png, ver: r.tpl ? tplIconVer(it) : ICON_VERSION, how, texts: r.texts || [], subtype: g?.subtype || undefined });
 }
