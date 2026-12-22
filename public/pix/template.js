@@ -143,7 +143,10 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     || [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
   const fh = rgbToHsl(fabricRgb);
   // მომხმარებელმა სხვა ფერი აირჩია (colors.js): ქსოვილი იხატება არჩეული ფერით, ფოტოს ფერი მხოლოდ ამოცნობისთვისაა
-  const want = chosenFabric(fabricRgb, colors), oh = want ? rgbToHsl(want) : fh;
+  // თუ ფოტოს ფერი არჩეულის მკრთალი ვარიანტია (ღია ხაკი და „ზეთისხილისფერი“), ფოტოს ფერი რჩება: სხვა ფერი არ აურჩევია
+  const pick1 = chosenFabric(fabricRgb, colors), ph = pick1 && rgbToHsl(pick1);
+  const paler = ph && seen.fabric && ph[1] > 0.15 && fh[1] > 0.07 && hueDist(ph[0], fh[0]) < 0.09 && Math.abs(ph[2] - fh[2]) < 0.3;
+  const want = paler ? null : pick1, oh = want ? rgbToHsl(want) : fh;
   // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
   // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
   // კედის ძირი და ზედა ნაწილი ხშირად სხვადასხვა ფერია, თუნდაც ნივთს ერთი ფერი ეწეროს: დიდ ნაწილებს ფოტოდან ვინარჩუნებთ
@@ -283,20 +286,33 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   return { png: encodePng(out, tw, th, SCALE), texts: texts.filter(t => t.text || t.logo) };
 }
 
-// AI-ს დასახელებული ფერები (ai.js garmentBox look: #rrggbb) ზუსტდება ფოტოზე: ნივთის ჩარჩოში იმ ფერთან ახლოს მყოფი
-// პიქსელების მედიანა. თუ ასეთი ცოტაა, რჩება AI-ს ფერი. img: ნივთის საკუთარი ფოტო; box: [ymin, xmin, ymax, xmax] 0..1000
+// AI-ს დასახელებული ფერები (ai.js garmentBox look: #rrggbb): ტონი AI-სა და ფოტოს შორისაა (ფოტოს განათება ფერს ცვლის, მაგ.
+// ხაკი ნაცრისფრად გამოდის, AI კი ზედმეტად ასწორებს), სიკაშკაშე ფოტოდან: ნივთის ჩარჩოში იმ ფერთან ახლოს მყოფი პიქსელების მედიანა.
+// img: ნივთის საკუთარი ფოტო; box: [ymin, xmin, ymax, xmax] 0..1000
 export async function photoLook(img, box, look) {
   if (!look) return null;
   const { rgb, w, h } = await decodeRgb(img, 400), [y0, x0, y1, x1] = (box || [0, 0, 1000, 1000]).map((v, i) => Math.round(v / 1000 * (i % 2 ? w : h)));
-  const real = (hex, r) => {
+  const area = (x1 - x0) * (y1 - y0);
+  const real = (hex, near = 36) => { // near: ქსოვილს ნაკეცებში ბევრი ჩრდილი აქვს, ამიტომ მისთვის განიერია
     if (!hex) return undefined;
-    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), hit = [];
-    for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
-      const i = (y * w + x) * 3; if (Math.hypot(rgb[i] - c[0], rgb[i + 1] - c[1], rgb[i + 2] - c[2]) < r) hit.push(i);
+    const ai = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); let c = ai;
+    for (let k = 0; k < 5; k++) { // ნაბიჯ-ნაბიჯ იქით, სადაც ამ ფერის პიქსელები ყველაზე მეტია
+      const hit = [];
+      for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+        const i = (y * w + x) * 3; if (Math.hypot(rgb[i] - c[0], rgb[i + 1] - c[1], rgb[i + 2] - c[2]) < near) hit.push(i);
+      }
+      if (hit.length < area * 0.004) break;
+      c = [0, 1, 2].map(q => hit.map(i => rgb[i + q]).sort((a, b) => a - b)[hit.length >> 1]);
     }
-    return hit.length < (x1 - x0) * (y1 - y0) * 0.004 ? c : [0, 1, 2].map(k => hit.map(i => rgb[i + k]).sort((a, b) => a - b)[hit.length >> 1]);
+    const as = rgbToHsl(ai)[1], [, cs, l] = rgbToHsl(c), [hh] = rgbToHsl(ai.map((v, q) => v * 0.35 + c[q] * 0.65)), s = as < 0.06 ? as : Math.max(as, cs);
+    return Math.abs(l - rgbToHsl(ai)[2]) > 0.2 ? ai : hslToRgb([hh, s, l]);
   };
-  return { plain: !!look.plain && !!look.fabric, fabric: real(look.fabric, 26), fur: real(look.fur, 18), lining: real(look.lining, 26) };
+  let fur = real(look.fur);
+  if (fur && ['cream', 'white'].includes(look.furName)) { // ღია ბეწვი ჩრდილში ნაცრისფრად იღებება: თავის ფერს ვუბრუნებთ
+    const l = Math.min(0.93, Math.max(0.86, rgbToHsl(fur)[2]));
+    fur = hslToRgb(look.furName === 'cream' ? [0.11, 0.5, l] : [0.11, 0.12, Math.max(0.91, l)]);
+  }
+  return { plain: !!look.plain && !!look.fabric, fabric: real(look.fabric, 64), fur, lining: real(look.lining) };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
