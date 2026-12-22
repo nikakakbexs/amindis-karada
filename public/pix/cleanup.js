@@ -22,6 +22,14 @@ export function cleanLabels(lab, w, h, { isFabric, fabric, boxes = [], bigFrac =
 
   const family = new Map();
   for (const a of count.keys()) { let n = 0; for (const [b, c] of count) if (a === b || similar(a, b)) n += c; family.set(a, n); }
+  // ზოლები, უჯრები: ფერი, რომელიც ნივთის დიდ ნაწილს იკავებს და მთელ ნივთზეა განაწილებული. მისი პატარა ნაჭრებიც
+  // (მაგ. ზოლი სახელოზე ან საყელოზე) ნამდვილია და არ იშლება
+  const B = 6, used = new Set(), blocks = new Map(), bl = i => ((i / w | 0) * B / h | 0) * B + ((i % w) * B / w | 0);
+  for (let i = 0; i < w * h; i++) if (lab[i] >= 0) {
+    used.add(bl(i));
+    for (const l of count.keys()) if (!isFabric(l) && (l === lab[i] || similar(l, lab[i]))) { if (!blocks.has(l)) blocks.set(l, new Set()); blocks.get(l).add(bl(i)); }
+  }
+  const pattern = new Set([...count.keys()].filter(l => !isFabric(l) && family.get(l) >= total * 0.12 && (blocks.get(l)?.size || 0) >= used.size * 0.65));
   // 1) პატარა ფერები ნახატის/წარწერის ადგილს გარეთ -> ქსოვილი
   for (let i = 0; i < w * h; i++) {
     const l = lab[i];
@@ -41,11 +49,11 @@ export function cleanLabels(lab, w, h, { isFabric, fabric, boxes = [], bigFrac =
         seen[k] = 1; comp.push(k); stack.push(k);
       }
     }
-    if (comp.length <= (boxed ? 1 : speck)) { for (const j of comp) lab[j] = fabric; continue; }
+    if (comp.length <= (boxed || pattern.has(l) ? 1 : speck)) { for (const j of comp) lab[j] = fabric; continue; }
     // 3) ნებისმიერი პატარა ლაქა (თეთრი ანარეკლი, ფონის ნარჩენი, ჩრდილი), რომელიც არც დიდი ფერადი ნაწილია
     //    (ზოლი, ბლოკი: ნივთის სიგანის/სიმაღლის დიდ ნაწილზე გადის), არც ნახატის ადგილზეა -> ქსოვილი.
     //    ლოგოები და წარწერები ახლა ფოტოდან / შრიფტით იწერება ზემოდან (logos.js), პიქსელებში აღარ გვჭირდება.
-    if (boxed) continue;
+    if (boxed || pattern.has(l)) continue;
     let x0 = w, x1 = -1, y0 = h, y1 = -1;
     for (const j of comp) { const x = j % w, y = (j / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const wide = (x1 - x0 + 1) > span.w * maxSpan || (y1 - y0 + 1) > span.h * maxSpan;

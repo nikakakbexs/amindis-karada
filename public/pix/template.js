@@ -110,7 +110,11 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
       for (let d = 1; d < Math.max(tw, th); d++) {
         const cand = pass === 0 ? [[tx - d, ty], [tx + d, ty]] : [[tx, ty - d], [tx, ty + d]];
         const hit = cand.find(([x, y]) => x >= 0 && y >= 0 && x < tw && y < th && copy[y * tw + x]);
-        if (hit) { const s2 = hit[1] * tw + hit[0]; has[t] = 1; for (let c = 0; c < 3; c++) cell[t * 3 + c] = cell[s2 * 3 + c]; break; }
+        if (hit) {
+          // კიდის გარეთ ნახატი სარკისებურად გრძელდება (d პიქსელით შიგნიდან): ზოლი და უჯრა ლაქად არ იწელება
+          const mx = hit[0] + Math.sign(hit[0] - tx) * (d - 1), my = hit[1] + Math.sign(hit[1] - ty) * (d - 1);
+          const ok = mx >= 0 && my >= 0 && mx < tw && my < th && copy[my * tw + mx];
+          const s2 = ok ? my * tw + mx : hit[1] * tw + hit[0]; has[t] = 1; for (let c = 0; c < 3; c++) cell[t * 3 + c] = cell[s2 * 3 + c]; break; }
       }
     }
   }

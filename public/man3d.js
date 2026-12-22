@@ -68,6 +68,19 @@ function ovalPoly(x0, x1, { b, cz, n }) {
   return out;
 }
 
+// ნივთი ზოლიანი/უჯრედიანია? (მთავარი ფერისგან აშკარად განსხვავებული ფერი ბევრ რიგშია)
+function isPatterned(tex) {
+  let rows = 0, hit = 0;
+  for (let y = 0; y < MH; y++) {
+    const cs = []; for (let x = 0; x < MW; x++) { const v = tex[y * MW + x]; if (alpha(v) >= 128 && !nearOutline(v)) cs.push(v); }
+    if (cs.length < 12) continue;
+    rows++; cs.sort((p, q) => luma(p) - luma(q));
+    const m = cs[cs.length >> 1], far = v => Math.hypot((v & 255) - (m & 255), (v >> 8 & 255) - (m >> 8 & 255), (v >> 16 & 255) - (m >> 16 & 255)) > 85;
+    if (cs.filter(far).length > cs.length * 0.15) hit++;
+  }
+  return rows > 10 && hit > rows * 0.6;
+}
+
 // ზედაპირის წერტილები: რიგის ერთი მონაკვეთი (x0..x1) ოვალურ კონტურად, თანაბარი ბიჯით
 const P = { x: [], z: [], nx: [], nz: [], y: [], c: [], c2: [], bias: [], lid: [] };
 function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null, medSide = lid > 1 && lid < 255) {
@@ -94,6 +107,9 @@ function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null,
   // გვერდითი კედლის ფერი (მხოლოდ ტანსაცმელს): ტიპური ფერი, რომ კიდის ნაკერები ზოლებად არ გაიწელოს
   const sideF = medSide ? mF : 0, sideB = medSide ? med(back) || sideF : 0;
   const step = 0.42;
+  // ზოლიანი/უჯრედიანი ნივთი: გვერდით კედელზე ერთი ფერის მაგივრად იგივე ნახატია, გვერდიდან „დაპროექტებული“ (სვეტი
+  // სიღრმეზეა დამოკიდებული), ამიტომ ზოლები სწორია. ვიღებთ ზურგის ნახატს: იქ ღილები და ჯიბე არ არის
+  const mid = (x0 + x1 + 1) / 2;
   let acc = step;
   const N = pts.length;
   for (let i = 1; i < N; i++) {
@@ -114,6 +130,10 @@ function ring(y, x0, x1, sh, front, back, lid, biasFront, biasBack, hide = null,
       if (alpha(color) < 128) continue;
       // გვერდიდან ყურებისას (კადრში კუთხე > 15°) გვერდითი კედელი რიგის ტიპურ ფერს იღებს
       let side = Math.abs(nx) > 0.5 && sideF ? (isFront ? sideF : sideB) : color;
+      if (sh.pattern && Math.abs(nx) > 0.5) {
+        const v = back[row + Math.max(loB, Math.min(hiB, Math.floor(mid + z)))];
+        side = alpha(v) >= 128 && luma(v) >= dark && !nearOutline(v) ? v : side;
+      }
       if (sh.side && Math.abs(nx) > 0.45) side = sh.side(z) || side;
       P.x.push(x - CX); P.z.push(z); P.nx.push(nx); P.nz.push(nz); P.y.push(y);
       P.c.push(color); P.c2.push(side); P.bias.push(isFront ? biasFront : biasBack); P.lid.push(lid);
@@ -255,7 +275,7 @@ function buildModel(B, garments) {
   const blur = (v, r) => v.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) if (v[i + k] !== undefined) { s += v[i + k]; n++; } return s / n; });
   garments.forEach((g, gi) => {
     const pad = 1.3;
-    const upd = [];
+    const upd = [], pattern = g.cat !== 'shoes' && isPatterned(g.front);
     if (g.cat === 'shoes') { shoeRings(g, gi, DF, DB); return; }
     for (let y = 0; y < MH; y++) {
       runs(y, i => alpha(g.front[i]) >= 128 || alpha(g.back[i]) >= 128 ? 1 : 0, (x0, x1) => { // წინ გამჭვირვალე ადგილი (V საყელო) ზურგიდან ქსოვილია
@@ -301,7 +321,7 @@ function buildModel(B, garments) {
         poly.push([x0 + 0.01, midL, true], [x0 + 0.01, midL, false]);
         for (let x = 0.25; x < w; x += 0.5) poly.push([x0 + x, -at(zb, x), false]);
         poly.push([x1 + 0.99, mid, false]);
-        ring(y, x0, x1, { poly }, g.front, g.back, 2 + gi, 0.4 * gi, 0.4 * gi);
+        ring(y, x0, x1, { poly, pattern }, g.front, g.back, 2 + gi, 0.4 * gi, 0.4 * gi);
         for (let i = 0; i < w; i++) upd.push([y * MW + x0 + i, zf(i), zb(i)]);
       });
     }

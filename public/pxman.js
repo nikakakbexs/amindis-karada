@@ -96,6 +96,19 @@ export async function garmentArt(it) {
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
   return { cv, back, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };
 }
+// ვერტიკალური ზოლების/უჯრების ბიჯი უჯრებში (0: ნივთი ერთფეროვანია ან ბიჯი ვერ მოიძებნა). ვზომავთ ტანის შუა ნაწილზე
+function patternPeriod(d, W, H, cell) {
+  const gw = Math.floor(W / cell), gh = Math.floor(H / cell), get = (x, y) => { const o = (Math.floor((y + 0.5) * cell) * W + Math.floor((x + 0.5) * cell)) * 4; return d[o + 3] < 128 || d[o] + d[o + 1] + d[o + 2] < 110 ? null : [d[o], d[o + 1], d[o + 2]]; };
+  const diff = s => { let n = 0, bad = 0;
+    for (let y = Math.floor(gh * 0.35); y < gh * 0.85; y++) for (let x = Math.floor(gw * 0.28) + s; x < gw * 0.72; x++) {
+      const a = get(x, y), b = get(x - s, y); if (!a || !b) continue;
+      n++; if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 85) bad++;
+    }
+    return n ? bad / n : 1; };
+  const v = Array.from({ length: 17 }, (_, s) => (s < 3 ? 1 : diff(s)));
+  if (Math.max(...v.slice(3)) < 0.2) return 0;
+  const s = v.indexOf(Math.min(...v)); return v[s] < 0.15 ? s : 0;
+}
 // ნივთი ზურგიდან: შაბლონის წინა დეტალები (ლოგოს ადგილი, ჰუდის ზონრები/ჯიბე/კაპიუშონის ღიობი) ქსოვილით ივსება:
 // თითო რიგში მარცხენა და მარჯვენა კიდის ფერებს შორის
 function backOf(src, cell, key) {
@@ -105,7 +118,21 @@ function backOf(src, cell, key) {
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, im = ctx.getImageData(0, 0, W, H), d = im.data;
   const at = (x, y) => (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
   const dark = o => d[o + 3] < 128 || 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2] < 60;
+  // ზოლიანი/უჯრედიანი ნივთი: წინა დეტალების ადგილას ნახატი თავისი ბიჯით გრძელდება (და არა ერთი ფერით)
+  const period = rects.length ? patternPeriod(d, W, H, cell) : 0;
   for (const [rx, ry, rw, rh, mode] of rects) {
+    if (period) {
+      for (let gx = rx; gx < rx + rw; gx++) for (let gy = ry; gy < ry + rh; gy++) {
+        let k = period; while (gx - k >= rx) k += period;
+        const c = v => Math.floor((v + 0.5) * cell), S = at(c(gx - k), c(gy));
+        if (d[S + 3] < 128) continue;
+        const col = [d[S], d[S + 1], d[S + 2]];
+        for (let y = gy * cell; y < (gy + 1) * cell; y++) for (let x = gx * cell; x < (gx + 1) * cell; x++) {
+          const o = at(x, y); if (d[o + 3] >= 128) for (let i = 0; i < 3; i++) d[o + i] = col[i];
+        }
+      }
+      continue;
+    }
     if (mode === 'v') { // ზედა რიგის ქსოვილი ქვემოთ მეორდება (სვეტების ჩრდილი რჩება)
       const sy = Math.max(0, Math.floor((ry - 1.5) * cell));
       for (let x = Math.floor(rx * cell); x < Math.ceil((rx + rw) * cell) && x < W; x++) {
@@ -149,7 +176,12 @@ function backOf(src, cell, key) {
       const below = gy > cy + ch - 1 - Math.round(u * 1.5);
       const edge = gy === cy || !solid(gx - 1, gy) || !solid(gx + 1, gy) || !solid(gx, gy - 1);
       const k = 1.05 - 0.16 * u * u - (gy < cy + 3 ? 0 : 0.02) - (gy === cy + ch - 2 ? 0.05 : 0);
-      todo.push([gx, gy, edge || (low && inC) ? [26, 22, 37] : col.map(v => Math.min(255, Math.round(v * (below ? 0.88 : k))))]);
+      let c = col;
+      if (period) { // საყელოზეც იგივე ზოლი/უჯრა: ფერი ქვემოდან, ბიჯის ჯერადი დაშორებით
+        let yy = gy; while (yy < cy + ch + 1) yy += period;
+        const o = at(Math.floor((gx + 0.5) * cell), Math.floor((yy + 0.5) * cell)); if (d[o + 3] >= 128 && d[o] + d[o + 1] + d[o + 2] > 110) c = [d[o], d[o + 1], d[o + 2]];
+      }
+      todo.push([gx, gy, edge || (low && inC) ? [26, 22, 37] : c.map(v => Math.min(255, Math.round(v * (below ? 0.88 : k))))]);
     }
     todo.forEach(t => paint(...t));
   }
