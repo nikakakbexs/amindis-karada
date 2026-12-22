@@ -152,7 +152,7 @@ export async function analyzeItem({ imageBase64, mediaType, mode, lang = 'ka' })
 // შემადგენლობა უცნობია (მხოლოდ ფოტო): სითბოს ტიპით ვსაზღვრავთ, რომ მაგ. მოსაცმელი „თბილ ქურთუკად“ არ ჩაითვალოს.
 // შემადგენლობა თუ იარლიყიდან ვიცით, AI-ს შეფასება რჩება
 const TYPE_WARMTH = { zipup: [3, 3], hoodie: [3, 3], sweater: [2, 3], turtleneck: [3, 3], zipneck: [3, 3], tshirt: [1, 2],
-  jacket: [4, 5], parka: [4, 5], coat: [4, 5], sherpa: [4, 4], bomber: [3, 4], leather: [3, 4] };
+  jacket: [4, 5], hooded: [4, 5], parka: [4, 5], coat: [4, 5], sherpa: [4, 4], bomber: [3, 4], leather: [3, 4] };
 export function typeWarmth(item) {
   if (item.material) return item;
   const range = TYPE_WARMTH[templateFor(item)];
@@ -368,7 +368,7 @@ export async function filterGarmentImages({ images, category, subtype, color }) 
 }
 
 const BOX_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'worn', 'complete', 'box_2d'],
-  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, kind: { type: 'string' }, side: { type: 'boolean' },
+  properties: { found: { type: 'boolean' }, worn: { type: 'boolean' }, complete: { type: 'boolean' }, fur: { type: 'boolean' }, hood: { type: 'boolean' }, plain: { type: 'boolean' }, fabric: { type: 'string' }, fur_color: { type: 'string' }, lining: { type: 'string' }, kind: { type: 'string' }, side: { type: 'boolean' },
     box_2d: { type: 'array', items: { type: 'integer' } },
     texts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'box_2d', 'color', 'sure'],
       properties: { text: { type: 'string' }, box_2d: { type: 'array', items: { type: 'integer' } }, color: { type: 'string' }, sure: { type: 'boolean' } } } },
@@ -392,8 +392,13 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `"graphics": tight boxes [ymin, xmin, ymax, xmax] 0-1000 of every printed or embroidered picture, logo, emblem or pattern area `
       + `that is part of the garment's design on the FRONT (not tags, labels, stickers, price tags, reflections, wrinkles or shadows). Empty array if none. `
       + `"fur": true if the garment has visible fur, faux fur, sherpa or shearling (trim on the hood or collar, fur collar, fluffy lining showing at cuffs or collar), else false. `
-      + `"kind": only for a jacket or coat, its style, one of: "puffer" (quilted or padded down jacket, horizontal stitched panels), `
-      + `"parka" (long hooded winter jacket reaching the hips or thighs, often fur on the hood, big pockets, not quilted), `
+      + `Only for a jacket or coat: "hood": true if it has a hood (also when folded back or lying flat; a fur-lined opening above the shoulders is a hood). `
+      + `"plain": true if the whole outer fabric is ONE single color (ignore fur, lining, zippers, buttons, tags, labels, small logos, shadows), false for color blocks, stripes, checks or patterns. `
+      + `"fabric": the color of the outer fabric in normal light, "fur_color": the color of the visible fur ("" if none), `
+      + `"lining": the color of the smooth inner lining seen through the opening ("" if not visible), each as #rrggbb read from the photo. `
+      + `"kind": only for a jacket or coat, its style, one of: "puffer" (quilted or padded jacket, stitched panels, no hood), `
+      + `"hooded" (padded or quilted winter jacket WITH a hood, with or without fur, ending around the hips), `
+      + `"parka" (long hooded winter jacket reaching the thighs, often fur on the hood, big pockets, not quilted or padded), `
       + `"sherpa" (denim / trucker / corduroy / suede jacket, often with a fur or sherpa collar or lining), "bomber" (short, ribbed collar, cuffs and hem), `
       + `"leather" (leather or faux leather biker or moto jacket), "coat" (wool overcoat, trench or pea coat with lapels), `
       + `"zipup" (light thin zip-up jacket or cardigan without hood and without padding: zip sweatshirt, track jacket, fleece, knit cardigan, light cotton zip jacket), `
@@ -409,7 +414,7 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `For shoes, "kind" is one of: "sneaker" (low-top sneaker or trainer), "hightop" (sneaker covering the ankle), "boot", "loafer" (also oxford, derby, heels), "sandal" (also slides), "other"; `
       + `and "side": true only if the photo shows exactly ONE shoe in a clean side profile (not a pair, not from above, not at an angle), else false. `
       + `"" for other garments. `
-      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "kind": string, "side": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
+      + `Reply as JSON {"found": bool, "worn": bool, "complete": bool, "fur": bool, "hood": bool, "plain": bool, "fabric": string, "fur_color": string, "lining": string, "kind": string, "side": bool, "box_2d": [..], "texts": [..], "graphics": [..]}.`,
   });
   const r = extractJson(text);
   const b = Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every(Number.isFinite) ? r.box_2d.map(Number) : null;
@@ -430,7 +435,10 @@ export async function garmentBox({ image, category, subtype, color }) {
     if (box.w < 0.02 || box.h < 0.01) return null;
     return { text, ...box, color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffffff' };
   }).filter(Boolean).slice(0, 6);
-  return { found: !!r.found, worn: !!r.worn, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, kind: typeof r.kind === 'string' ? r.kind.toLowerCase().trim() : '', side: typeof r.side === 'boolean' ? r.side : undefined, box: valid ? b : null, texts, graphics };
+  // ნივთის ნამდვილი ფერები: დახრილად ან რთულ ფონზე გადაღებულ ფოტოზე ბრაუზერი ადგილით ვერ ხვდება, სად არის ბეწვი და სარჩული
+  const hexOk = v => (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
+  const look = hexOk(r.fabric) ? { plain: r.plain === true, fabric: hexOk(r.fabric), fur: hexOk(r.fur_color), lining: hexOk(r.lining) } : undefined;
+  return { found: !!r.found, worn: !!r.worn, hood: r.hood === true, look, complete: r.complete !== false, fur: typeof r.fur === 'boolean' ? r.fur : undefined, kind: typeof r.kind === 'string' ? r.kind.toLowerCase().trim() : '', side: typeof r.side === 'boolean' ? r.side : undefined, box: valid ? b : null, texts, graphics };
 }
 
 // ნივთის „კატალოგის ფოტო“ (მხოლოდ ნივთი, თეთრ ფონზე) Gemini-ს ფოტოს რედაქტირების მოდელით.

@@ -5,7 +5,7 @@ import { TEMPLATES, stretchRows } from '../garments.js';
 import { cutout, maskBox, kmeans, innerMask } from './pixel.js';
 import { cleanLabels, gridBoxes } from './cleanup.js';
 import { chosenFabric } from './colors.js';
-import { decodeRgba, encodePng } from './codec.js';
+import { decodeRgb, decodeRgba, encodePng } from './codec.js';
 import { inGarment } from './logos.js';
 
 const SCALE = 6;
@@ -70,7 +70,7 @@ function toeSide({ mask, w, x0, y0, bw, bh }) {
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
 // false: ბეწვის ადგილი ჩვეულებრივი ქსოვილია
-export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, fromIcon = false, long = false, photo } = {}) {
+export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, look = null, fromIcon = false, long = false, photo } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const tpl = await loadTemplate(key, long, !!meta.facing && toeSide(src) !== meta.facing);
@@ -111,6 +111,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
       }
     }
   }
+  const seen = look || {}; // ნივთის ნამდვილი ფერები ფოტოდან (photoLook): ქსოვილი, ბეწვი, სარჩული
   const isFur = t => fur && td[t * 4 + 3] === 254;
   const isLining = t => td[t * 4 + 3] === 250; // გახსნილი ქურთუკის შიგნითა მხარე: ქსოვილის ფერი, ჩრდილში
   const idx = []; for (let t = 0; t < tw * th; t++) if (has[t] && !isFur(t) && !isLining(t)) idx.push(t);
@@ -120,7 +121,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   if (fur) {
     const ft = []; for (let t = 0; t < tw * th; t++) if (has[t] && isFur(t)) ft.push(t);
     if (ft.length) {
-      const med = k => ft.map(t => cell[t * 3 + k]).sort((a, b) => a - b)[ft.length >> 1];
+      const med = k => seen.fur ? seen.fur[k] : ft.map(t => cell[t * 3 + k]).sort((a, b) => a - b)[ft.length >> 1];
       furHsl = rgbToHsl([med(0), med(1), med(2)]);
       furTplL = ft.map(t => rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2]).sort((a, b) => a - b)[ft.length >> 1];
     }
@@ -138,7 +139,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const pick = flat.length > 30 ? flat : idx.map((_, i) => i);
   // AI-ს ნახატი (photo: false) სუფთა ფერებითაა შევსებული: ვიღებთ ყველაზე დიდ ფერს. მედიანა ნახატის შავ ხაზებსაც
   // ურევდა და ნივთი ხანდახან ფოტოზე ნაცრისფერი და მუქი გამოდიოდა
-  const fabricRgb = (photo === false && mainFill(rgb, inner))
+  const fabricRgb = seen.fabric || (photo === false && mainFill(rgb, inner))
     || [0, 1, 2].map(k => pick.map(i => px[i * 3 + k]).sort((x, y) => x - y)[pick.length >> 1]);
   const fh = rgbToHsl(fabricRgb);
   // მომხმარებელმა სხვა ფერი აირჩია (colors.js): ქსოვილი იხატება არჩეული ფერით, ფოტოს ფერი მხოლოდ ამოცნობისთვისაა
@@ -150,6 +151,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const dist = c => Math.hypot(c[0] - fabricRgb[0], c[1] - fabricRgb[1], c[2] - fabricRgb[2]);
   const darkShade = !meta.sole && !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
   const isFabric = cents.map((c, i) => {
+    if (seen.plain) return true; // ქურთუკის ქსოვილი ერთი ფერისაა: სხვა ყველაფერი (სარჩული, ეტიკეტი, ფონი) ნახატზე არ გადადის
     const h = rgbToHsl(c);
     // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
     // ან ღია ზოლისა მუქ ქსოვილზე. დიდ მუქ ადგილებს ჩრდილად ვთვლით (ფოტოს ჩრდილი ნახატზე არ გადმოდის)
@@ -258,7 +260,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     const tc = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]], tl = rgbToHsl(tc)[2];
     let o;
     if (isLining(t)) {
-      const [h, sat, l] = oh, nl = Math.min(0.9, Math.max(0.05, Math.min(0.9, Math.max(0.2, l)) + (tl - lb) * 0.8));
+      const [h, sat, l] = seen.lining ? rgbToHsl(seen.lining) : oh, nl = Math.min(0.9, Math.max(0.05, Math.min(0.9, Math.max(seen.lining ? 0.12 : 0.2, l + (seen.lining ? 0.12 : 0))) + (tl - lb) * 0.8));
       o = hslToRgb([h, sat * 0.85, nl]);
       out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 250;
       continue;
@@ -276,9 +278,25 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
       const chroma = s * (1 - Math.abs(2 * l - 1)), ns = Math.min(s, chroma / Math.max(0.02, 1 - Math.abs(2 * nl - 1)));
       o = hslToRgb([h, ns * (nl < 0.25 ? 0.8 : 1), nl]);
     }
-    out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = 255;
+    out[t * 4] = o[0]; out[t * 4 + 1] = o[1]; out[t * 4 + 2] = o[2]; out[t * 4 + 3] = isFur(t) && tl >= OUTLINE_L ? 254 : 255; // 254: კაცუნა ბეწვს ცნობს (man3d.js)
   }
   return { png: encodePng(out, tw, th, SCALE), texts: texts.filter(t => t.text || t.logo) };
+}
+
+// AI-ს დასახელებული ფერები (ai.js garmentBox look: #rrggbb) ზუსტდება ფოტოზე: ნივთის ჩარჩოში იმ ფერთან ახლოს მყოფი
+// პიქსელების მედიანა. თუ ასეთი ცოტაა, რჩება AI-ს ფერი. img: ნივთის საკუთარი ფოტო; box: [ymin, xmin, ymax, xmax] 0..1000
+export async function photoLook(img, box, look) {
+  if (!look) return null;
+  const { rgb, w, h } = await decodeRgb(img, 400), [y0, x0, y1, x1] = (box || [0, 0, 1000, 1000]).map((v, i) => Math.round(v / 1000 * (i % 2 ? w : h)));
+  const real = (hex, r) => {
+    if (!hex) return undefined;
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), hit = [];
+    for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+      const i = (y * w + x) * 3; if (Math.hypot(rgb[i] - c[0], rgb[i + 1] - c[1], rgb[i + 2] - c[2]) < r) hit.push(i);
+    }
+    return hit.length < (x1 - x0) * (y1 - y0) * 0.004 ? c : [0, 1, 2].map(k => hit.map(i => rgb[i + k]).sort((a, b) => a - b)[hit.length >> 1]);
+  };
+  return { plain: !!look.plain && !!look.fabric, fabric: real(look.fabric, 26), fur: real(look.fur, 18), lining: real(look.lining, 26) };
 }
 
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)

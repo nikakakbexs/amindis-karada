@@ -7,7 +7,7 @@ export const ICON_VERSION = 6; // 5: ლოგოები ფოტოდან
 // ამ ვერსიის ხატულა უკვე შაბლონზეა დახატული (pix/template.js)
 export const TEMPLATE_ICON_VER = 10; // 9: ლოგოები ფოტოდან; შარვლის სიგრძე AI-დან, 10: ყველა პატარა ლაქა ქსოვილია
 // ქურთუკები 9: AI ფოტოდან ირჩევს ქურთუკის სახეობას (პარკა, ბომბერი...), ამიტომ ძველი ქურთუკები თავიდან იხატება
-export const OUTER_ICON_VER = 14; // 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
+export const OUTER_ICON_VER = 15; // 15: ბეწვის, სარჩულის და ქსოვილის ფერი ფოტოდან; კაპიუშონიანი დაბმული ქურთუკი, 10: გახსნილი ქურთუკები, 11: ღიობში შიგნითა მხარე, 12: ჩაკეტილი ფონი და ჩრდილის ლაქები
 // ყელიანი მაისური 9: ადრე სვიტერის შაბლონზე იხატებოდა, ახლა თავისი შაბლონი აქვს
 // ელვიანი ყელიანი 9: ადრე ჩვეულებრივ მაისურად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const TURTLE_ICON_VER = 11;
@@ -22,8 +22,8 @@ export const ZIP_ICON_VER = 12; // 10: მომრგვალებული �
 // მოსაცმელი 12: ადრე ბუმბულის ქურთუკად იხატებოდა, ახლა თავისი შაბლონი აქვს
 export const ZIPUP_ICON_VER = 15; // 13: თეთრი ფონის ლაქები კიდეებზე
 // AI-ს მიერ ფოტოზე ამოცნობილი ქურთუკის სახეობა -> ნივთის subtype (რომ templateFor სწორ შაბლონს იპოვოს)
-export const OUTER_KINDS = { puffer: 'puffer jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
-const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
+export const OUTER_KINDS = { puffer: 'puffer jacket', hooded: 'hooded padded jacket', parka: 'parka', sherpa: 'sherpa jacket', bomber: 'bomber jacket', leather: 'leather jacket', coat: 'overcoat', zipup: 'zip-up jacket' };
+const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', hooded: 'hooded', parka: 'parka', sherpa: 'sherpa', bomber: 'bomber', leather: 'leather', coat: 'coat' };
 // ზედა ტანსაცმლის სახეობა ფოტოდან (AI kind) -> subtype და შაბლონი. მაგ. სახელით „მაისური“ იყო, ფოტოზე კი ელვიანი ყელიანია
 export const TOP_KINDS = { tee: 't-shirt', shirt: 'button-up shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
   turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck', zipup: 'zip-up jacket' };
@@ -66,7 +66,8 @@ export function bottomFix(it, kind) {
   if (unknown && ['shorts', 'skirt', 'trousers'].includes(kind)) return { subtype: kind, name };
   return null;
 }
-export function subtypeForKind(it, kind) {
+export function subtypeForKind(it, kind, hood) {
+  if (it.category === 'outer' && kind === 'puffer' && hood) kind = 'hooded'; // დაბმული და კაპიუშონიანი: თავისი შაბლონი აქვს
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
   if (it.category === 'shoes') return SHOE_KINDS[kind] && (templateFor(it) === 'sneaker') !== (kind === 'sneaker') ? SHOE_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
@@ -86,6 +87,13 @@ export const TEMPLATES = {
   // ნახატები: tools/draw-coats.py (ბეწვის პიქსელებს alpha 254 აქვს), tools/draw-jacket.py
   // fur: შაბლონს ბეწვის დეტალი აქვს; furDefault: ბეწვი ჩანს, თუ AI სხვას არ ამბობს. open: გამჭვირვალე ადგილი
   // (პალტოს V საყელოში), წინიდან ქვედა ტანსაცმელი ჩანს, ზურგიდან ქსოვილით ივსება.
+  hooded: { // დაბმული (ბუმბულის) ქურთუკი კაპიუშონით, თეძომდე; კაპიუშონში ბეწვი, თუ ნივთს აქვს
+    src: '/clothes/hooded.png', base: [219, 198, 171], cats: ['outer'], fur: true,
+    open: [[36, 19, 17, 101]],
+    back: [[27, 0, 35, 20], [49, 30, 6, 90], [58, 44, 5, 16], [23, 83, 16, 25], [50, 83, 16, 25]],
+    match: /hooded.{0,12}(padded|puffer|quilted|down)|(padded|puffer|quilted|down).{0,12}(hooded|with hood)|(პუხოვ|ბუმბულ|დაბმულ).*კაპიუშონ|კაპიუშონ.*(პუხოვ|ბუმბულ|დაბმულ)/i,
+    not: /vest|gilet|sleeveless|ჟილეტ|უსახელო/i,
+  },
   parka: { // პარკა ბეწვიანი კაპიუშონით, თეძოს ქვემოთ
     src: '/clothes/parka.png', base: [219, 198, 171], cats: ['outer'], fur: true, furDefault: true,
     chest: { x: 50, y: 57, w: 10, h: 7 },
@@ -309,7 +317,7 @@ export async function paintGarment(key, color, { logo, fur = false, long = false
     const memo = new Map();
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
-      if (px[i + 3] === 254) { px[i + 3] = 255; if (fur) continue; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
+      if (px[i + 3] === 254) { if (fur) continue; px[i + 3] = 255; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
       if (tpl.sole && px[i + 3] === SOLE_ALPHA) { // ძირი: ღია ფერი, შაბლონის ჩრდილებით
         const d = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2] - lb, [h, s, l] = rgbToHsl(SOLE_COLOR);
         const c = hslToRgb([h, s, Math.min(0.97, l + d * 0.8)]);

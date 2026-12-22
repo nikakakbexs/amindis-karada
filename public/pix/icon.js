@@ -3,7 +3,7 @@
 //  2) redraw: თუ ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს, AI ხატავს სრულ ნივთს (SVG, ai.js drawProduct)
 // მზა PNG სერვერზე ინახება (PUT /api/items/:id/icon).
 import { templateFor, tplIconVer, furFor, iconReady, legsLong, ICON_VERSION } from '../garments.js';
-import { photoOnTemplate, iconOnTemplate, relength } from './template.js';
+import { photoOnTemplate, photoLook, iconOnTemplate, relength } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
 import { cutLogos, isPattern } from './logos.js';
@@ -71,8 +71,9 @@ export async function makeItemIcon(item, api, known = null) {
   const patterns = graphics.filter(isPattern);
   const tpl = templateFor(it);
   const long = legsLong(it, g?.kind);
+  const look = tpl && it.category === 'outer' && ai ? await photoLook(small, g.box, g.look).catch(() => null) : null;
   const paint = (src, photo = true) => tpl
-    ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), long, photo }).then(r => ({ ...r, tpl: true }))
+    ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), look, long, photo }).then(r => ({ ...r, tpl: true }))
     : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
 
   // კედი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს

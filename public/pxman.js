@@ -18,6 +18,7 @@ const TPL_FIT = {
   hoodie: () => ({ x: 0, y: 5 - 17 * 83 / 68, sx: 1, sy: 83 / 68 }), // მხრები 17 -> 5, ბოლო 85 -> 88
   // ქურთუკები: სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო; y = -(საყელოს/კაპიუშონის სიმაღლე) (tools/draw-coats.py PY)
   parka: () => ({ x: -4, y: -21, sx: 1, sy: 1 }),
+  hooded: () => ({ x: -4, y: -21, sx: 1, sy: 1 }),
   sherpa: () => ({ x: -4, y: -7, sx: 1, sy: 1 }),
   bomber: () => ({ x: -4, y: -6, sx: 1, sy: 1 }),
   zipup: () => ({ x: -4, y: -5, sx: 1, sy: 1 }),
@@ -90,6 +91,12 @@ export async function garmentArt(it) {
   a.cv = liftShoulders(a.cv, a.cell, f); a.back = same ? a.cv : a.back && liftShoulders(a.back, a.cell, f);
   return a;
 }
+// ბეწვის ფერები ნახატიდან (alpha 254, pix/template.js): 3D კაპიუშონს კიდე და შიგნითა მხარე ამ ფერებით ეხატება. null: ბეწვი არ აქვს
+function furColors(cv, cell) {
+  const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), px = new Uint32Array(data.buffer), out = [], c = cell >> 1;
+  for (let y = c; y < cv.height; y += cell) for (let x = c; x < cv.width; x += cell) { const v = px[y * cv.width + x]; if (v >>> 24 === 254) out.push((v | 0xff000000) >>> 0); }
+  return out.length > 20 ? out : null;
+}
 async function flatArt(it) {
   if (!ORDER[it.category]) return null;               // აქსესუარი სხეულზე არ ჩანს
   if (it.category === 'shoes') return shoeArt(it);
@@ -114,7 +121,7 @@ async function flatArt(it) {
   if (key) {
     const f = TPL_FIT[key](gh);
     return { cv, back, cell, x: f.x, y: f.y, w: gw * f.sx, h: gh * f.sy, cat: it.category, warmth: it.warmth || 3,
-      open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka', quilt: key === 'jacket' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
+      open: !!TEMPLATES[key].open, hood: key === 'hoodie' || key === 'parka' || key === 'hooded', fur: furColors(cv, cell), quilt: key === 'jacket' || key === 'hooded' }; // ზურგიდან ელვა და კაპიუშონის ღიობი არ ჩანს (man3d.js)
   }
   const b = BOX[it.category], s = Math.min(b.w / gw, b.h / gh), w = gw * s, h = gh * s;
   return { cv, back, cell, x: b.x + (b.w - w) / 2, y: b.al === 'bottom' ? b.y + b.h - h : b.y, w, h, cat: it.category, warmth: it.warmth || 3 };

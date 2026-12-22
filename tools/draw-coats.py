@@ -1,5 +1,6 @@
 # ქურთუკების პიქსელური შაბლონები (ჩვენი, ორიგინალური ნახატები) — public/clothes/<ტიპი>.png
 #   parka   პარკა ბეწვიანი კაპიუშონით (თეძოს ქვემოთ, ელვა + ღილებიანი ფარდა, 4 ჯიბე)
+#   hooded  დაბმული (ბუმბულის) ქურთუკი კაპიუშონით და ბეწვით (თეძომდე, განიერი „ბალიშები“, ფარდიანი ჯიბეები)
 #   sherpa  ჯინსის / ტყავის ქურთუკი ბეწვის სარჩულით (ბეწვის საყელო, ბეწვი სახელოების ბოლოში)
 #   bomber  ბომბერი (რეზინის საყელო, მანჟეტები და ბოლო, ჯიბე სახელოზე)
 #   leather ტყავის „ბაიკერი“ (ირიბი ელვა, ფართო საყელო, ქამარი, ტყავის ბზინვა)
@@ -379,6 +380,77 @@ def parka():
     k.render(os.path.join(ROOT, 'parka.png'))
 
 
+# ================= კაპიუშონიანი დაბმული ქურთუკი =================
+# ზამთრის ქურთუკი თეძომდე: კაპიუშონი ბეწვით (შიგნითაც ბეწვია), განიერი ჰორიზონტალური „ბალიშები“, დიდი ფარდიანი
+# ჯიბეები, მკერდზე ვერტიკალური ელვა, ღილებიანი ფარდა ელვის გასწვრივ. ბეწვი თუ არ აქვს, იგივე ადგილი ქსოვილია.
+def hooded():
+    k = Coat(PY=21, hem=97)
+    k.base_body(hem_half=25, cuff=85)
+    hood = k.empty()
+    for y in range(-21, 6):
+        t = (y + 7) / 14
+        hw = 18.5 * np.sqrt(max(0, 1 - t * t)) if y < -7 else 18.5 - (y + 7) * 0.25
+        for X in range(k.W):
+            if abs(X - k.PX - (CX - 0.5)) <= hw: hood[y + k.PY, X] = True
+    k.add('hood', hood, 0, True)
+    ring_o, ring_i = k.empty(), k.empty()
+    for y in range(k.H):
+        for X in range(k.W):
+            dx, dy = X - k.PX - (CX - 0.5), y - k.PY + 8
+            if (dx / 16.5) ** 2 + (dy / 12.5) ** 2 <= 1: ring_o[y, X] = True
+            if (dx / 9.5) ** 2 + (dy / 6.8) ** 2 <= 1: ring_i[y, X] = True
+    inside = ring_i & hood
+    k.add('hood_in', inside, 0.5, False)
+    collar = k.rows(-2, 4, lambda y: 9.5 if y > -2 else 8.5)
+    k.add('collar', collar, 3, True)
+    k.fabric(elbow=False)
+    # „ბალიშები“: ტანი და სახელოები განიერი რიგებით, ზედა მხარი გლუვია
+    lab, names = k.labels()
+    for name, seams in (('torso', [20, 33, 46, 59, 72, 85]), ('sl', [24, 37, 50, 63, 76]), ('sr', [24, 37, 50, 63, 76])):
+        for y, x in zip(*np.where(lab == names.index(name))):
+            ys = y - k.PY
+            prev = max([s for s in seams if s <= ys], default=None)
+            nxt = min([s for s in seams if s > ys], default=None)
+            k.dL[y, x] *= 0.75
+            if ys in seams: k.dL[y, x] -= 0.15
+            elif prev is not None:
+                t = (ys - prev) / ((nxt or prev + 13) - prev)
+                k.dL[y, x] += 0.055 * np.exp(-((t - 0.35) / 0.22) ** 2) - 0.07 * max(0.0, t - 0.65) / 0.35
+            elif nxt - ys <= 2: k.dL[y, x] -= 0.05
+    for y, x in zip(*np.where(hood)):
+        dx = (x - k.PX - CX + 0.5) / 18.5
+        k.dL[y, x] = -0.06 - 0.12 * abs(dx) ** 2 - 0.03 * dx
+    fur = ((ring_o & (hood | dilate(hood, 1))) | inside) & ~collar
+    k.add('fur', fur & ~ring_i, 0.7, False)
+    k.furify(fur, seed=3)
+    for y, x in zip(*np.where(inside & ~collar)):   # კაპიუშონის შიგნითა ბეწვი ჩრდილშია
+        k.dL[y, x] -= 0.15 - 0.08 * (y - k.PY + 15) / 12
+    for y, x in zip(*np.where(collar)):
+        u = (x - k.PX - CX + 0.5) / 9.5
+        k.dL[y, x] = 0.02 - 0.1 * abs(u) ** 3 - 0.03 * u - (0.1 if y - k.PY == 4 else 0)
+    # ღილებიანი ფარდა ელვის გასწვრივ
+    k.line([(49, 8), (50, 96)], v=-0.15)
+    for y in range(12, 94, 14): k.button(48, y, 0)
+    # მკერდის ვერტიკალური ელვა (ერთ მხარეს)
+    k.line([(56, 24), (55, 37)], dark=True)
+    k.line([(57, 24), (56, 37)], v=0.05)
+    # დიდი ჯიბეები ფარდით
+    for m in (lambda p: p, mirror_pts):
+        lo, hi = 20, 33
+        for x in range(lo, hi + 1):
+            for y in range(63, 86):
+                k.set(*m([(x, y)])[0], 0.0 - 0.02 * ((y - 63) / 20))     # ჯიბე ზემოდან ადევს, „ბალიშის“ ნაკერი ფარავს
+            k.set(*m([(x, 64)])[0], 0.05)
+            k.set(*m([(x, 71)])[0], -0.13)
+        k.line(m([(lo, 63), (hi, 63), (hi, 70), (lo, 70), (lo, 63)]), v=-0.28)
+        k.line(m([(lo, 71), (lo, 85), (hi, 85), (hi, 71)]), v=-0.22)
+        k.button(*m([(26, 68)])[0], 0)
+    cuff_band(k, 81)
+    for x in range(8, 74): k.set(x, 94, -0.14, add=True)
+    k.open_front(-2)
+    k.render(os.path.join(ROOT, 'hooded.png'))
+
+
 def cuff_band(k, y0, rib=False):
     for name in ('sl', 'sr'):
         m = k.parts[name][0]
@@ -605,6 +677,6 @@ def zipup():
     k.render(os.path.join(ROOT, 'zipup.png'))
 
 
-ALL = {'parka': parka, 'sherpa': sherpa, 'bomber': bomber, 'leather': leather, 'coat': coat, 'zipup': zipup}
+ALL = {'parka': parka, 'hooded': hooded, 'sherpa': sherpa, 'bomber': bomber, 'leather': leather, 'coat': coat, 'zipup': zipup}
 for n in (sys.argv[1:] or ALL):
     ALL[n]()

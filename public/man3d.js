@@ -323,7 +323,7 @@ function backView(g, lab) {
       const o = y * MW + x, u = Math.abs(x + 0.5 - CX), hw = hoodHalf(y - OY + 0.5), in_ = y < h.end || u < hw;
       if (alpha(out[o]) < 128) continue;
       if (in_) {
-        const rim = y < h.top + 3 && h.fur;
+        const rim = y < h.top + 5 + (x * 7 % 5 === 0 ? 1 : 0) && h.fur;
         const v = y - h.top - 5 - 5 * (1 - (u / 17) ** 2), w = v - 7 + (u / 17) ** 2; // ნაკეცები: კიდე გადაკეცილია და რკალად ეშვება
         const fold = Math.abs(v) < 0.6 ? 0.66 : v < 0 ? 1.1 : v < 2 ? 0.9 : Math.abs(w) < 0.6 && u > 3 && u < 13 ? 0.84 : 1;
         const low = y >= h.end && (u > hw - 1.2 || y - OY > HOOD_END - 1.6) ? 0.5 : fold * (v > 1 && u < 0.6 ? 0.86 : 1);
@@ -351,7 +351,11 @@ function hoodOf(g, front) {
   for (let y = top + 3; y < end - 6; y++) runs(y, i => (alpha(front[i]) >= 128 ? 1 : 0), (x0, x1) => { for (const x of [x0 + 2, x0 + 3, x1 - 3, x1 - 2]) edge.push(front[y * MW + x]); });
   edge.sort((a, b) => luma(a) - luma(b));
   const rim = edge[edge.length >> 1] || fab, far = Math.abs((rim & 255) - (fab & 255)) + Math.abs((rim >> 8 & 255) - (fab >> 8 & 255)) + Math.abs((rim >> 16 & 255) - (fab >> 16 & 255));
-  const fur = far > 130 && luma(rim) > luma(fab);
+  if (g.fur) { // ბეწვის ნამდვილი ფერები ნახატიდან (pxman.js furColors), ჩრდილიანი შიდა ნაწილის გარეშე
+    const all = [...g.fur].sort((a, b) => luma(a) - luma(b));
+    return { top, end, fab, edge: all.slice(all.length * 0.35 | 0), fur: true };
+  }
+  const fur = far > 130 && luma(rim) > luma(fab); // ძველი ნახატი, სადაც ბეწვი მონიშნული არ არის
   return { top, end, fab, edge: fur ? edge.filter(v => luma(v) > (luma(rim) * 2 + luma(fab)) / 3) : edge, fur };
 }
 
@@ -457,7 +461,7 @@ function buildModel(garments) {
         const nyF = -(hoodRim(sy + 1) - hoodRim(sy - 1)) / 2, nyB = (hoodBack(sy + 1) - hoodBack(sy - 1)) / 2;
         for (let i = 0; i <= 40; i++) { const t = i / 40 * Math.PI, x = Math.cos(t), q = Math.sin(t); poly.push([cx + (a - 0.01) * Math.sign(x) * Math.abs(x) ** 0.5, zm + (zr - zm) * q ** 0.5, true]); }
         for (let i = 1; i <= 60; i++) { const t = i / 60 * Math.PI, x = -Math.cos(t), q = Math.sin(t); poly.push([cx + (a - 0.01) * Math.sign(x) * Math.abs(x) ** 0.8, zm + (zk - zm) * q ** 0.8, false]); }
-        const side = z => (z > zr - (hood.fur ? 5 : 2.4) ? (hood.fur ? hood.edge[Math.abs(Math.floor(z) * 7 + y * 13) % hood.edge.length] : mulC(hood.fab, 1.06)) : !hood.fur && z > zr - 3.6 ? mulC(hood.fab, 0.7) : hood.fab);
+        const side = z => (z > zr - (hood.fur ? 6.5 : 2.4) ? (hood.fur ? hood.edge[Math.abs(Math.floor(z) * 7 + y * 13) % hood.edge.length] : mulC(hood.fab, 1.06)) : !hood.fur && z > zr - 3.6 ? mulC(hood.fab, 0.7) : hood.fab);
         ring(y, x0, x1, { poly, side, folds: FOLDS.hood }, front, back, lid, bias, PART.TORSO, hood.fab, hood.fab, (x, isF) => (isF ? nyF : nyB));
         for (let i = 0; i < w; i++) upd.push([y * MW + x0 + i, zr, -zk * Math.sqrt(Math.max(0, 1 - ((i + 0.5 - a) / a) ** 2))]);
         continue;
@@ -520,7 +524,7 @@ export function attach3d(man, stage) {
     for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
       const a = el._art; if (!a) continue;
       const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
-      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, quilt: a.quilt, side: a.side && sideTex(a.side) });
+      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, fur: a.fur, quilt: a.quilt, side: a.side && sideTex(a.side) });
     }
     model = buildModel(gs);
     draw();
