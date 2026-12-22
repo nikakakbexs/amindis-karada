@@ -1,11 +1,11 @@
 # Cloudflare Workers-ის პარამეტრები. ატვირთვა: npx wrangler deploy
-# საიდუმლო გასაღებები (GEMINI_API_KEY, SERPER_API_KEY, DATABASE_URL...) აქ არ წერია: npx wrangler secret put <სახელი>
+# საიდუმლო გასაღებები (GEMINI_API_KEY, SERPER_API_KEY...) აქ არ წერია: npx wrangler secret put <სახელი>
 name = "gardari"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
-# API ბაზის (Neon, ფრანკფურტი) გვერდით ეშვება: ერთ მოთხოვნას ბაზაში რამდენიმე კითხვა აქვს და შორიდან თითო ~0.1 წამი იყო
+# API ბაზის (D1, დასავლეთ ევროპა) გვერდით ეშვება: ერთ მოთხოვნას ბაზაში რამდენიმე კითხვა აქვს და შორიდან თითო ~0.1 წამი იყო
 [placement]
 region = "aws:eu-central-1"
 
@@ -29,10 +29,6 @@ bucket_name = "gardari-photos"
 binding = "DB"
 database_name = "gardari"
 database_id = "cd34da0f-e9e1-4419-8c93-8a1afd5882ed"
-
-# კომპიუტერზე ჩაშენებული ბაზა Cloudflare-ზე არ გვჭირდება (იქ Neon-ია)
-[alias]
-"@electric-sql/pglite" = "./tools/no-pglite.js"
 
 [observability]
 enabled = true

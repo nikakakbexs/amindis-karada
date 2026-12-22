@@ -2,7 +2,7 @@
 // გადართვის შემდეგ ეს ფაილი იშლება. გასაღები: ერთჯერადი ტოკენი, აქ მხოლოდ მისი sha256-ია.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { SCHEMA } from './schema.js';
-import { schemaVersion } from './d1-version.js';
+import { schemaVersion } from './db.js';
 
 const TOKEN_SHA = 'b107c93a454bb28b9be26922d138e0ed2e18d15a02c5d5dc6f457e26c45f5093';
 const sha = s => createHash('sha256').update(s).digest('hex');
@@ -83,6 +83,7 @@ export async function migrateRoute(request, env) {
   const got = Buffer.from(sha(request.headers.get('x-migrate-token') || '')), want = Buffer.from(TOKEN_SHA);
   if (!timingSafeEqual(got, want)) return Response.json({ error: 'forbidden' }, { status: 403 });
   const p = new URL(request.url).searchParams;
+  if (p.get('step') !== 'verify') return Response.json({ error: 'read_only' }, { status: 403 }); // საიტი უკვე D1-ზეა: მხოლოდ შედარება
   try {
     const { neon } = await import('@neondatabase/serverless');
     const sql = neon(env.DATABASE_URL);

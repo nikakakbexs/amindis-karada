@@ -1,11 +1,9 @@
-// ფოტოების საცავი. Cloudflare-ზე: R2 (env.PHOTOS); სხვაგან (კომპიუტერი, ან R2-ის გარეშე): Postgres-ის ცხრილები, როგორც ადრე.
+// ფოტოების საცავი. Cloudflare-ზე: R2 (env.PHOTOS); სხვაგან (კომპიუტერი, ან R2-ის გარეშე): ბაზის ცხრილები, base64-ად.
 // ბაზაში რჩება მხოლოდ ჩანაწერი (media_type, ვერსია...), data = '' ნიშნავს „ფაილი R2-შია“.
-// ძველი ფოტოები, რომლებიც ჯერ კიდევ ბაზაშია (data არ არის ცარიელი), ისევ იკითხება.
 import { q, one } from './db.js';
 
 let bucket = null;
 export const setBucket = b => { bucket = b || null; };
-export const inR2 = () => !!bucket;
 
 const b64 = bytes => Buffer.from(bytes).toString('base64');
 
@@ -57,7 +55,7 @@ export async function deleteImage(itemId) {
 export async function saveIcon(itemId, img, { ver, texts }) {
   const data = await putData(key('icon', itemId), img);
   await q(`INSERT INTO item_icons (item_id, data, ver, texts) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, texts = EXCLUDED.texts, created_at = now()`,
+    ON CONFLICT (item_id) DO UPDATE SET data = EXCLUDED.data, ver = EXCLUDED.ver, texts = EXCLUDED.texts, created_at = EXCLUDED.created_at`,
   [itemId, data, ver, texts?.length ? JSON.stringify(texts) : null]);
 }
 export async function loadIcon(itemId) {
@@ -79,7 +77,7 @@ export async function saveTmp(token, img) {
       { httpMetadata: { contentType: img.mediaType }, customMetadata: { at: String(Date.now()) } });
     return;
   }
-  await q(`DELETE FROM tmp_images WHERE created_at < now() - interval '1 hour'`);
+  await q('DELETE FROM tmp_images WHERE created_at < $1', [Date.now() - 3600e3]);
   await q('INSERT INTO tmp_images (token, media_type, data) VALUES ($1, $2, $3)', [token, img.mediaType, img.base64]);
 }
 export async function loadTmp(token) {
@@ -88,7 +86,7 @@ export async function loadTmp(token) {
     if (!obj || Date.now() - +(obj.customMetadata?.at || 0) > 3600e3) return null;
     return { mediaType: obj.httpMetadata?.contentType || 'image/jpeg', bytes: new Uint8Array(await obj.arrayBuffer()) };
   }
-  const r = await one(`SELECT media_type, data FROM tmp_images WHERE token = $1 AND created_at > now() - interval '1 hour'`, [token]);
+  const r = await one('SELECT media_type, data FROM tmp_images WHERE token = $1 AND created_at > $2', [token, Date.now() - 3600e3]);
   return r ? { mediaType: r.media_type, bytes: Buffer.from(r.data, 'base64') } : null;
 }
 export async function deleteTmp(token) {
@@ -98,20 +96,3 @@ export async function deleteTmp(token) {
 
 // AI-სთვის: { mediaType, base64 }
 export const asBase64 = f => f && { mediaType: f.mediaType, base64: b64(f.bytes) };
-
-// ძველი ფოტოების გადატანა ბაზიდან R2-ში (საბოლოო გადართვისას ერთხელ). აბრუნებს გადატანილების რაოდენობას.
-export async function moveDbFilesToR2(max = 50) {
-  if (!bucket) return 0;
-  let n = 0;
-  for (const row of await q(`SELECT item_id, media_type FROM item_images WHERE data <> '' LIMIT ${+max}`)) {
-    const r = await one('SELECT data FROM item_images WHERE item_id = $1', [row.item_id]);
-    await bucket.put(key('image', row.item_id), Buffer.from(r.data, 'base64'), { httpMetadata: { contentType: row.media_type } });
-    await q(`UPDATE item_images SET data = '' WHERE item_id = $1`, [row.item_id]); n++;
-  }
-  for (const row of await q(`SELECT item_id FROM item_icons WHERE data <> '' LIMIT ${+max}`)) {
-    const r = await one('SELECT data FROM item_icons WHERE item_id = $1', [row.item_id]);
-    await bucket.put(key('icon', row.item_id), Buffer.from(r.data, 'base64'), { httpMetadata: { contentType: 'image/png' } });
-    await q(`UPDATE item_icons SET data = '' WHERE item_id = $1`, [row.item_id]); n++;
-  }
-  return n;
-}

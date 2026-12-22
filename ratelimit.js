@@ -2,7 +2,7 @@
 //  1) თითო მომხმარებელზე, 2) თითო IP მისამართზე (ბევრი ანგარიშის შექმნით რომ ვერ გვერდი აუარონ),
 //  3) მთელ საიტზე დღეში (ბიუჯეტის ბოლო მცველი: რაც არ უნდა მოხდეს, დღეში ამაზე მეტი არ დაიხარჯება).
 // მრიცხველები ბაზაშია (rate_events), რადგან Cloudflare-ზე ყოველი მოთხოვნა შეიძლება სხვა სერვერზე მოხვდეს.
-import { q, one } from './db.js';
+import { one, batch } from './db.js';
 
 const MIN = 60, HOUR = 3600, DAY = 86400;
 const env = (name, def) => { const v = parseInt(process.env[name], 10); return Number.isFinite(v) && v >= 0 ? v : def; };
@@ -35,13 +35,12 @@ export class RateLimitError extends Error {
 
 // როდის გათავისუფლდება ადგილი ფანჯარაში (მხოლოდ მაშინ ვითვლით, როცა ლიმიტი უკვე გადაჭარბებულია)
 async function waitFor(bucket, key, secs, limit) {
-  const r = await one(`SELECT EXTRACT(EPOCH FROM (at + interval '${secs} seconds' - now())) AS wait FROM rate_events
-    WHERE bucket = $1 AND key = $2 AND at > now() - interval '${secs} seconds' ORDER BY at DESC OFFSET $3 LIMIT 1`, [bucket, key, limit]);
-  return Math.max(1, Math.ceil(+(r?.wait ?? secs)));
+  const r = await one(`SELECT at FROM rate_events WHERE bucket = $1 AND key = $2 AND at > $3 ORDER BY at DESC LIMIT 1 OFFSET $4`,
+    [bucket, key, Date.now() - secs * 1000, limit]);
+  return Math.max(1, Math.ceil(r ? (r.at - Date.now()) / 1000 + secs : secs));
 }
 
-// ერთი ბრძანებით ბაზაში: ვწერთ ახალ ჩანაწერებს და იმავდროულად ვითვლით ყველა ფანჯარას
-// (ადრე 4-6 ცალკე მოთხოვნა იყო თითო ქმედებაზე). ახალი ჩანაწერი იმავე ბრძანებაში ჯერ არ ჩანს, ამიტომ +1.
+// ერთი გზავნილით ბაზაში: ვწერთ ახალ ჩანაწერებს და იქვე ვითვლით ყველა ფანჯარას (ახალი ჩანაწერიც ითვლება)
 export async function limit(bucket, { req, userId = null, key = null }) {
   if (process.env.RATE_LIMIT === '0') return;
   const L = LIMITS[bucket];
@@ -49,22 +48,33 @@ export async function limit(bucket, { req, userId = null, key = null }) {
   if (L.user && userId != null) keys.push([`u:${userId}`, L.user]);
   if (L.user && L.ipMul) keys.push([`ip:${clientIp(req)}`, L.user.map(([s, n]) => [s, n * L.ipMul])]);
   if (L.ip) keys.push([key ? `k:${key}` : `ip:${clientIp(req)}`, L.ip]);
-  if (Math.random() < 0.02) q(`DELETE FROM rate_events WHERE at < now() - interval '2 days'`).catch(() => {});
-  const cap = L.global?.();
-  const cols = keys.flatMap(([, w], j) => w.map(([s], i) =>
-    `(SELECT count(*) FROM rate_events WHERE bucket = $1 AND key = $${j + 3} AND at > now() - interval '${s} seconds') AS c${j}_${i}`));
-  if (cap != null) cols.push(`(SELECT count(*) FROM rate_events WHERE bucket = $1 AND key LIKE 'u:%' AND at > now() - interval '1 day') AS g`);
-  const row = await one(`WITH ins AS (INSERT INTO rate_events (bucket, key) SELECT $1, unnest($2::text[]) RETURNING id)
-    SELECT (SELECT array_agg(id) FROM ins) AS ids, ${cols.join(', ')}`, [bucket, keys.map(([k]) => k), ...keys.map(([k]) => k)]);
+  const now = Date.now(), hour = Math.floor(now / 3600e3);
+  if (Math.random() < 0.02) {
+    batch([['DELETE FROM rate_events WHERE at < $1', [now - 2 * 864e5]], ['DELETE FROM rate_totals WHERE hour < $1', [hour - 48]]]).catch(() => {});
+  }
+  const cap = L.global?.(), counted = cap != null && userId != null;
+  const list = [[`INSERT INTO rate_events (bucket, key, at) VALUES ${keys.map((_, i) => `($1, $${i + 3}, $2)`).join(', ')} RETURNING id`,
+    [bucket, now, ...keys.map(([k]) => k)]]];
+  // თითო გასაღებზე ერთი წაკითხვა: ყველაზე გრძელი ფანჯარა, მოკლეები იქვე ითვლება
+  for (const [k, w] of keys) {
+    list.push([`SELECT ${w.map((_, i) => `COALESCE(SUM(at > $${i + 4}), 0) AS c${i}`).join(', ')} FROM rate_events WHERE bucket = $1 AND key = $2 AND at > $3`,
+      [bucket, k, now - Math.max(...w.map(([s]) => s)) * 1000, ...w.map(([s]) => now - s * 1000)]]);
+  }
+  if (counted) list.push(['INSERT INTO rate_totals (bucket, hour, n) VALUES ($1, $2, 1) ON CONFLICT (bucket, hour) DO UPDATE SET n = n + 1', [bucket, hour]]);
+  if (cap != null) list.push(['SELECT COALESCE(SUM(n), 0) AS g FROM rate_totals WHERE bucket = $1 AND hour > $2', [bucket, hour - 24]]);
+  const out = await batch(list);
   try {
     for (const [j, [k, w]] of keys.entries()) {
       for (const [i, [secs, n]] of w.entries()) {
-        if (+row[`c${j}_${i}`] + 1 > n) throw new RateLimitError(await waitFor(bucket, k, secs, n));
+        if (out[j + 1][0][`c${i}`] > n) throw new RateLimitError(await waitFor(bucket, k, secs, n));
       }
     }
-    if (cap != null && +row.g + (userId != null ? 1 : 0) > cap) throw new RateLimitError(HOUR, 'daily_cap');
+    if (cap != null && out.at(-1)[0].g > cap) throw new RateLimitError(HOUR, 'daily_cap');
   } catch (err) {
-    await q('DELETE FROM rate_events WHERE id = ANY($1)', [row.ids]).catch(() => {});
+    // უარი არ ითვლება
+    const undo = [[`DELETE FROM rate_events WHERE id IN (${out[0].map((_, i) => `$${i + 1}`).join(', ')})`, out[0].map(r => r.id)]];
+    if (counted) undo.push(['UPDATE rate_totals SET n = n - 1 WHERE bucket = $1 AND hour = $2', [bucket, hour]]);
+    await batch(undo).catch(() => {});
     throw err;
   }
 }

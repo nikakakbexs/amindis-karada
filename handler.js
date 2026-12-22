@@ -4,7 +4,7 @@
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix } from './public/garments.js';
-import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64, moveDbFilesToR2, inR2 } from './store.js';
+import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64 } from './store.js';
 import {
   q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -17,7 +17,7 @@ const MAX_BODY = 4 * 1024 * 1024; // worker.js-იც 4MB-ს იღებს; �
 
 // ინტერნეტში ნაპოვნი ფოტოები ბრაუზერს ჩვენი სერვერის გავლით მიდის (/api/img): მაღაზიის საიტი მომხმარებლის
 // ტელეფონს პირდაპირ ვერ ხედავს. მისამართს ხელს ვაწერთ, რომ ეს „გადამცემი“ სხვა რამისთვის ვერ გამოიყენონ.
-const proxySecret = () => process.env.PROXY_SECRET || process.env.DATABASE_URL || process.env.POSTGRES_URL || 'local-dev';
+const proxySecret = () => process.env.PROXY_SECRET || 'local-dev';
 const sign = u => createHmac('sha256', proxySecret()).update(u).digest('hex').slice(0, 32);
 const proxied = u => (u ? `/api/img?u=${encodeURIComponent(u)}&s=${sign(u)}` : null);
 const withProxy = c => ({ ...c, pimage: proxied(c.image), pthumb: proxied(c.thumb) });
@@ -69,8 +69,8 @@ function parseImage(dataUrl) {
 }
 
 // წარწერები და ლოგოები; ლოგოს სურათის მაგივრად ბაზიდან მხოლოდ true მოდის (rowToItem მისამართს წერს)
-const ICON_TEXTS = `CASE WHEN ico.texts LIKE '%"logo"%' THEN (SELECT jsonb_agg(CASE WHEN jsonb_exists(e, 'logo') THEN jsonb_set(e, '{logo}', 'true') ELSE e END ORDER BY n)::text
-  FROM jsonb_array_elements(ico.texts::jsonb) WITH ORDINALITY AS x(e, n)) ELSE ico.texts END`;
+const ICON_TEXTS = `CASE WHEN ico.texts LIKE '%"logo"%' THEN (SELECT json_group_array(json(CASE WHEN json_type(value, '$.logo') IS NOT NULL
+  THEN json_set(value, '$.logo', json('true')) ELSE value END)) FROM json_each(ico.texts)) ELSE ico.texts END`;
 // icon_stale: ხატულა ძველი ვერსიითაა შექმნილი და ფოტო ჯერ კიდევ გვაქვს, ამიტომ თავიდან შეიქმნება
 const ITEM_SELECT = `SELECT i.*, (img.item_id IS NOT NULL) AS has_image, drw.created_at AS drawing_at, ico.created_at AS icon_at, ico.ver AS icon_ver, ${ICON_TEXTS} AS icon_texts,
   (ico.ver < ${ICON_VERSION} AND img.item_id IS NOT NULL) AS icon_stale
@@ -318,14 +318,6 @@ route('GET', '/api/img', async (req, res, p, query) => {
   res.end(Buffer.from(img.base64, 'base64'));
 });
 
-// ძველი ფოტოების გადატანა ბაზიდან R2-ში (Cloudflare-ზე გადასვლისას ერთხელ). საჭიროა ADMIN_TOKEN.
-route('POST', '/api/admin/move-files', async req => {
-  const t = String(req.headers['x-admin-token'] || ''), want = process.env.ADMIN_TOKEN || '';
-  if (!want || t.length !== want.length || !timingSafeEqual(Buffer.from(t), Buffer.from(want))) throw new HttpError(403, 'forbidden');
-  if (!inR2()) throw new HttpError(503, 'no_r2');
-  return { moved: await moveDbFilesToR2(40) };
-});
-
 // ნივთის ფოტოს შემოწმება შენახვამდე: აცვია ადამიანს? სად არის ნივთი? (ჭრის ბრაუზერი, public/pix/photo.js)
 route('POST', '/api/photo/check', async req => {
   const u = await requireUser(req);
@@ -384,7 +376,7 @@ route('PATCH', '/api/items/:id', async (req, res, p) => {
 route('POST', '/api/items/:id/laundry', async (req, res, p) => {
   const [u, row] = await userAndItem(req, +p.id);
   const on = (await readJson(req)).on !== false;
-  await q(`UPDATE items SET laundry_at = ${on ? 'now()' : 'NULL'} WHERE id = $1 AND user_id = $2`, [row.id, u.id]);
+  await q('UPDATE items SET laundry_at = $3 WHERE id = $1 AND user_id = $2', [row.id, u.id, on ? Date.now() : null]);
   return { item: rowToItem(await getItem(u.id, row.id)) };
 });
 
@@ -427,7 +419,7 @@ route('POST', '/api/items/:id/drawing', async (req, res, p) => {
   try { svg = await drawGarment({ image: img, item }); }
   catch (err) { console.error('drawing failed:', item.name, err.status || '', err.message); throw new HttpError(502, 'drawing_failed'); }
   await q(`INSERT INTO item_drawings (item_id, svg, body) VALUES ($1, $2, $3)
-    ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, body = EXCLUDED.body, created_at = now()`, [item.id, svg, BODY_VERSION]);
+    ON CONFLICT (item_id) DO UPDATE SET svg = EXCLUDED.svg, body = EXCLUDED.body, created_at = EXCLUDED.created_at`, [item.id, svg, BODY_VERSION]);
   return { item: rowToItem(await getItem(u.id, item.id)) };
 });
 
@@ -511,7 +503,7 @@ route('GET', '/api/items/:id/logo/:n', async (req, res, p) => {
   const token = tokenOf(req), id = +p.id, n = +p.n;
   if (!token) throw new HttpError(401, 'unauthorized');
   if (!Number.isInteger(id) || !Number.isInteger(n)) throw new HttpError(404, 'not_found');
-  const r = await one(`SELECT ico.texts::jsonb -> $3::int ->> 'logo' AS logo FROM item_icons ico JOIN items i ON i.id = ico.item_id
+  const r = await one(`SELECT json_extract(ico.texts, '$[' || CAST($3 AS INTEGER) || '].logo') AS logo FROM item_icons ico JOIN items i ON i.id = ico.item_id
     WHERE ${OWNER} AND i.id = $2`, [token, id, n]);
   const m = /^data:image\/png;base64,(.+)$/.exec(r?.logo || '');
   if (!m) throw new HttpError(404, 'not_found');

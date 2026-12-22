@@ -70,7 +70,7 @@ async function fetchSeries(lat, lon, allowed) {
     [key, JSON.stringify(series), res.headers.get('last-modified'), expires]);
   }
   // ძველი ჩანაწერები (დღეზე მეტი ხნის) იშლება
-  q(`DELETE FROM weather_cache WHERE expires < now() - interval '1 day'`).catch(() => {});
+  q('DELETE FROM weather_cache WHERE expires < $1', [Date.now() - 864e5]).catch(() => {});
   return remember(key, series, expires);
 }
 

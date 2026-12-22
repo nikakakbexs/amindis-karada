@@ -1,6 +1,8 @@
 // Cloudflare Workers: /api/... მოთხოვნები მოდის აქ, საიტის ფაილებს (public/) Cloudflare თვითონ აწვდის (wrangler.toml).
 // handler.js დაწერილია Node-ის სტილში (req, res), ამიტომ აქ ვაქცევთ Cloudflare-ის Request/Response-ს მის ფორმაზე.
 import handler from './handler.js';
+import { setBucket } from './store.js';
+import { setDb } from './db.js';
 import { migrateRoute } from './migrate-d1.js';
 
 function nodeReq(request, body) {
@@ -30,6 +32,8 @@ function nodeRes() {
 
 export default {
   async fetch(request, env) {
+    setBucket(env.PHOTOS);
+    setDb(env.DB);
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (url.pathname === '/api/admin/d1-import' && request.method === 'POST') return migrateRoute(request, env); // დროებითი: Neon -> D1

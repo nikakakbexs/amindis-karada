@@ -27,23 +27,22 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 შემდეგ გახსენი http://localhost:3000
 
 ## ინტერნეტში განთავსება (Cloudflare Workers)
-`wrangler.toml` + `worker.js`. საიტის ფაილები (`public/`) Cloudflare-ის Static Assets-ითაა, API worker-ით, ფოტოები R2-ში (`PHOTOS`).
+`wrangler.toml` + `worker.js`. საიტის ფაილები (`public/`) Cloudflare-ის Static Assets-ითაა, API worker-ით, ფოტოები R2-ში (`PHOTOS`), ბაზა D1-ში (`DB`).
 საიტი: https://gardari.gardari.workers.dev. `main`-ზე ყოველი push Cloudflare-ზე თავისით იტვირთება (Workers Builds).
 ატვირთვისას `tools/build.mjs` აერთიანებს და კუმშავს კოდს (`public/` → `dist/`); კომპიუტერზე `npm start` პირდაპირ `public/`-ს ხსნის.
-1. `npx wrangler@4 r2 bucket create gardari-photos`
-2. საიდუმლოები: `npx wrangler@4 secret put DATABASE_URL` (იგივე Neon), `GEMINI_API_KEY`, `SERPER_API_KEY`, `PROXY_SECRET`, `ADMIN_TOKEN`
+1. `npx wrangler@4 r2 bucket create gardari-photos` და `npx wrangler@4 d1 create gardari --location weur` (ნომერი `wrangler.toml`-ში ჩაიწერება)
+2. საიდუმლოები: `npx wrangler@4 secret put GEMINI_API_KEY`, `SERPER_API_KEY`, `PROXY_SECRET`
 3. `npx wrangler@4 deploy`
-4. ძველი ფოტოები ბაზიდან R2-ში: `POST /api/admin/move-files` (თავსართი `x-admin-token`), რამდენჯერმე, სანამ `moved` 0 არ გახდება.
 
-ბაზის გარეშე (კომპიუტერზე) ავტომატურად გამოიყენება ჩაშენებული Postgres ფაილში `./data/pg`.
+ბაზა Cloudflare D1-ია (SQLite), ცხრილები `schema.js`-შია და თავისით იქმნება. კომპიუტერზე იგივე კოდი ჩვეულებრივ ფაილს იყენებს: `./data/gardari.db`.
 
-სხვა პარამეტრები: `DATABASE_URL` (Postgres, მაგ. Neon), `PORT` (ნაგულისხმევი 3000), `DATA_DIR` (ლოკალური ბაზა, ნაგულისხმევი `./data`),
+სხვა პარამეტრები: `PORT` (ნაგულისხმევი 3000), `DATA_DIR` (ლოკალური ბაზა, ნაგულისხმევი `./data`),
 `SECURE_COOKIE=1` (https-ზე), `CLAUDE_MODEL`, `GEMINI_MODEL` (ნაგულისხმევი `gemini-flash-lite-latest`).
 
 ## აგებულება
 - `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).
 - `server.js`: ჩვეულებრივი სერვერი (კომპიუტერზე); `worker.js` + `wrangler.toml`: Cloudflare-ისთვის.
-- `db.js`: PostgreSQL ბაზა (Neon ან ჩაშენებული PGlite) და პაროლების დაშიფვრა.
+- `db.js`, `schema.js`: ბაზა (Cloudflare D1, კომპიუტერზე SQLite ფაილი) და პაროლების დაშიფვრა.
 - `store.js`: ფოტოები და ხატულები: Cloudflare-ზე R2, სხვაგან ბაზაში.
 - `public/pix/`: ფოტოს დამუშავება ბრაუზერში (შემცირება, ამოჭრა, პიქსელური ხატულა შაბლონზე). სერვერზე პიქსელებთან მუშაობა აღარ ხდება.
 - `weather.js`: ამინდის პროგნოზი (24 საათი, MET Norway, ქეში ბაზაში), მზის ამოსვლა/ჩასვლა.
