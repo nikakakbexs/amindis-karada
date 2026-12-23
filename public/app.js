@@ -167,18 +167,19 @@ async function router() {
   const [, name = 'today', arg] = location.hash.split('/');
   const view = $('#view');
   const authed = !!state.user;
-  if (!authed && !['login', 'register'].includes(name)) { location.hash = '#/login'; return; }
+  if (!authed && !['login', 'register', 'rules'].includes(name)) { location.hash = '#/login'; return; }
   if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
   $('#top').hidden = !authed;
+  $('#foot').hidden = false; $('#foot-account').hidden = !authed;
   setMan(state.user?.figure);
-  if (authed && state.user.tutorial && !tourActive()) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
+  if (authed && state.user.tutorial && !tourActive() && !['rules', 'account'].includes(name)) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
   document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
   // ყოველ გადასვლაზე ახალი ელემენტი: ძველი გვერდის დაგვიანებული პასუხი (ამინდი, სია...) ახალ გვერდს ვეღარ შეეხება
   const page = document.createElement('div');
   view.replaceChildren(page);
-  const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit };
+  const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit, rules: viewRules, account: viewAccount };
   window.scrollTo(0, 0);
-  if (authed && !state.user.figure && !state.figureAsked) { state.figureAsked = true; pickFigure(); } // ძველი ანგარიში: მხოლოდ ერთხელ ვეკითხებით
+  if (authed && !state.user.figure && !state.figureAsked && name !== 'rules') { state.figureAsked = true; pickFigure(); } // ძველი ანგარიში: მხოლოდ ერთხელ ვეკითხებით
   try { await (views[name] || viewToday)(page, arg); }
   catch (e) { if (page.isConnected && e.code !== 'unauthorized') toast(errText(e)); }
 }
@@ -222,6 +223,7 @@ function authForm(view, mode) {
       <div class="field"><label for="pw">${t('password')}</label><input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required>
         ${reg ? `<div class="small muted">${t('password_hint')}</div>` : ''}</div>
       ${reg ? `<div class="field"><div class="label">${t('figure_label')}</div>${figureCards()}<div class="small muted">${t('figure_hint')}</div></div>` : ''}
+      ${reg ? `<p class="small muted agree">${t('agree')} <a href="#/rules" target="_blank">${t('rules_link')}</a></p>` : ''}
       <p class="error" id="err"></p>
       <button class="big" type="submit">${t(reg ? 'register_btn' : 'login_btn')}</button>
       <p class="small muted" style="text-align:center">${t(reg ? 'have_account' : 'no_account')}
@@ -241,12 +243,63 @@ function authForm(view, mode) {
 const viewLogin = v => authForm(v, 'login');
 const viewRegister = v => authForm(v, 'register');
 
+// ---------- წესები (ტექსტი: public/rules.js) ----------
+async function viewRules(view) {
+  const { RULES } = await import('./rules.js');
+  view.innerHTML = `<article class="rules stack">${RULES[state.lang] || RULES.ka}
+    <p><a href="#/${state.user ? 'today' : 'login'}">${t(state.user ? 'back_home' : 'back_login')}</a></p></article>`;
+}
+
+// ---------- ჩემი ანგარიში ----------
+function viewAccount(view) {
+  view.innerHTML = `<div class="stack account"><h1>${t('account_title')}</h1>
+    <section class="card"><div class="small muted">${t('your_name')}</div><b>${esc(state.user.name)}</b>
+      <div class="small muted acc-gap">${t('email')}</div><b>${esc(state.user.email)}</b></section>
+    <section class="card"><h2>${t('acc_delete')}</h2><p class="muted">${t('acc_delete_text')} <a href="#/rules">${t('rules_link')}</a></p>
+      <button class="danger" id="accdel">${t('acc_delete')}</button></section></div>`;
+  $('#accdel', view).onclick = deleteAccountDialog;
+}
+function deleteAccountDialog() {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'confirm is-danger';
+  dlg.innerHTML = `<form class="confirm-box" novalidate><h3 class="confirm-title">${t('acc_delete_sure')}</h3>
+    <p class="confirm-text">${t('acc_delete_warn')}</p>
+    <div class="field acc-pw"><label for="delpw">${t('acc_delete_pw')}</label><input id="delpw" type="password" autocomplete="current-password"></div>
+    <p class="error" id="delerr" role="alert"></p>
+    <div class="confirm-actions"><button type="button" class="confirm-cancel">${t('cancel')}</button>
+      <button type="submit" class="confirm-ok">${t('acc_delete_ok')}</button></div></form>`;
+  document.body.appendChild(dlg);
+  let busy = false;
+  const close = () => { if (!busy) { dlg.close(); dlg.remove(); } };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  $('.confirm-cancel', dlg).onclick = close;
+  $('form', dlg).onsubmit = async e => {
+    e.preventDefault();
+    if (busy) return;
+    const ok = $('.confirm-ok', dlg), id = state.user.id;
+    busy = ok.disabled = true; $('#delerr', dlg).textContent = '';
+    try {
+      await api('POST', '/api/account/delete', { password: $('#delpw', dlg).value });
+      for (const k of ['coords', 'draw_later', `tour_${id}`]) localStorage.removeItem(k); // ამ ბრაუზერში შენახულიც
+      busy = false; close(); forgetUser(); state.coords = null;
+      toast(t('acc_deleted'));
+    } catch (err) { busy = ok.disabled = false; $('#delerr', dlg).textContent = errText(err); if (err.code === 'unauthorized') close(); }
+  };
+  dlg.showModal();
+}
+function forgetUser() {
+  stopTour();
+  Object.assign(state, { user: null, items: [], itemsOf: null, outfit: null, forecast: null, weather: null });
+  location.hash = '#/login';
+}
+
 // ---------- დღეს: ამინდი + ჩაცმულობა ----------
 function getCoords() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('no geo'));
     navigator.geolocation.getCurrentPosition(
-      p => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      p => resolve({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }), // ~1 კმ: ზუსტი ადგილი სერვერს არ მიდის
       reject, { timeout: 10000, maximumAge: 30 * 60 * 1000 });
   });
 }
@@ -1021,9 +1074,7 @@ async function start() {
   };
   $('#logout').onclick = async () => {
     await api('POST', '/api/logout').catch(() => {});
-    stopTour();
-    Object.assign(state, { user: null, items: [], itemsOf: null, outfit: null, forecast: null, weather: null });
-    location.hash = '#/login';
+    forgetUser();
   };
   // უკვე გახსნილ გვერდზე დაჭერა (მაგ. „დამატება“ ნივთის დამატების შემდეგ): გვერდი თავიდან იხსნება
   document.querySelectorAll('.top a[href^="#/"]').forEach(a => a.addEventListener('click', () => {

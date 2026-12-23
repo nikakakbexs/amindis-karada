@@ -70,6 +70,13 @@ export async function deleteItemFiles(itemId) {
   if (bucket) await bucket.delete([key('image', itemId), key('icon', itemId)]);
 }
 
+// ანგარიშის წაშლა: ყველა ნივთის ფაილი ერთად (R2 ერთ ჯერზე 1000 სახელს იღებს)
+export async function deleteFilesOf(itemIds) {
+  if (!bucket) return;
+  const keys = itemIds.flatMap(id => [key('image', id), key('icon', id)]);
+  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
+}
+
 // ---------- დროებითი ფოტო (Google Lens-ისთვის, 1 საათი) ----------
 export async function saveTmp(token, img) {
   if (bucket) {

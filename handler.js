@@ -4,9 +4,9 @@
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix } from './public/garments.js';
-import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, saveTmp, loadTmp, deleteTmp, asBase64 } from './store.js';
+import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, deleteFilesOf, saveTmp, loadTmp, deleteTmp, asBase64 } from './store.js';
 import {
-  q, one, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
+  q, one, batch, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, garmentBox, drawProduct, packshotImage, BODY_VERSION } from './ai.js';
@@ -165,6 +165,23 @@ route('POST', '/api/logout', async (req, res) => {
   return { ok: true };
 });
 
+// ანგარიშის სამუდამო წაშლა. პაროლს ვეკითხებით, რომ ღიად დარჩენილი ტელეფონიდან სხვამ ვერ წაშალოს.
+// ჯერ ფოტოები იშლება, მერე ბაზა: თუ შუაში რამე შეფერხდა, ანგარიში რჩება და წაშლა თავიდან შეიძლება.
+route('POST', '/api/account/delete', async (req, res) => {
+  const u = await requireUser(req);
+  const { password } = await readJson(req);
+  await limit('login', { req });
+  await limit('login_email', { req, key: u.email.slice(0, 120) });
+  const row = await one('SELECT password_hash FROM users WHERE id = $1', [u.id]);
+  if (!row || !checkPassword(String(password || ''), row.password_hash)) throw new HttpError(403, 'bad_password');
+  await deleteFilesOf((await q('SELECT id FROM items WHERE user_id = $1', [u.id])).map(r => r.id));
+  await batch([ // ნივთები და სესიები მომხმარებელთან ერთად იშლება (ON DELETE CASCADE)
+    ['DELETE FROM users WHERE id = $1', [u.id]],
+    ['DELETE FROM rate_events WHERE key IN ($1, $2)', [`u:${u.id}`, `k:${u.email.slice(0, 120)}`]]]);
+  res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+  return { ok: true };
+});
+
 route('GET', '/api/me', async req => ({ user: await requireUser(req) }));
 
 route('POST', '/api/figure', async req => {
@@ -280,7 +297,7 @@ route('POST', '/api/images/search-photo', async req => {
     found = await findProductImages({ queries, lens_url, brand: label.brand, brand_domain: label.brand_domain,
       article_code: label.article_code, subtype, color, limit: 20 });
   } catch (err) { console.error('photo search failed:', err.message); throw new HttpError(502, 'search_failed'); }
-  finally { if (tmpToken) deleteTmp(tmpToken).catch(() => {}); } // Lens-მა ფოტო უკვე ნახა
+  finally { if (tmpToken) await deleteTmp(tmpToken).catch(() => {}); } // Lens-მა ფოტო უკვე ნახა
   // მსგავსი არ გვინდა: AI თითოეულს ადარებს მომხმარებლის ფოტოს და ტოვებს მხოლოდ ზუსტად იგივე მოდელს
   let exact = [], similar = found.candidates.slice(0, 6);
   if (found.candidates.length && aiEnabled()) {
