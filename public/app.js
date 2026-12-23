@@ -561,7 +561,7 @@ async function makeIcons(view) {
   if (iconsRunning || !view.isConnected) return;
   iconsRunning = true;
   try {
-    const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i) && !(i.icon_ver > 0 && postponed(i)));
+    const todo = state.items.filter(i => (i.image_url || i.icon_url) && !iconReady(i) && !postponed(i));
     const worker = async () => {
       while (todo.length) {
         const it = todo.shift();

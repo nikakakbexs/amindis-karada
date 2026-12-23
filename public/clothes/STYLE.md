@@ -97,19 +97,9 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
     cuffs). `backCollar` draws one whole collar on the back view. Short-sleeve shirts still use the T-shirt skeleton.
   - `shorts.png`: shorts above the knee (waistband, button, slanted pockets, turned-up hem). Knee-length ones get the legs
     stretched (`stretch`, AI `kind` = knee).
-  - `sneaker.png`: low-top sneaker, SIDE view, toe left. Used in the wardrobe list; on the man `shoes.js` draws the front view
-    from its colors. `facing`: mirrored when the photo's toe points right. `sole`: sole pixels have alpha 253, they stay
-    off-white without a photo and keep the photo's sole color otherwise. A photo that is not one shoe from the side
-    (AI `side` = false) is first redrawn by AI. Only for flat-soled casual shoes.
-- Drawn by Claude with `tools/draw-shoes.py` (side view, toe left, same rules as `sneaker.png`):
-  - `trainer.png` sporty shoe with a thick layered sole (owner's wish: a Nike trainer is NOT a flat sneaker), `hightop.png`,
-    `boot.png` lace-up boot, `loafer.png`, `heel.png` pump, `sandal.png` strappy sandal.
-  - `shoeForm` in `garments.js` picks one: subtype (what the AI saw), then the name, then the brand (Nike "sneakers" = trainer).
-  - Chelsea / rain / tall boots, oxfords, ballet flats, slides have no template: they keep the shape of their own photo.
-  - `ownShape`: items drawn earlier from their own photo stay as they are when the photo is gone. `darkSole`: dark sole without a photo.
-  - Colors (`paintShoe` in `pix/template.js`): panels, stripes and logo stay as clean color areas; the sole (and a different
-    outsole) is read from the bottom of the photo.
-  - On the figure `shoes.js` has a front view for each form.
+- Shoes have NO template (owner's decision, 2026-12-23: shared shapes looked less real). `pixelate` in `pix/pixel.js` draws each pair
+  from its own photo with its real outline: 88-cell grid, 16 colors, no speck cleanup, floor shadow removed. Only worn or hidden
+  shoes are redrawn by AI first, and only by the strong models. On the figure `shoes.js` draws the front view (`shoeForm`).
 - Drawn by Claude with `tools/draw-dress.py` (drawing helpers shared with draw-basics.py: `tools/pixart.py`):
   - Dresses (`dress` category, not jumpsuits): `dress.png` sleeveless, `dresstee.png` short sleeves, `dresslong.png` long sleeves.
   - Skirts: `skirt.png` flared, `pencil.png` narrow (also denim), `pleated.png`.

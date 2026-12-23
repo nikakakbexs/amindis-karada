@@ -13,9 +13,11 @@ export const OUTER_ICON_VER = 16; // 16: ფოტოს გარეშე დ�
 export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER
-  : templateFor(it) === 'pants' ? PANTS_ICON_VER : it.category === 'shoes' ? SHOE_ICON_VER : TEMPLATE_ICON_VER;
-// ფეხსაცმელი 13: პანელების, ზოლების და ძირის ნამდვილი ფერები ფოტოდან (pix/template.js paintShoe); 12: ადრე ბოტასიც კედის ფორმაზე იხატებოდა, ახლა თავისი აქვს; ჩექმას, მოკასინს, ქუსლიანს და სანდალსაც
-export const SHOE_ICON_VER = 13;
+  : templateFor(it) === 'pants' ? PANTS_ICON_VER : it.category === 'shoes' ? ICON_VERSION : TEMPLATE_ICON_VER;
+// ფეხსაცმელს შაბლონი არ აქვს: ყოველთვის საკუთარი ფოტოს ფორმით იხატება (მომხმარებლის არჩევანი, 2026-12-23). ერთი დღე საერთო
+// ფორმებზე იხატებოდა (ვერსიები 10-13): ასეთი ნახატი ძველ, ნამდვილ ფორმას უბრუნდება (pix/icon.js). 7: ძველი ნახატი აღარსად არის
+export const shoeOnTemplate = it => it.category === 'shoes' && it.icon_ver >= 10 && it.icon_ver <= 13;
+export const SHOE_NO_ORIGINAL = 7;
 // შარვალი 11: სიგრძეს დასახელება წყვეტს, მოკლედ დახატული შარვლები გრძელდება (pix/icon.js relength)
 export const PANTS_ICON_VER = 11;
 // პერანგი 11: ადრე ზოგი პერანგი სვიტერის ჩონჩხზე იხატებოდა, ახლა თავისი აქვს
@@ -60,8 +62,6 @@ export function shoeForm(it) {
   if (!/sneaker|კედ|кед|plimsoll|skate/i.test(text)) return null;
   return SPORT_BRAND.test(`${it.brand || ''} ${text}`) ? 'trainer' : 'sneaker';
 }
-// ამ სახეობებს ერთი საერთო ფორმა არ აქვთ (ჩელსი, ოქსფორდი, ჩუსტი): ნივთის საკუთარი ფოტოს ფორმა რჩება
-const SHOE_TPL = { trainer: 'trainer', sneaker: 'sneaker', hightop: 'hightop', laceboot: 'boot', loafer: 'loafer', heel: 'heel', sandal: 'sandal' };
 // ---------- ქვედა ტანსაცმლის სიგრძე ----------
 // ერთი წესი ყველგან (სია, კაცუნა, ხატვა, AI-ს შერჩევა): სიგრძეს ნივთის დასახელება წყვეტს, მერე ტიპი. ფოტოს პროპორცია და
 // AI-ს თვალი სიგრძეს ვერ ცვლის (დაკეცილი ან მოჭრილად გადაღებული შარვალი ადრე შორტად იხატებოდა).
@@ -296,16 +296,6 @@ export const TEMPLATES = {
   skirt: { src: '/clothes/skirt.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
   pencil: { src: '/clothes/pencil.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
   pleated: { src: '/clothes/pleated.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
-  // ფეხსაცმელი გვერდიდან; რომელი ნივთი რომელ შაბლონზეა, shoeForm წყვეტს. სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
-  // sole: ძირს (alpha 253) თავისი ფერი აქვს. facing: ნახატის ცხვირი მარცხნივაა; ფოტოზე თუ მარჯვნივაა, შაბლონი ბრუნდება
-  // ownShape: ადრე ნივთის საკუთარი ფორმით დახატული რჩება, თუ ფოტო აღარ გვაქვს. darkSole: ძირი ფოტოს გარეშე მუქია
-  sneaker: { src: '/clothes/sneaker.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left' }, // კედი: tools/draw-basics.py
-  trainer: { src: '/clothes/trainer.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left' }, // ბოტასი და დანარჩენი: tools/draw-shoes.py
-  hightop: { src: '/clothes/hightop.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left', ownShape: true },
-  boot: { src: '/clothes/boot.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
-  loafer: { src: '/clothes/loafer.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
-  heel: { src: '/clothes/heel.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
-  sandal: { src: '/clothes/sandal.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
 };
 
 // სხვა სიგრძის რიგები: ფეხების/კალთის შუა ნაწილი თანაბრად მეორდება ან იკლებს (კონტური და ნაკეცები იგივე რჩება). h: შაბლონის სიმაღლე;
@@ -330,7 +320,7 @@ export function furFor(it, aiFur) {
 export function templateFor(it) {
   const gown = gownOf(it);
   if (gown) return FORM_TPL[firstMatch(FORMS[gown], words(it)) || (gown === 'dress' ? 'sleeveless' : 'flared')];
-  if (it.category === 'shoes') return SHOE_TPL[shoeForm(it)] || null;
+  if (it.category === 'shoes') return null; // საკუთარი ფოტოს ფორმა
   if (it.category === 'bottom') return { long: 'pants', knee: 'pants', short: 'shorts' }[bottomLength(it)] || null;
   const text = `${it.subtype || ''} ${it.name || ''}`;
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
@@ -344,7 +334,8 @@ export function templateFor(it) {
 export function iconReady(it) {
   if (!it.icon_url || !(it.icon_ver > 0) || it.icon_stale) return false;
   const tpl = templateFor(it);
-  if (tpl) return it.icon_ver >= tplIconVer(it) || (!!TEMPLATES[tpl].ownShape && !it.image_url && it.icon_ver >= ICON_VERSION);
+  if (shoeOnTemplate(it)) return false;
+  if (tpl) return it.icon_ver >= tplIconVer(it);
   return it.icon_ver >= ICON_VERSION || !it.image_url; // ძველი ხატულა ფოტოს გარეშე: გადასახატი აღარაფერია
 }
 
@@ -369,7 +360,6 @@ function hslToRgb([h, s, l]) {
   return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
 }
 
-const SOLE_ALPHA = 253, SOLE_COLOR = [236, 232, 224], DARK_SOLE = [74, 62, 54]; // კედის ძირი ფოტოს გარეშე: ღია, ტყავის ფეხსაცმელს მუქი
 const OUTLINE_L = 0.14; // ამაზე მუქი პიქსელები კონტურია და არ იცვლება
 const images = {};
 function loadImage(src) {
@@ -401,11 +391,6 @@ export async function paintGarment(key, color, { logo, fur = false, long = false
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
       if (px[i + 3] === 254) { if (fur) continue; px[i + 3] = 255; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
-      if (tpl.sole && px[i + 3] === SOLE_ALPHA) { // ძირი: ღია ფერი, შაბლონის ჩრდილებით
-        const d = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2] - lb, [h, s, l] = rgbToHsl(tpl.darkSole ? DARK_SOLE : SOLE_COLOR);
-        const c = hslToRgb([h, s, Math.min(0.97, l + d * 0.8)]);
-        px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; continue;
-      }
       const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
       let out = memo.get(k);
       if (!out) {

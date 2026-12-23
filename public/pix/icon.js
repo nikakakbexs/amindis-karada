@@ -2,7 +2,7 @@
 //  1) check: ნივთი მარტოა და მთლიანად ჩანს? სად არის წარწერა/ნახატი? ბეწვი? (ai.js garmentBox)
 //  2) redraw: თუ ნივთი ადამიანს აცვია ან ბოლომდე არ ჩანს, AI ხატავს სრულ ნივთს (SVG, ai.js drawProduct)
 // მზა PNG სერვერზე ინახება (PUT /api/items/:id/icon).
-import { templateFor, tplIconVer, furFor, iconReady, legsLong, ICON_VERSION } from '../garments.js';
+import { templateFor, tplIconVer, furFor, iconReady, legsLong, shoeForm, shoeOnTemplate, SHOE_NO_ORIGINAL, ICON_VERSION } from '../garments.js';
 import { photoOnTemplate, photoLook, iconOnTemplate, relength } from './template.js';
 import { pixelate } from './pixel.js';
 import { recolorSprite } from './colors.js';
@@ -27,6 +27,15 @@ export async function makeItemIcon(item, api, known = null) {
   // ძველი ნახატი რჩება და მოგვიანებით ვცდით (სუსტი მოდელით არ ვაფუჭებთ)
   const keepOld = !!item.icon_url && item.icon_ver > 0;
   const later = () => Object.assign(new Error('draw_later'), { code: 'draw_later' });
+
+  // საერთო ფორმაზე გადახატული ფეხსაცმელი: ჯერ მისი ძველი ნახატი ბრუნდება (AI-ს გარეშე). თუ აღარ არის, ფოტოდან თავიდან ვხატავთ;
+  // თუ ფოტოც არ გვაქვს, არსებული ნახატი რჩება
+  const shoe = item.category === 'shoes';
+  if (shoeOnTemplate(item)) {
+    try { return (await api('POST', `/api/items/${item.id}/icon/original`, {})).item; }
+    catch (err) { if (err.code !== 'not_found') throw later(); }
+    if (!item.image_url) return save({ keep: true, ver: SHOE_NO_ORIGINAL });
+  }
 
   // შარვალი, რომელიც ადრე მოკლედ დაიხატა: იგივე ნახატს ფეხები უგრძელდება, AI და ფოტო არ გვჭირდება
   const pants = templateFor(item) === 'pants';
@@ -80,26 +89,26 @@ export async function makeItemIcon(item, api, known = null) {
   const look = tpl && it.category === 'outer' && ai ? await photoLook(small, g.box, g.look).catch(() => null) : null;
   const paint = (src, photo = true) => tpl
     ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), look, long, photo }).then(r => ({ ...r, tpl: true }))
-    : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
+    : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo, holes: !shoe || ['sandal', 'slide', 'heel'].includes(shoeForm(it)) });
 
-  // ფეხსაცმელი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს
   let r = null, how = null;
   // ერთფეროვანი ქურთუკი: ფორმას შაბლონი ხატავს, ფერები უკვე ვიცით (photoLook), ამიტომ AI-ს ნახატს აღარ ველოდებით
   if (look?.plain) { r = await paint(small).catch(() => null); if (r) how = 'photo'; }
-  if (!r && (!ai || (g.found && !g.worn && g.complete && !(it.category === 'shoes' && tpl && g.side === false)))) {
+  if (!r && (!ai || (g.found && !g.worn && g.complete))) {
     r = await paint(small).catch(() => null);
     if (r?.how === 'flood') how = 'photo'; else r = null;
   }
   if (!r && ai) {
     try { // სრული ნივთი ადამიანის გარეშე: AI ხატავს, ჩვენ ვაქცევთ პიქსელებად
-      const { svg } = await api('POST', `/api/items/${item.id}/icon/redraw`, { image: small, strong: keepOld });
+      const { svg } = await api('POST', `/api/items/${item.id}/icon/redraw`, { image: small, strong: keepOld || shoe });
       r = await paint(await svgToPng(svg), false); how = 'redrawn';
     } catch (err) { if (err.code === 'rate_limited') throw err; r = null; }
   }
   if (!r && keepOld) return wait();
-  // ნივთი ადამიანს აცვია (ან წყვილი ფეხსაცმელია) და AI-მ ვერ დახატა: ფოტოდან კანი და ფონი ნახატზე გადმოდიოდა. დროებით ერთფეროვანს ვხატავთ მის
+  if (!r && ai && shoe) throw later(); // სუსტი მოდელი ფეხსაცმელს ცუდად ხატავს: ფოტო ჩანს, ძლიერს მოგვიანებით ვცდით
+  // ნივთი ადამიანს აცვია და AI-მ ვერ დახატა: ფოტოდან კანი და ფონი ნახატზე გადმოდიოდა. დროებით ერთფეროვანს ვხატავთ მის
   // ნამდვილ ფერში (how: 'full' = დაუმთავრებელი, გარდერობის გახსნისას ხელახლა ვცდით)
-  if (!r && tpl && g?.look?.fabric && (g.worn || (it.category === 'shoes' && g.side === false))) {
+  if (!r && tpl && g?.look?.fabric && g.worn) {
     const plain = await photoLook(small, g.box, { ...g.look, plain: true }).catch(() => null);
     if (plain) { r = await photoOnTemplate(small, tpl, [], { colors, fur: furFor(it, g.fur), look: plain, long, photo: true }).then(x => ({ ...x, tpl: true })).catch(() => null); how = 'full'; }
   }

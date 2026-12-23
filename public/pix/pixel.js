@@ -9,14 +9,16 @@ import { cleanLabels, gridBoxes } from './cleanup.js';
 import { inGarment } from './logos.js';
 import { chosenFabric, shiftShade } from './colors.js';
 import { decodeRgb, encodePng } from './codec.js';
-const GRID = 64;        // ნივთის უდიდესი მხარე პიქსელებში (დეტალური პიქსელი)
+const SHOE_GRID = 88;   // ნივთის უდიდესი მხარე პიქსელებში: ფეხსაცმელს მეტი დეტალი აქვს (ზოლები, პანელები, თასმები)
 const SCALE = 6;        // ერთი „პიქსელი“ = 6x6 ნამდვილი პიქსელი
 const COLORS = 12;
 const OUTLINE = [27, 27, 27];
 
 // ---------- ნიღაბი ----------
 // ფონის ამოცნობა: ნაპირებიდან ვავსებთ ყველა პიქსელს, რომელიც ფონის ფერს ჰგავს
-function floodMask(rgb, w, h, holes = true) {
+// tight: ფონი მხოლოდ თითქმის ზუსტად იგივე ფერია (თეთრი ფეხსაცმელი თეთრ ფონზე რომ არ „მოიჭამოს“)
+function floodMask(rgb, w, h, holes = true, tight = false) {
+  const NEAR = tight ? 9 : 26, SOFT = tight ? 16 : 60;
   const at = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
   const border = [];
   for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
@@ -35,7 +37,7 @@ function floodMask(rgb, w, h, holes = true) {
     for (const j of [x > 0 && i - 1, x < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w]) {
       if (j === false || bg[j]) continue;
       // ფონი: ახლოსაა ფონის ფერთან, ან მეზობელ ფონის პიქსელთან (ჩრდილის რბილი გადასვლა)
-      if (dist(at(j), med) < 26 || (dist(at(j), at(i)) < 5 && dist(at(j), med) < 60)) { bg[j] = 1; stack.push(j); }
+      if (dist(at(j), med) < NEAR || (dist(at(j), at(i)) < 5 && dist(at(j), med) < SOFT)) { bg[j] = 1; stack.push(j); }
     }
   }
   // ჩაკეტილი ფონი: ნაპირიდან მიუწვდომელი ფონის ფერის ლაქები ნივთის შიგნით (მაგ. ხელსა და ტანს შორის,
@@ -61,9 +63,9 @@ function floodMask(rgb, w, h, holes = true) {
     }
   }
   const mask = new Uint8Array(w * h);
-  let n = 0;
-  for (let i = 0; i < w * h; i++) if (!bg[i]) { mask[i] = 1; n++; }
-  return { mask, uniform, fill: n / (w * h) };
+  let n = 0, pale = 0; // pale: ნივთის რა ნაწილია ფონის ფერთან ახლოს
+  for (let i = 0; i < w * h; i++) if (!bg[i]) { mask[i] = 1; n++; if (dist(at(i), med) < 75) pale++; }
+  return { mask, uniform, fill: n / (w * h), pale: pale / Math.max(1, n) };
 }
 
 // ---------- ფერები ----------
@@ -108,11 +110,12 @@ function drawHanger(put, cx, topY) {
 // img: ფოტო (data: URL, Blob ან მისამართი); info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
 // ფოტოდან ნივთის ამოჭრა: { rgb, w, h, mask, x0, y0, bw, bh, how }
 // holes: false — ფონის ფერის ადგილი ნივთის შიგნით ფონი არ არის (მაგ. თეთრი ზოლები კედზე)
-export async function cutout(img, { holes = true } = {}) {
+export async function cutout(img, { holes = true, shoe = false } = {}) {
   const { rgb, w, h } = await decodeRgb(img, 400);
 
   // 1) ნიღაბი: ფონი ნაპირებიდან; თუ ფონი რთულია, მთელი კადრი
   let m = floodMask(rgb, w, h, holes);
+  if (shoe && m.uniform > 0.95 && m.pale > 0.15) { const t = floodMask(rgb, w, h, holes, true); if (t.uniform > 0.95 && t.fill < 0.8 && t.fill < m.fill * 1.6) m = t; }
   let how = 'flood';
   if (!(m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92)) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
   return { rgb, w, h, mask: m.mask, how, ...maskBox(m.mask, w, h) };
@@ -156,8 +159,37 @@ export function maskBox(mask, w, h) {
   return { x0, y0, bw: x1 - x0 + 1, bh: y1 - y0 + 1 };
 }
 
+// ფეხსაცმლის ჩრდილი იატაკზე: ნიღბის კიდეებიდან ვაშორებთ ღია უფერულ პიქსელებს, რომლებიც ფონის ფერის ჩამუქებული ვარიანტია.
+// მხოლოდ ქვედა მესამედში და მხოლოდ თხელი „კუდი“/ზოლი: თეთრ ძირს კონტური და თავისი სისქე იცავს
+function dropShadow(cut) {
+  const { rgb, w, h, mask, y0, bh } = cut, L = i => (rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 3;
+  const sat = i => Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) - Math.min(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
+  const bgL = (L(0) + L(w - 1)) / 2, soft = i => sat(i) < 22 && L(i) > 95 && L(i) < bgL + 4;
+  // გვერდები და ქვედა კიდე: სვეტი, სადაც ნიღაბი თხელია და მთლიანად ჩრდილის ფერია
+  for (let x = 0; x < w; x++) {
+    const ys = []; for (let y = y0; y < y0 + bh; y++) if (mask[y * w + x]) ys.push(y);
+    if (ys.length && ys.length < bh * 0.2 && ys[0] > y0 + bh * 0.6 && ys.filter(y => soft(y * w + x)).length > ys.length * 0.8) for (const y of ys) mask[y * w + x] = 0;
+    for (let y = y0 + bh - 1, k = 0; y > y0 && k < bh * 0.07; y--) { if (!mask[y * w + x]) { if (k) break; continue; } if (!soft(y * w + x)) break; mask[y * w + x] = 0; k++; }
+  }
+  // ნივთისგან მოწყვეტილი ნამცეცები
+  const seen = new Uint8Array(w * h), parts = [];
+  for (let i0 = 0; i0 < w * h; i0++) {
+    if (!mask[i0] || seen[i0]) continue;
+    const comp = [i0]; seen[i0] = 1;
+    for (let k = 0; k < comp.length; k++) { const i = comp[k], x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && mask[j] && !seen[j]) { seen[j] = 1; comp.push(j); } }
+    parts.push(comp);
+  }
+  const big = Math.max(...parts.map(c => c.length));
+  for (const c of parts) if (c.length < big * 0.03) for (const i of c) mask[i] = 0;
+  Object.assign(cut, maskBox(mask, w, h));
+}
+
 export async function pixelate(img, info = {}) {
-  const cut = await cutout(img), { rgb, w, mask, how, x0, y0, bw, bh } = cut;
+  const shoe = info.kind === 'shoes', GRID = shoe ? SHOE_GRID : 64;
+  const cut = await cutout(img, { holes: info.holes !== false, shoe });
+  if (shoe && cut.how === 'flood') dropShadow(cut);
+  const { rgb, w, mask, how, x0, y0, bw, bh } = cut;
   if (info.photo) info = { ...info, texts: inGarment(info.texts || [], cut) }; // ლოგოები ფოტოს ნიღბით ზუსტდება
   const m = { mask }, inner = innerMask(mask, w, cut.h);
   const s = GRID / Math.max(bw, bh);
@@ -189,7 +221,7 @@ export async function pixelate(img, info = {}) {
   if (idx.length < 12) throw new Error('garment too small');
   const px = new Float64Array(idx.length * 3);
   idx.forEach((c, i) => { px[i * 3] = cellRgb[c * 3]; px[i * 3 + 1] = cellRgb[c * 3 + 1]; px[i * 3 + 2] = cellRgb[c * 3 + 2]; });
-  const { cents, lab } = kmeans(px, COLORS);
+  const { cents, lab } = kmeans(px, shoe ? 16 : COLORS);
   // პიქსელ-არტის სიმკვეთრე: ფერებს შორის კონტრასტს ოდნავ ვზრდით (ლოგო და ნახატი უკეთ ჩანს)
   const mean = [0, 1, 2].map(c => px.reduce((a, v, i) => (i % 3 === c ? a + v : a), 0) / idx.length);
   cents.forEach((c, i) => { cents[i] = c.map((v, k) => Math.max(0, Math.min(255, Math.round(mean[k] + (v - mean[k]) * 1.3)))); });
@@ -206,10 +238,13 @@ export async function pixelate(img, info = {}) {
       return p[1] >= 0.15 && q[1] >= 0.15 && hd(p[0], q[0]) < 0.08 && Math.abs(p[2] - q[2]) < 0.35; };
     const shade = cents.map((_, i) => i === fab || fam(i, fab));
     const grid = new Int32Array(gw * gh).fill(-1); idx.forEach((c, i) => { grid[c] = lab[i]; });
-    cleanLabels(grid, gw, gh, { isFabric: l => shade[l], fabric: fab, boxes: gridBoxes(info.graphics, gw, gh), similar: fam });
+    // ფეხსაცმელი ბევრი პატარა ნაწილისგან შედგება (პანელი, ზოლი, თასმა, ძირი): იქ ლაქები ნაგავი არ არის
+    if (!shoe) cleanLabels(grid, gw, gh, { isFabric: l => shade[l], fabric: fab, boxes: gridBoxes(info.graphics, gw, gh), similar: fam });
     idx.forEach((c, i) => { lab[i] = grid[c]; });
     // მომხმარებლის არჩეული ფერი (colors.js): ქსოვილის ყველა ტონი გადადის ამ ფერზე
-    const want = chosenFabric(cents[fab], info.colors || []);
+    // ფეხსაცმელზე არჩეული ფერი შეიძლება მხოლოდ ერთ ნაწილს ჰქონდეს (წითელი პანელები თეთრ ფეხსაცმელზე): თუ ის ფოტოზე ჩანს, არ ვღებავთ
+    const seen = shoe && cents.some((c, i) => cnt[i] >= idx.length * 0.06 && !chosenFabric(c, info.colors || []));
+    const want = !seen && chosenFabric(cents[fab], info.colors || []);
     if (want) { const f0 = cents[fab]; cents.forEach((c, i) => { if (shade[i]) cents[i] = shiftShade(c, f0, want); }); }
   }
   // წარწერის ადგილს ვასუფთავებთ (ბუნდოვანი ასოები): ზემოდან ბრაუზერი წერს მკაფიო ტექსტს, თუ AI-მ ზუსტად ამოიკითხა

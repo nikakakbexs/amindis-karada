@@ -65,6 +65,19 @@ export async function loadIcon(itemId) {
   return bucket ? r2Get(key('icon', itemId)) : null;
 }
 
+// შაბლონებამდე დახატული ხატულა ძველი ბაზის გაყინული ასლიდან (Neon; HTTP-ით, მხოლოდ SELECT). null, თუ იქ არ არის
+export async function loadOriginalIcon(itemId, category) {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('no old copy'); // „არ არის“ მხოლოდ მაშინ ვამბობთ, თუ ასლი მართლა ვნახეთ
+  const host = new URL(url).hostname.replace(/^[^.]+/, 'api');
+  const r = await fetch(`https://${host}/sql`, { method: 'POST', headers: { 'Neon-Connection-String': url, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: `SELECT c.data, c.texts::text AS texts FROM item_icons c JOIN items i ON i.id = c.item_id
+      WHERE c.item_id = $1 AND i.category = $2 AND c.ver > 0 AND c.data <> ''`, params: [String(itemId), category] }), signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`neon ${r.status}`);
+  const row = (await r.json()).rows?.[0];
+  return row ? { data: row.data, texts: row.texts ? JSON.parse(row.texts) : [] } : null;
+}
+
 // ნივთის წაშლა: ბაზის ჩანაწერები იშლება თავისით (ON DELETE CASCADE), R2-ის ფაილები ხელით
 export async function deleteItemFiles(itemId) {
   if (bucket) await bucket.delete([key('image', itemId), key('icon', itemId)]);

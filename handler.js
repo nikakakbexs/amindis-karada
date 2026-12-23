@@ -3,8 +3,8 @@
 // ერთი და იგივე ფუნქცია მუშაობს ჩვეულებრივ სერვერზეც (server.js), და Cloudflare-ზეც (worker.js).
 // ფოტოების დამუშავება (შემცირება, ამოჭრა, პიქსელური ხატულა) ბრაუზერში ხდება (public/pix/); სერვერი AI-ს ეკითხება და ინახავს.
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
-import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix } from './public/garments.js';
-import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, deleteItemFiles, deleteFilesOf, saveTmp, loadTmp, deleteTmp, asBase64 } from './store.js';
+import { ICON_VERSION, tplIconVer, templateFor, subtypeForKind, bottomFix, shoeOnTemplate } from './public/garments.js';
+import { saveImage, loadImage, loadOwned, deleteImage, saveIcon, loadIcon, loadOriginalIcon, deleteItemFiles, deleteFilesOf, saveTmp, loadTmp, deleteTmp, asBase64 } from './store.js';
 import {
   q, one, batch, hashPassword, checkPassword, createSession, userFromToken, deleteSession, rowToItem,
 } from './db.js';
@@ -593,6 +593,20 @@ route('PUT', '/api/items/:id/icon', async (req, res, p) => {
   // მომხმარებლის საკუთარი ფოტო (source = 'photo') რჩება.
   if (item.has_image && (how === 'photo' || how === 'redrawn') && item.source === 'label') await deleteImage(item.id);
   return { item: rowToItem(await getItem(u.id, item.id)), how };
+});
+
+// ფეხსაცმელი ერთი დღე საერთო ფორმებზე იხატებოდა (2026-12-22/23): ძველი, ნამდვილი ფორმის ნახატი ბაზის გაყინულ ასლშია (Neon,
+// 2026-12-22 დილა, მხოლოდ იკითხება). ვაბრუნებთ მხოლოდ მფლობელის ნივთს. dry: მხოლოდ ვამოწმებთ, არის თუ არა
+route('POST', '/api/items/:id/icon/original', async (req, res, p) => {
+  const [u, row] = await userAndItem(req, +p.id);
+  const item = rowToItem(row), { dry } = await readJson(req);
+  if (!dry && !shoeOnTemplate(item)) throw new HttpError(400, 'bad_item');
+  await limit('icon', { req, userId: u.id });
+  const old = await loadOriginalIcon(item.id, item.category).catch(err => { console.error('original icon failed:', err.message); throw new HttpError(502, 'icon_failed'); });
+  if (dry) return { found: !!old };
+  if (!old) throw new HttpError(404, 'not_found');
+  await saveIcon(item.id, { mediaType: 'image/png', base64: old.data }, { ver: ICON_VERSION, texts: old.texts });
+  return { item: rowToItem(await getItem(u.id, item.id)) };
 });
 
 route('GET', '/api/items/:id/icon', async (req, res, p) => {

@@ -344,16 +344,17 @@ function backOf(src, cell, key) {
 }
 // ფეხსაცმელი: ორივე ფეხზე, წინიდან (shoes.js); ფერები ნივთის ხატულიდან. ტერფების ქვედა კიდე ტილოზე: y 251
 // მარცხენა ტერფის ცენტრი x 27, მარჯვენასი 59 (ტილოს პიქსელებში)
+// ქუსლის თხელი ყულფი (ჩექმაზე) ფეხსაცმლის სიმაღლეში არ ითვლება: ზედა რიგები, რომლებიც ძალიან ვიწროა, იჭრება
+function noLoop(cv) {
+  const { width: w, height: h } = cv, d = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  let y = 0;
+  for (; y < h * 0.25; y++) { let n = 0; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) n++; if (n > w * 0.12) break; }
+  return y ? trim(cv, y) : cv;
+}
 async function shoeArt(it) {
   let colors = null, side = null; // side: ნივთის საკუთარი გვერდითი ხატულა, 3D-ში ფეხსაცმლის გვერდებზე ჩანს
   if (it.icon_url) {
-    try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) { colors = shoeColors(cv, 6); side = cv; } } catch { /* ფერი ნივთიდან */ }
-  }
-  if (!colors && templateFor(it)) { // ხატულა ჯერ არ არის: შაბლონი ნივთის ფერში (ხატულის ზომაზე, 6x)
-    const cv = await paintGarment(templateFor(it), COLOR[(it.colors || [])[0]] || '');
-    side = document.createElement('canvas'); side.width = cv.width * 6; side.height = cv.height * 6;
-    const c = side.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(cv, 0, 0, side.width, side.height);
-    colors = shoeColors(side, 6);
+    try { const cv = trim(toCanvas(await loadImg(it.icon_url))); if (cv) { colors = shoeColors(cv, 6); side = noLoop(cv); } } catch { /* ფერი ნივთიდან */ }
   }
   if (!colors) {
     const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));

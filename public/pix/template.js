@@ -11,20 +11,12 @@ import { inGarment } from './logos.js';
 const SCALE = 6;
 const COLORS = 16;
 const OUTLINE_L = 0.14;
-const SOLE_A = 253; // ფეხსაცმლის ძირის პიქსელები შაბლონში
 const SHADE = 0.6; // შაბლონის ჩრდილების სიძლიერე ქსოვილზე (რბილი, რომ ნივთის ფერი არ გაუმუქდეს)
 
 const tplCache = {};
-async function loadTemplate(key, long = false, flip = false) {
-  const id = key + (long ? `:${long}` : '') + (flip ? ':flip' : '');
+async function loadTemplate(key, long = false) {
+  const id = key + (long ? `:${long}` : '');
   if (tplCache[id]) return tplCache[id];
-  if (flip) { // სარკისებური (კედი, რომლის ცხვირი ფოტოზე მეორე მხარესაა)
-    const t = await loadTemplate(key, long), out = new Uint8Array(t.data.length);
-    for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
-      const s = (y * t.w + t.w - 1 - x) * 4; out.set(t.data.subarray(s, s + 4), (y * t.w + x) * 4);
-    }
-    return (tplCache[id] = { data: out, w: t.w, h: t.h });
-  }
   const { data, w, h: h0 } = await decodeRgba(TEMPLATES[key].src);
   if (!long || !TEMPLATES[key].stretch) return (tplCache[id] = { data, w, h: h0 });
   const rows = stretchRows(key, h0, long); // სხვა სიგრძე
@@ -80,148 +72,7 @@ function modeRgb(list) {
   return best.c;
 }
 
-// ფეხსაცმლის ცხვირი რომელ მხარესაა ამოჭრილ ფოტოზე: ქუსლის მხარე უფრო მაღალია
-function toeSide({ mask, w, x0, y0, bw, bh }) {
-  let L = 0, R = 0; const q = Math.max(1, Math.floor(bw / 4));
-  for (let y = y0; y < y0 + bh; y++) for (let k = 0; k < q; k++) { L += mask[y * w + x0 + k] ? 1 : 0; R += mask[y * w + x0 + bw - 1 - k] ? 1 : 0; }
-  return L > R ? 'right' : 'left';
-}
-
-// ---------- ფეხსაცმელი ----------
-// ფეხსაცმელს თითქმის ყოველთვის რამდენიმე ნამდვილი ფერი აქვს (პანელები, ზოლი, ლოგო, ძირი), ამიტომ „ქსოვილი და ლაქები“ მას არ
-// უხდება: ზედა ნაწილი რამდენიმე სუფთა ფერად იყოფა, ძირი კი ცალკე იკითხება ფოტოს ქვედა ზოლიდან (შუა ძირი და ქვედა ფენა).
-const LEVEL_SOLE = { sneaker: 1, trainer: 1, hightop: 1, boot: 1, loafer: 1 }; // ძირი ერთ სიმაღლეზეა: ზედა ნაწილი ფოტოს ზედა ნაწილს ემთხვევა
 const chromaOf = ([, s, l]) => s * (1 - Math.abs(2 * l - 1));
-function sameTone(a, b) { // ერთი ფერი სხვადასხვა განათებაზე?
-  const p = rgbToHsl(a), q = rgbToHsl(b), cp = chromaOf(p), cq = chromaOf(q), dl = Math.abs(p[2] - q[2]);
-  if (cp < 0.1 && cq < 0.1) return dl < 0.2;
-  if (Math.min(cp, cq) < 0.07) return dl < 0.12 && Math.abs(cp - cq) < 0.1;
-  return hueDist(p[0], q[0]) < 0.07 && dl < 0.22;
-}
-const medianRgb = list => [0, 1, 2].map(k => list.map(c => c[k]).sort((a, b) => a - b)[list.length >> 1]);
-// ყველაზე ხშირი ფერი: ერთი ტონის პიქსელების უდიდესი ჯგუფის მედიანა
-function mainTone(list) {
-  if (list.length < 8) return null;
-  const px = new Float64Array(list.length * 3); list.forEach((c, i) => px.set(c, i * 3));
-  const { cents, lab } = kmeans(px, 6), n = cents.map(() => 0); for (const l of lab) n[l]++;
-  const sum = cents.map((c, i) => cents.reduce((a, d, j) => a + (sameTone(c, d) ? n[j] : 0), 0));
-  const best = sum.indexOf(Math.max(...sum));
-  return medianRgb(list.filter((_, i) => sameTone(cents[lab[i]], cents[best])));
-}
-// იატაკზე დაცემული ჩრდილის თხელი კუდი ფეხსაცმლის ჩარჩოს არ უნდა აგანიერებდეს
-function trimShadow(src) {
-  const { mask, w } = src; let { x0, y0, bw, bh } = src;
-  const col = x => { let n = 0; for (let y = y0; y < y0 + bh; y++) n += mask[y * w + x]; return n; };
-  const row = y => { let n = 0; for (let x = x0; x < x0 + bw; x++) n += mask[y * w + x]; return n; };
-  const maxX = bw * 0.15, maxY = bh * 0.08;
-  for (let k = 0; k < maxX && col(x0) < bh * 0.12; k++) { x0++; bw--; }
-  for (let k = 0; k < maxX && col(x0 + bw - 1) < bh * 0.12; k++) bw--;
-  for (let k = 0; k < maxY && row(y0 + bh - 1) < bw * 0.35; k++) bh--;
-  Object.assign(src, { x0, y0, bw, bh });
-}
-function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, { colors, inner, look = null }) {
-  const at = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]], isSole = t => td[t * 4 + 3] === SOLE_A, solid = t => td[t * 4 + 3] > 0;
-  const tplL = t => rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2], lb = rgbToHsl(TEMPLATES[key].base)[2];
-  const band = (from, to, f0 = 0.1, f1 = 0.9) => { // ფოტოს ჰორიზონტალური ზოლი (0..1 ნივთის სიმაღლეში)
-    const out = [];
-    for (let y = y0 + Math.floor(from * bh); y < Math.min(y0 + bh, y0 + Math.ceil(to * bh)); y++)
-      for (let x = x0 + Math.floor(f0 * bw); x < x0 + bw * f1; x++) if (inner[y * w + x]) out.push(at(y * w + x));
-    return out;
-  };
-  // 1) ძირი: შუა ფენა და ქვედა (პროტექტორი)
-  let soleTop = 0; for (let y = th - 1; y >= 0; y--) { let n = 0; for (let x = 0; x < tw; x++) if (isSole(y * tw + x)) n++; if (n > tw * 0.5) soleTop = y; }
-  const level = !!LEVEL_SOLE[key]; let mid = mainTone(band(level ? 0.86 : 0.9, level ? 0.94 : 0.97)) || mainTone(band(0.8, 1)), low = mainTone(band(0.95, 1)) || mid;
-  // სად იწყება ძირი ფოტოზე: ქვემოდან ზემოთ, სანამ რიგის უმეტესობა ძირის ფერია. თეთრ ფეხსაცმელზე საზღვარი არ ჩანს: შაბლონის პროპორცია
-  let photoTop = soleTop / th;
-  if (level && mid) {
-    let y = 0.9;
-    for (; y > 0.6; y -= 0.01) { const r = band(y - 0.01, y); if (r.length && r.filter(c => sameTone(c, mid)).length < r.length * 0.5) break; }
-    if (y > 0.62) photoTop = Math.min(0.92, y);
-  }
-  // 2) ზედა ნაწილი: შაბლონის პიქსელი -> ფოტოს შესაბამისი ადგილი
-  const cell = new Array(tw * th).fill(null), up = [];
-  const sy = ty => (!level ? ty / th : ty < soleTop ? ty / soleTop * photoTop : photoTop + (ty - soleTop) / (th - soleTop) * (1 - photoTop));
-  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
-    const t = ty * tw + tx; if (!solid(t) || isSole(t)) continue;
-    up.push(t);
-    const cx = x0 + (tx + 0.5) * bw / tw, cy = y0 + (sy(ty) + sy(ty + 1)) / 2 * bh, r = Math.max(1, Math.round(bw / tw / 3)), list = [];
-    for (let y = Math.round(cy) - r; y <= cy + r; y++) for (let x = Math.round(cx) - r; x <= cx + r; x++)
-      if (x >= x0 && y >= y0 && x < x0 + bw && y < y0 + bh && inner[y * w + x] && y < y0 + photoTop * bh + 1) list.push(at(y * w + x));
-    if (list.length) cell[t] = medianRgb(list);
-  }
-  const known = up.filter(t => cell[t]);
-  if (known.length < 50) throw new Error('garment too small');
-  // 3) ფერების ოჯახები: განათების სხვაობა ერთ ფერად იკვრება, ნამდვილი სხვა ფერი კი რჩება
-  const px = new Float64Array(known.length * 3); known.forEach((t, i) => px.set(cell[t], i * 3));
-  const { cents, lab } = kmeans(px, 10);
-  let fams = cents.map((c, i) => ({ c, m: [i], n: 0 })); for (const l of lab) fams[l].n++;
-  fams = fams.filter(f => f.n);
-  const gloss = (f, g) => { const p = rgbToHsl(f.c), q = rgbToHsl(g.c); return g.n > f.n * (colors.length === 1 ? 1.1 : 2) && p[2] > q[2] && p[2] - q[2] < 0.4 && p[2] < 0.75 && chromaOf(p) > 0.03 && hueDist(p[0], q[0]) < 0.1; };
-  for (;;) {
-    let best = null;
-    for (let i = 0; i < fams.length; i++) for (let j = i + 1; j < fams.length; j++) if (sameTone(fams[i].c, fams[j].c)) {
-      const d = Math.hypot(...[0, 1, 2].map(k => fams[i].c[k] - fams[j].c[k])); if (!best || d < best.d) best = { d, i, j };
-    }
-    // ტყავის პრიალი: იგივე ტონის პატარა ღია ლაქა ცალკე ფერი არ არის
-    if (!best) {
-      const all = known.length, i = fams.findIndex((f, k) => f.n < all * (colors.length === 1 ? 0.45 : 0.2) && fams.some((g, m) => m !== k && gloss(f, g)));
-      if (i >= 0) best = { i: fams.findIndex((g, m) => m !== i && gloss(fams[i], g)), j: i };
-      if (best && best.i > best.j) best = { i: best.j, j: best.i };
-    }
-    if (!best) break;
-    const a = fams[best.i], b = fams[best.j], n = a.n + b.n;
-    fams[best.i] = { c: [0, 1, 2].map(k => (a.c[k] * a.n + b.c[k] * b.n) / n), m: [...a.m, ...b.m], n }; fams.splice(best.j, 1);
-  }
-  const famOf = []; fams.forEach((f, i) => f.m.forEach(l => { famOf[l] = i; }));
-  const grid = new Int32Array(tw * th).fill(-1); known.forEach((t, i) => { grid[t] = famOf[lab[i]]; });
-  const near = (t, r, fn) => { const x = t % tw, y = (t / tw) | 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < tw && Y < th) fn(Y * tw + X); } };
-  const vote = (g, t, r) => { const n = new Map(); near(t, r, j => { if (g[j] >= 0) n.set(g[j], (n.get(g[j]) || 0) + 1); }); return [...n].sort((a, b) => b[1] - a[1])[0]; };
-  // ცარიელი ადგილი (შაბლონი ფოტოზე განიერია): ჯერ იმავე რიგის უახლოესი, მერე მეზობლები
-  { const g = grid.slice(); for (const t of up) if (g[t] < 0) for (let d = 1, x = t % tw; d < 7; d++) {
-    const v = x + d < tw && g[t + d] >= 0 ? g[t + d] : x - d >= 0 && g[t - d] >= 0 ? g[t - d] : -1; if (v >= 0) { grid[t] = v; break; } } }
-  for (let left = up.filter(t => grid[t] < 0), k = 0; left.length && k < tw; k++) { const g = grid.slice(); left = left.filter(t => { const v = vote(g, t, 1); if (v) grid[t] = v[0]; return !v; }); }
-  // 4) სუფთა კიდეები: ცალკეული წერტილი უმრავლესობის ფერს იღებს; ძალიან პატარა ლაქა (ნახვრეტი, ანარეკლი) ქრება
-  for (let k = 0; k < 2; k++) { const g = grid.slice(); for (const t of up) { const v = vote(g, t, 1); if (v && v[0] !== g[t] && v[1] >= 5) grid[t] = v[0]; } }
-  const seen = new Uint8Array(tw * th), size0 = fams.reduce((b, f, i) => (f.n > fams[b].n ? i : b), 0);
-  for (const t0 of up) {
-    if (seen[t0]) continue;
-    const l = grid[t0], comp = [t0], st = [t0], edge = new Map(); seen[t0] = 1;
-    while (st.length) { const t = st.pop(), x = t % tw; for (const j of [x > 0 ? t - 1 : -1, x < tw - 1 ? t + 1 : -1, t - tw, t + tw]) {
-      if (j < 0 || j >= tw * th || grid[j] < 0) continue;
-      if (grid[j] !== l) edge.set(grid[j], (edge.get(grid[j]) || 0) + 1); else if (!seen[j]) { seen[j] = 1; comp.push(j); st.push(j); }
-    } }
-    // ერთფერ ტყავზე პატარა თეთრი ანარეკლი (ნივთს თეთრი ფერი არ უწერია) ფერი არ არის
-    const lit = rgbToHsl(fams[l].c), glint = colors.length === 1 && !/white|cream|beige|silver|gr[ae]y/.test(colors[0]) && l !== size0 && lit[2] > 0.6 && chromaOf(lit) < 0.12;
-    if (comp.length < up.length * (glint || (mid && sameTone(fams[l].c, mid) && !sameTone(mid, fams[size0].c)) ? 0.03 : 0.006) && edge.size) { const to = [...edge].sort((a, b) => b[1] - a[1])[0][0]; for (const t of comp) grid[t] = to; }
-  }
-  // ოჯახის ფერი: მხოლოდ ლაქის შიგნიდან (კიდეზე ფერები არეულია)
-  const tone = fams.map((f, i) => { const all = known.filter(t => grid[t] === i), core = all.filter(t => { let ok = true; near(t, 1, j => { if (grid[j] >= 0 && grid[j] !== i) ok = false; }); return ok; });
-    const use = core.length > 12 ? core : all; return use.length ? medianRgb(use.map(t => cell[t])) : f.c; });
-  const size = fams.map((_, i) => up.filter(t => grid[t] === i).length), main = size.indexOf(Math.max(...size)), want = chosenFabric(tone[main], colors);
-  // არჩეული ფერი მხოლოდ მაშინ იცვლის ფოტოსას, თუ მართლა სხვა ფერია (ზეთისხილისფერ-ყავისფერი ტყავიც „ყავისფერია“)
-  const ph = rgbToHsl(tone[main]), pw = want && rgbToHsl(want);
-  if (want && !(chromaOf(ph) > 0.08 && hueDist(ph[0], pw[0]) < 0.09 && Math.abs(ph[2] - pw[2]) < 0.3)) tone[main] = want;
-  // თეთრ ფეხსაცმელზე ძირი ფოტოს ჩრდილში ნაცრისფრად ჩანს
-  const lift = c => { if (!c) return c; const q = rgbToHsl(c); return rgbToHsl(tone[main])[2] > 0.82 && chromaOf(q) < 0.07 && q[2] > 0.6 ? hslToRgb([0.11, 0.12, 0.93]) : c; };
-  mid = lift(mid); low = lift(low);
-  if (look?.plain) { tone.fill(look.fabric); mid = low = TEMPLATES[key].darkSole ? [74, 62, 54] : [236, 232, 224]; } // მხოლოდ მთავარი ფერი ვიცით
-  // 5) შაბლონის ჩრდილები ზემოდან
-  const out = new Uint8Array(tw * th * 4);
-  let lowFrom = th; if (mid && low && !sameTone(mid, low)) lowFrom = Math.round(th - (th - soleTop) * 0.34);
-  for (let t = 0; t < tw * th; t++) {
-    if (!solid(t)) continue;
-    const l0 = tplL(t);
-    let o = [td[t * 4], td[t * 4 + 1], td[t * 4 + 2]];
-    if (l0 >= OUTLINE_L) {
-      const c = isSole(t) ? (((t / tw) | 0) >= lowFrom ? low : mid) || tone[main] : tone[grid[t]], [h, s, l] = rgbToHsl(c);
-      const lt = Math.min(0.92, Math.max(0.14, l)), d = l0 - lb, kDark = Math.max(0.15, Math.min(1, (lt - 0.05) / (lb - 0.16))), kLight = Math.max(0, Math.min(1, (0.97 - lt) / 0.1));
-      const nl = Math.min(0.98, Math.max(0.03, lt + d * SHADE * (d < 0 ? kDark : kLight)));
-      o = hslToRgb([h, Math.min(s, chromaOf([h, s, l]) / Math.max(0.02, 1 - Math.abs(2 * nl - 1))) * (nl < 0.25 ? 0.8 : 1), nl]);
-    }
-    out.set(o, t * 4); out[t * 4 + 3] = 255;
-  }
-  return out;
-}
 
 // src: { rgb (3 არხი), w, h, mask, x0, y0, bw, bh } — ამოჭრილი ნივთი. აბრუნებს PNG-ს (data: URL).
 // fur: ნივთს ბეწვი აქვს (შაბლონის ბეწვის პიქსელები, alpha 254, ფერს ცალკე იღებს ფოტოს იმავე ადგილიდან);
@@ -229,10 +80,9 @@ function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, 
 export async function paintOnTemplate(src, key, texts = [], { colors = [], graphics = [], fur = false, look = null, fromIcon = false, long = false, photo } = {}) {
   const meta = TEMPLATES[key];
   const { rgb, w, mask, x0, y0, bw, bh } = src;
-  const tpl = await loadTemplate(key, long, !!meta.facing && toeSide(src) !== meta.facing);
+  const tpl = await loadTemplate(key, long);
   const { w: tw, h: th, data: td } = tpl;
   const strokes = photo === false ? noStrokes(src) : null;
-  if (meta.sole) return { png: encodePng(paintShoe(src, tpl, key, { colors, look, inner: fromIcon ? mask : strokes || innerMask(mask, w, src.h || Math.round(mask.length / w), 1) }), tw, th, SCALE), texts: [] };
   const lb = rgbToHsl(meta.base)[2];
 
   // ფერს ვიღებთ მხოლოდ ნივთის შიგნიდან: კიდეზე ფოტოს პიქსელები ფონთან არეულია (თეთრი ლაქები კიდეებზე და სახელოებზე).
@@ -311,10 +161,9 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const want = paler ? null : pick1, oh = want ? rgbToHsl(want) : fh;
   // ქსოვილის ღია/მუქი ვარიანტები (ფოტოს ჩრდილები) ერთ ფერად ვაქცევთ, ჩრდილს შაბლონი ხატავს
   // ფოტოს ჩრდილი ხშირად მუქი და ნაცრისფერი/ყავისფერია (ყვითელი ჩრდილში -> მუქი ზეთისხილისფერი), ის ქსოვილია და არა ახალი ფერი
-  // კედის ძირი და ზედა ნაწილი ხშირად სხვადასხვა ფერია, თუნდაც ნივთს ერთი ფერი ეწეროს: დიდ ნაწილებს ფოტოდან ვინარჩუნებთ
-  const oneColor = !meta.sole && colors.length === 1 && colors[0] !== 'multicolor';
+  const oneColor = colors.length === 1 && colors[0] !== 'multicolor';
   const dist = c => Math.hypot(c[0] - fabricRgb[0], c[1] - fabricRgb[1], c[2] - fabricRgb[2]);
-  const darkShade = !meta.sole && !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
+  const darkShade = !colors.some(c => /black|navy|charcoal|dark|multicolor/.test(c));
   const isFabric = cents.map((c, i) => {
     if (seen.plain) return true; // ქურთუკის ქსოვილი ერთი ფერისაა: სხვა ყველაფერი (სარჩული, ეტიკეტი, ფონი) ნახატზე არ გადადის
     const h = rgbToHsl(c);
@@ -340,7 +189,6 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     const grey = h[1] < 0.15 && fh[1] < 0.15;
     if (grey) return Math.abs(h[2] - fh[2]) < 0.25;
     const sameHue = hueDist(h[0], fh[0]) < 0.08;
-    if (meta.sole && fh[2] > 0.45 && h[2] < 0.2) return false; // შავი ლოგო ან ზოლი ღია ფეხსაცმელზე ჩრდილი არ არის
     const shadow = h[2] < fh[2] && (sameHue || h[1] < 0.3) && count[i] > idx.length * 0.02; // იგივე ფერი, ოღონდ ჩრდილში
     return shadow || (sameHue && Math.abs(h[1] - fh[1]) < 0.25 && Math.abs(h[2] - fh[2]) < 0.3);
   });
@@ -484,8 +332,7 @@ export async function photoLook(img, box, look) {
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
 // opts.photo: img არის ნივთის საკუთარი ფოტო (და არა AI-ს ნახატი): ლოგოები ფოტოს ნიღბით ზუსტდება
 export async function photoOnTemplate(img, key, texts = [], opts = {}) {
-  const src = await cutout(img, { holes: !LEVEL_SOLE[key] && opts.photo !== false }); // AI-ს ნახატზე თეთრი ზოლიც ნივთია და არა ფონი
-  if (LEVEL_SOLE[key] && src.how === 'flood') trimShadow(src);
+  const src = await cutout(img, { holes: opts.photo !== false }); // AI-ს ნახატზე თეთრი ზოლიც ნივთია და არა ფონი
   return { ...(await paintOnTemplate(src, key, opts.photo ? inGarment(texts, src) : texts, opts)), how: src.how };
 }
 
@@ -501,12 +348,10 @@ export async function iconOnTemplate(iconSrc, key, hanger, opts = {}) {
     const outline = (r === 27 && g === 27 && b === 27) || (r === 26 && g === 22 && b === 37);
     mask[i] = a > 0 && a !== 250 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
-  // ლოგო და წარწერა ცალკე ინახება (icon_texts): ახალ ფორმაზეც იმავე ადგილას გადადის. ფეხსაცმლის გვერდზე პიქსელებად
-  // დახატული ლოგოც ნამდვილია (ფოტო აღარ გვაქვს, რომ თავიდან ამოვჭრათ)
+  // ლოგო და წარწერა ცალკე ინახება (icon_texts): ახალ ფორმაზეც იმავე ადგილას გადადის
   const box = maskBox(mask, w, h), { x0, y0, bw, bh } = box;
   const texts = (opts.texts || []).map(t => ({ ...t, x: (t.x * w - x0) / bw, y: (t.y * h - y0) / bh, w: t.w * w / bw, h: t.h * h / bh })).filter(t => t.x > -0.05 && t.y > -0.05 && t.x + t.w < 1.05 && t.y + t.h < 1.05);
-  const graphics = TEMPLATES[key].sole ? [{ x: 0.28, y: 0.2, w: 0.66, h: 0.58 }] : opts.graphics;
-  return paintOnTemplate({ rgb, w, h, mask, ...box }, key, texts, { ...opts, graphics, fromIcon: true });
+    return paintOnTemplate({ rgb, w, h, mask, ...box }, key, texts, { ...opts, fromIcon: true });
 }
 
 // უკვე შაბლონზე დახატული ხატულის დაგრძელება (AI-ს და ფოტოს გარეშე): იგივე რიგების გამეორება, რაც შაბლონს აქვს.
