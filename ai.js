@@ -558,8 +558,8 @@ The logo, print or embroidery is the most important detail: draw it at its real 
 e.g. thick strokes), slightly darker or contrasting so it stays visible. Draw stripes, checks and patterns accurately.
 Flat colors with one darker shade for folds and shadows. Outline shapes with stroke="#1b1b1b" stroke-width="3".
 Use only: svg, g, path, rect, circle, ellipse, line, polyline, polygon. No text, images, filters or styles.
-${templateFor(item) ? `Keep it compact: at most about 60 simple shapes and 6000 characters, integer coordinates. Skip stitching and tiny folds;
-spend the shapes on the correct colors, color blocks, stripes, pattern and logo.\n` : ''}Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
+${templateFor(item) ? `Keep it compact: at most about 120 simple shapes and 9000 characters, integer coordinates. Skip stitching and tiny folds;
+spend the shapes on the correct colors, color blocks, logo and pattern: every stripe, and enough flowers or dots to cover the whole garment as densely as in the photo.\n` : ''}Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
   });
   const m = text.match(/```(?:svg|xml)?\s*([\s\S]*?)```/);
   const svg = sanitizeSvg(m ? m[1] : text, '0 0 400 400');

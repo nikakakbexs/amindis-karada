@@ -61,6 +61,25 @@ function mainFill(rgb, mask) {
   return best[1] < n * 0.1 ? null : [best[0] >> 16, (best[0] >> 8) & 255, best[0] & 255];
 }
 
+// AI-ს ნახატი: შავი კონტური (#1b1b1b) და მისი ბუნდოვანი კიდე ნივთის ფერი არ არის (ადრე ნაცრისფერ ლაქებად გადმოდიოდა).
+// null: ნივთი თვითონაა შავი, კონტურს ვერ გამოვარჩევთ
+function noStrokes({ rgb, mask, w }) {
+  const ink = i => rgb[i * 3] < 62 && rgb[i * 3 + 1] < 62 && rgb[i * 3 + 2] < 62 && Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) - Math.min(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) < 16;
+  const out = new Uint8Array(mask.length); let all = 0, n = 0, dark = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) {
+    all++; if (ink(i)) { dark++; continue; }
+    if ([1, -1, w, -w].some(d => !mask[i + d] || ink(i + d))) continue;
+    out[i] = 1; n++;
+  }
+  return dark > all * 0.4 || n < all * 0.25 ? null : out;
+}
+// ფოტოს/ნახატის პატარა კვადრატის ყველაზე ხშირი ფერი (ნახატი სუფთა ფერებისგან შედგება: საშუალო მათ ურევდა)
+function modeRgb(list) {
+  const n = new Map(); for (const c of list) { const k = c.map(v => v >> 3).join(); const b = n.get(k) || { n: 0, c }; b.n++; n.set(k, b); }
+  let best = null; for (const b of n.values()) if (!best || b.n > best.n) best = b;
+  return best.c;
+}
+
 // ფეხსაცმლის ცხვირი რომელ მხარესაა ამოჭრილ ფოტოზე: ქუსლის მხარე უფრო მაღალია
 function toeSide({ mask, w, x0, y0, bw, bh }) {
   let L = 0, R = 0; const q = Math.max(1, Math.floor(bw / 4));
@@ -100,7 +119,7 @@ function trimShadow(src) {
   for (let k = 0; k < maxY && row(y0 + bh - 1) < bw * 0.35; k++) bh--;
   Object.assign(src, { x0, y0, bw, bh });
 }
-function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, { colors, inner }) {
+function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, { colors, inner, look = null }) {
   const at = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]], isSole = t => td[t * 4 + 3] === SOLE_A, solid = t => td[t * 4 + 3] > 0;
   const tplL = t => rgbToHsl([td[t * 4], td[t * 4 + 1], td[t * 4 + 2]])[2], lb = rgbToHsl(TEMPLATES[key].base)[2];
   const band = (from, to, f0 = 0.1, f1 = 0.9) => { // ფოტოს ჰორიზონტალური ზოლი (0..1 ნივთის სიმაღლეში)
@@ -183,6 +202,7 @@ function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, 
   // თეთრ ფეხსაცმელზე ძირი ფოტოს ჩრდილში ნაცრისფრად ჩანს
   const lift = c => { if (!c) return c; const q = rgbToHsl(c); return rgbToHsl(tone[main])[2] > 0.82 && chromaOf(q) < 0.07 && q[2] > 0.6 ? hslToRgb([0.11, 0.12, 0.93]) : c; };
   mid = lift(mid); low = lift(low);
+  if (look?.plain) { tone.fill(look.fabric); mid = low = TEMPLATES[key].darkSole ? [74, 62, 54] : [236, 232, 224]; } // მხოლოდ მთავარი ფერი ვიცით
   // 5) შაბლონის ჩრდილები ზემოდან
   const out = new Uint8Array(tw * th * 4);
   let lowFrom = th; if (mid && low && !sameTone(mid, low)) lowFrom = Math.round(th - (th - soleTop) * 0.34);
@@ -209,12 +229,13 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const { rgb, w, mask, x0, y0, bw, bh } = src;
   const tpl = await loadTemplate(key, long, !!meta.facing && toeSide(src) !== meta.facing);
   const { w: tw, h: th, data: td } = tpl;
-  if (meta.sole) return { png: encodePng(paintShoe(src, tpl, key, { colors, inner: fromIcon ? mask : innerMask(mask, w, src.h || Math.round(mask.length / w), 1) }), tw, th, SCALE), texts: [] };
+  const strokes = photo === false ? noStrokes(src) : null;
+  if (meta.sole) return { png: encodePng(paintShoe(src, tpl, key, { colors, look, inner: fromIcon ? mask : strokes || innerMask(mask, w, src.h || Math.round(mask.length / w), 1) }), tw, th, SCALE), texts: [] };
   const lb = rgbToHsl(meta.base)[2];
 
   // ფერს ვიღებთ მხოლოდ ნივთის შიგნიდან: კიდეზე ფოტოს პიქსელები ფონთან არეულია (თეთრი ლაქები კიდეებზე და სახელოებზე).
   // ძველი ხატულიდან გადახატვისას (fromIcon) კიდე სუფთაა. კიდის უჯრებს ქვემოთ უახლოესი შევსებული უჯრა ავსებს.
-  const inner = fromIcon ? mask : innerMask(mask, w, src.h || Math.round(mask.length / w));
+  const inner = fromIcon ? mask : strokes || innerMask(mask, w, src.h || Math.round(mask.length / w));
   // 1) შაბლონის თითო პიქსელს ვუსაბამებთ ფოტოს შესაბამის ნაწილს (ნივთის ჩარჩო -> შაბლონის ჩარჩო)
   const cell = new Float64Array(tw * th * 3), has = new Uint8Array(tw * th);
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
@@ -222,11 +243,13 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     if (!td[t * 4 + 3]) continue;
     const sy0 = y0 + Math.floor(ty * bh / th), sy1 = Math.max(sy0 + 1, y0 + Math.floor((ty + 1) * bh / th));
     const sx0 = x0 + Math.floor(tx * bw / tw), sx1 = Math.max(sx0 + 1, x0 + Math.floor((tx + 1) * bw / tw));
-    let r = 0, g = 0, b = 0, n = 0;
+    let r = 0, g = 0, b = 0, n = 0; const list = [];
     for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) {
       const i = y * w + x; if (!inner[i]) continue;
+      if (strokes) { list.push([rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]]); continue; }
       r += rgb[i * 3]; g += rgb[i * 3 + 1]; b += rgb[i * 3 + 2]; n++;
     }
+    if (list.length) { has[t] = 1; cell.set(modeRgb(list), t * 3); }
     if (n) { has[t] = 1; cell[t * 3] = r / n; cell[t * 3 + 1] = g / n; cell[t * 3 + 2] = b / n; }
   }
   // შაბლონის ფორმა ზოგან ფოტოს ფორმაზე ფართოა: ცარიელ პიქსელებს ვავსებთ უახლოესი შევსებულით (იმავე რიგში, მერე სვეტში)
@@ -293,6 +316,8 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const isFabric = cents.map((c, i) => {
     if (seen.plain) return true; // ქურთუკის ქსოვილი ერთი ფერისაა: სხვა ყველაფერი (სარჩული, ეტიკეტი, ფონი) ნახატზე არ გადადის
     const h = rgbToHsl(c);
+    // AI-ს ნახატზე შემთხვევითი ლაქა არ არის: ყვავილი, ზოლი და ბლოკი ნამდვილია, ქსოვილის ჩრდილი კი იგივე ტონის მუქი/ღია ვარიანტია
+    if (strokes) return dist(c) < 16 || (chromaOf(fh) < 0.08 ? chromaOf(h) < 0.08 && Math.abs(h[2] - fh[2]) < 0.16 : hueDist(h[0], fh[0]) < 0.04 && chromaOf(h) > 0.12 && Math.abs(h[2] - fh[2]) < 0.24);
     // ერთფეროვანი ნივთი: ყველაფერი ქსოვილია, გარდა პატარა და აშკარად სხვა ფერის ლაქისა (ლოგო, წარწერა, ნახატი)
     // ან ღია ზოლისა მუქ ქსოვილზე. დიდ მუქ ადგილებს ჩრდილად ვთვლით (ფოტოს ჩრდილი ნახატზე არ გადმოდის)
     if (oneColor) {
@@ -320,7 +345,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   // ნარევი ფერები (მაგ. ვარდისფერი თეთრ წარწერასა და წითელ ქსოვილს შორის) ვაკუთვნებთ უახლოეს „სუფთა“ ფერს
   const owner = cents.map((_, i) => i);
   cents.forEach((c, i) => {
-    if (isFabric[i] || count[i] > idx.length * 0.03) return; // დიდი ფერი (მაგ. გრადიენტის ზოლი) ნამდვილია, არ ვეხებით
+    if (strokes || isFabric[i] || count[i] > idx.length * 0.03) return; // დიდი ფერი (მაგ. გრადიენტის ზოლი) ნამდვილია, არ ვეხებით
     let best = null;
     cents.forEach((p, j) => {
       if (j === i || isFabric[j]) return;
@@ -352,7 +377,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
   const lightNamed = colors.some(c => /white|cream|beige|ivory|grey|gray|silver/.test(c));
   // უფერო (ნაცრისფერი, მკრთალი ზეთისხილისფერი) ქსოვილზეც: მხოლოდ თითქმის თეთრი და თუ ქსოვილი თვითონ ღია არ არის
   const strict = lightNamed || fh[1] < 0.15;
-  if (!meta.sole && (fh[1] >= 0.15 || fh[2] < 0.65) && !colors.some(c => /white|ivory|silver/.test(c))) {
+  if (!strokes && (fh[1] >= 0.15 || fh[2] < 0.65) && !colors.some(c => /white|ivory|silver/.test(c))) {
     const pale = l => { const c = hsl[l].c, ch = c[1] * (1 - Math.abs(2 * c[2] - 1));
       return !hsl[l].fabric && (strict ? c[2] > Math.max(0.8, fh[2] + 0.3) && ch < 0.08 : c[2] > 0.5 && ch < 0.2); };
     const solid = t => td[t * 4 + 3] > 0;
@@ -377,7 +402,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
       if (touches || (fromIcon && comp.length > idx.length * 0.004)) for (const t of comp) grid[t] = FABRIC;
     }
   }
-  cleanLabels(grid, tw, th, { isFabric: l => l === FABRIC, fabric: FABRIC, boxes: gridBoxes(graphics, tw, th), similar: fam });
+  cleanLabels(grid, tw, th, { isFabric: l => l === FABRIC, fabric: FABRIC, boxes: gridBoxes(strokes ? [{ x: 0, y: 0, w: 1, h: 1 }] : graphics, tw, th), similar: fam });
   const byT = new Map(); for (let t = 0; t < tw * th; t++) if (grid[t] >= 0) byT.set(t, grid[t]);
   // წარწერის ადგილს ვასუფთავებთ (ფოტოდან ბუნდოვანი ასოები), ზემოდან ბრაუზერი წერს მკაფიო ტექსტს
   for (const tx of texts) {
