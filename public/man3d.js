@@ -129,7 +129,7 @@ function ring(y, x0, x1, sh, front, back, lid, bias, part, sideF, sideB, ny) {
         const v = back[row + Math.max(x0, Math.min(x1, Math.floor(mid + z)))];
         if (alpha(v) >= 128 && !nearOutline(v)) side = v;
       }
-      if (sh.side && Math.abs(nx) > 0.45) side = sh.side(z) || side;
+      if (sh.side && Math.abs(nx) > 0.45) { side = sh.side(z) || (sh.open ? 0 : side); if (!side) { list.push(null); continue; } }
       if (sh.folds && Math.abs(nx) > 0.5) side = mulC(side, crease(sh.folds, z, y - OY + 0.5));
       const v = ny ? ny(x, isFront) : 0, q = Math.hypot(1, v);
       list.push([x - CX, z, nx / q, v / q, nz / q, color, side]);
@@ -159,15 +159,15 @@ function runs(y, key, cb) {
 // ფეხსაცმელი: წინა ხედის ნახატი, გვერდიდან კი ნამდვილი ფორმა — გრძელი ძირი, ცხვირი წინ და დაბლა იხრება,
 // ქუსლი უკან, ზემოთ ყელი (ჩექმაზე მაღალი). d = რამდენი რიგია ძირამდე; ზომები ფეხსაცმლის ნახევარსიგანეზე (a)
 function shoeProfile(d, a) {
-  const TOE = 9; // ცხვრის სიმაღლე რიგებში
+  const TOE = 11, SOLE = 3; // ცხვირის და ძირის სიმაღლე რიგებში
   let F, K;
-  if (d <= 1) F = 2.45 * a, K = 1.25 * a;                       // ძირი: ყველაზე გრძელი
+  if (d <= SOLE) F = (d ? 2.5 : 2.4) * a, K = 1.1 * a;                      // ძირი: ყველაზე გრძელი
   else if (d <= TOE) {                                          // ცხვირი: ზემოთ მრგვლად ვიწროვდება
-    const k = (d - 1) / (TOE - 1);
-    F = a * (1.05 + 1.4 * Math.pow(Math.max(0, 1 - Math.pow(k, 2.2)), 0.5));
-    K = a * (1.2 - 0.1 * k);
-  } else F = a * 1.0, K = a * 1.05;                             // ყელი / ტერფის თავი (ჩექმის ყელი)
-  return { b: (F + K) / 2, cz: (F - K) / 2, n: d <= 1 ? 2.6 : 2.2 };
+    const k = (d - SOLE) / (TOE - SOLE);
+    F = a * (0.95 + 1.45 * Math.pow(Math.max(0, 1 - Math.pow(k, 1.7)), 0.6));
+    K = a * (1.1 - 0.08 * k);
+  } else F = a * 1.05, K = a * 1.1;                            // ყელი / ტერფის თავი (ჩექმის ყელი)
+  return { b: (F + K) / 2, cz: (F - K) / 2, n: d <= SOLE ? 2.6 : 2.2 };
 }
 // ფეხსაცმლის გვერდითი ხატულა: პიქსელები + რომელ მხარესაა ცხვირი (ქუსლის მხარე უფრო მაღალია)
 function sideTex(cv) {
@@ -200,7 +200,7 @@ function shoeRings(g, gi, DF, DB) {
   const back = g.front.slice();
   for (let y = top; y < MH; y++) runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
     const cs = []; for (let x = x0; x <= x1; x++) cs.push(g.front[y * MW + x]);
-    cs.sort((p, q) => luma(p) - luma(q)); const m = cs[Math.floor(cs.length * 0.6)];
+    const m = cs[Math.min(2, cs.length - 1)]; // გვერდის ფერი: თასმები უკნიდან არ ჩანს
     for (let x = x0 + 1; x < x1; x++) back[y * MW + x] = m;
   });
   // თუ ნივთის გვერდითი ხატულა გვაქვს, ზურგიდან ქუსლის ნამდვილი ფერები ჩანს (ხატულის ქუსლის მხარე, იმავე სიმაღლეზე)
@@ -219,17 +219,19 @@ function shoeRings(g, gi, DF, DB) {
   }
   g = { ...g, back };
   const front = noOutline(g.front), back2 = noOutline(back);
-  for (let y = 0; y < MH; y++) {
-    runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => {
+  let bot = MH - 1; while (bot > top && !g.front.subarray(bot * MW, bot * MW + MW).some(c => alpha(c) >= 128)) bot--;
+  for (let y = top; y <= bot; y++) {
+    const feet = [null, null]; // რიგი თითო ტერფზე ერთი მონაკვეთია, თუნდაც შუაში (ამოჭრილში) ფეხი ჩანდეს
+    runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => { const f = x0 + x1 < MW ? 0 : 1; feet[f] = feet[f] ? [feet[f][0], x1] : [x0, x1]; });
+    for (const run of feet) if (run) { const [x0, x1] = run;
       const a = (x1 - x0 + 1) / 2, c = Math.round(x0 + a - 0.5);
-      let bot = y; while (bot + 1 < MH && alpha(g.front[(bot + 1) * MW + c]) >= 128) bot++;
       const A = Math.max(a, 3);
-      let sh = shoeProfile(bot - y, A);
+      let sole = 0; for (let q = Math.max(top, bot - 3); q <= bot; q++) { let n = 0; for (let x = x0 + x1 < MW ? 0 : MW >> 1; x < (x0 + x1 < MW ? MW >> 1 : MW); x++) if (alpha(g.front[q * MW + x]) >= 128) n++; sole = Math.max(sole, n / 2); }
+      let sh = shoeProfile(bot - y, bot - y <= 11 ? sole : A);
       if (S) {
         // ნივთის გვერდითი ხატულიდან: ამ სიმაღლეზე სად იწყება (ქუსლი) და სად მთავრდება (ცხვირი) ფეხსაცმელი.
-        // სიგრძე ძირის სიგანიდან (ფეხსაცმელი ~3.9-ჯერ გრძელია ნახევარსიგანეზე), ტერფის ღერძი ქუსლიდან 32%-ზე
-        let sl = c, sr = c; while (sl > 0 && alpha(g.front[bot * MW + sl - 1]) >= 128) sl--; while (sr < MW - 1 && alpha(g.front[bot * MW + sr + 1]) >= 128) sr++;
-        const A0 = Math.max(3, (sr - sl + 1) / 2), Lz = 3.9 * A0, H = 0.32 * Lz;
+        // სიგრძე ტერფს მიჰყვება (კაცი 27, ქალი 22 + ფეხსაცმლის სისქე), ტერფის ღერძი ქუსლიდან 29%-ზეა
+        const A0 = Math.max(3, sole), Lz = 31 + (A0 - 8.5) * 2.2, H = 0.29 * Lz;
         const v = (y - top + 0.5) / Math.max(1, bot - top + 1);
         let sy = Math.min(S.h - 1, Math.max(0, Math.floor(v * S.h)));
         for (let k = 0; k < S.h && !S.spans[sy]; k++) sy = S.spans[sy + k] ? sy + k : S.spans[sy - k] ? sy - k : sy;
@@ -241,19 +243,28 @@ function shoeRings(g, gi, DF, DB) {
           if (F + K < 2) F += 1, K += 1;
           sh = { b: (F + K) / 2, cz: (F - K) / 2, n: 2.2 };
         }
+        sh.open = !g.closed || g.mid > 0;
         // გვერდზე: ნივთის ნამდვილი გვერდითი ხედი (ქუსლი უკან, ცხვირი წინ, ლოგო, ძირი)
         sh.side = z => {
           const u = (z + H) / Lz, sx = Math.min(S.w - 1, Math.max(0, Math.floor(S.toeRight ? u * S.w : S.w - u * S.w)));
+          let R = 0, G = 0, B = 0, n = 0; // ერთი ერთეულის საშუალო: თორემ წვრილი ზოლები მობრუნებისას ჭადრაკად იშლება
+          const r = S.w / Lz * 0.45;
+          for (let k = -2; k <= 2; k++) for (const j of [-0.3, 0, 0.3]) {
+            const x = Math.round(sx + k / 2 * r), q = Math.round((v + j / Math.max(1, bot - top + 1)) * S.h), c = x >= 0 && x < S.w && q >= 0 && q < S.h ? S.d[q * S.w + x] : 0;
+            if (alpha(c) >= 128) { R += c & 255; G += c >> 8 & 255; B += c >> 16 & 255; n++; }
+          }
+          if (n > 7) return ((255 << 24) | (Math.round(B / n) << 16) | (Math.round(G / n) << 8) | Math.round(R / n)) >>> 0;
+          if (sh.open) return 0; // ღვედებს შორის ფეხი ჩანს
           for (let k = 0; k < S.h; k++) { // გამჭვირვალეზე: ქვემოთ/ზემოთ უახლოესი ფერი
             for (const yy of [sy + k, sy - k]) { const c = S.d[yy * S.w + sx]; if (yy >= 0 && yy < S.h && alpha(c) >= 128) return c; }
           }
           return 0;
         };
       }
-      const tf = typical(front, y, x0, x1, 0), tb = typical(back2, y, x0, x1, 0);
-      ring(y, x0, x1, sh, front, back2, 2 + gi, 0.4 * gi, x0 + x1 < MW ? PART.FOOT_L : PART.FOOT_R, tf, tb);
+      const tf = typical(front, y, x0 + 1, Math.min(x1, x0 + 2), 0), tb = typical(back2, y, x0, x1, 0);
+      ring(y, x0, x1, sh, front, back2, 2 + gi, 0.4 * gi + (sh.open ? 3 : 0), x0 + x1 < MW ? PART.FOOT_L : PART.FOOT_R, tf, tb);
       for (let x = x0; x <= x1; x++) { const o = y * MW + x; DF[o] = Math.max(DF[o], sh.cz + sh.b); DB[o] = Math.max(DB[o], sh.b - sh.cz); }
-    });
+    }
   }
 }
 
@@ -403,8 +414,11 @@ function buildModel(garments) {
   cloud = new Cloud(300000);
   // სხეულის ის ადგილები, რომლებიც წინიდან ტანსაცმლის ქვეშაა (თავის და კისრის გარდა), არ იხატება
   const cover = new Uint8Array(MW * MH);
-  for (const g of garments) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128) cover[i] = 1;
-  const f0 = B.f;
+  for (const g of garments) if (g.cat !== 'shoes' || (g.closed && !g.mid)) for (let i = 0; i < cover.length; i++) if (alpha(g.front[i]) >= 128) cover[i] = 1;
+  // ფეხსაცმელში ტერფი არცერთი მხრიდან არ ჩანს: დახურულში ყელიდან ქვემოთ, ამოჭრილში (ტუფლი, მოკასინი) იქიდან, სადაც შუა სვეტიც დაფარულია
+  const f0 = B.f, shoe = garments.find(g => g.cat === 'shoes' && g.closed !== false);
+  let inShoe = MH;
+  if (shoe) { inShoe = Math.floor(shoe.front.findIndex(v => alpha(v) >= 128) / MW) + 1; const c = shoe.mid ?? 0; inShoe += c; }
   const bare = garments.some(g => g.open) && !garments.some(g => (g.cat === 'top' || g.cat === 'dress') && !g.open); // გახსნილი ქურთუკი პირდაპირ ტანზე: მკერდი ქურთუკის ქვეშაც რჩება
   const gown = garments.some(g => g.skirt && g.cat === 'dress');
   cloud.append(B, i => {
@@ -416,6 +430,7 @@ function buildModel(garments) {
       if (sy > 20 && sy < 95) return false;
       if (sy < 15 && f0.nz[i] > 0 && Math.abs(f0.x[i]) < 10) return true;
     }
+    if (p >= PART.LEG_L && p <= PART.FOOT_R && B.row[i] / S >= inShoe) return false;
     if (cover[o + x] || (cover[o + x - 1] && cover[o + x + 1])) return false;
     if (p <= PART.ARM_R && p >= PART.ARM_L) { // სახელოიან რიგში ხელის კიდე სახელოს გარეთ არ გამოჩნდეს
       const ax = armSlice(B.row[i] / S - OY).cx;
@@ -572,7 +587,7 @@ export function attach3d(man, stage) {
     for (const el of man.querySelectorAll('.pm-clothes .pm-cloth')) {
       const a = el._art; if (!a) continue;
       const rect = { x: a.x + OX, y: a.y + OY, w: a.w, h: a.h };
-      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, fur: a.fur, quilt: a.quilt, skirt: a.skirt, side: a.side && sideTex(a.side) });
+      gs.push({ front: grid(a.cv, rect), back: grid(a.back || a.cv, rect), cat: el.dataset.cat, open: a.open, hood: a.hood, fur: a.fur, quilt: a.quilt, skirt: a.skirt, side: a.side && sideTex(a.side), closed: a.closed, mid: a.mid });
     }
     model = buildModel(gs);
     draw();

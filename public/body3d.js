@@ -446,6 +446,17 @@ export function render(m, deg, buf) {
     }
     px = sx; pd = d;
   }
+  // ფეხსაცმლის გვერდი ნახევრად მობრუნებულზე: წვრილი ზოლები უჯრებში აღარ ეტევა და ჭადრაკად იშლებოდა, ამიტომ მეზობელი ფერები საშუალოვდება
+  const soft = new Map(), as = Math.abs(s);
+  if (as > 0.26 && as < 0.85) for (let y = 190 * S; y < RH; y += S) for (let q = 0; q < RW; q += S) {
+    let R = 0, G = 0, B = 0, n = 0, own = -1;
+    for (let k = S / 2 - S; k < S * 1.5; k++) {
+      const x = q + k, i = x >= 0 && x < RW ? idx[y * RW + x] : -1;
+      if (i < 0 || m.mat[i] !== MAT.CLOTH || (m.part[i] !== PART.FOOT_L && m.part[i] !== PART.FOOT_R) || (own >= 0 && m.part[i] !== own)) continue;
+      own = m.part[i]; const v = m.c2[i]; R += v & 255; G += v >> 8 & 255; B += v >> 16 & 255; n++;
+    }
+    if (n > 2) soft.set(y * RW + q, ((255 << 24) | (Math.round(B / n) << 16) | (Math.round(G / n) << 8) | Math.round(R / n)) >>> 0);
+  }
   for (let y = 0; y < RH; y += S) for (let q = 0; q < RW; q += S) { // მსხვილი პიქსელები: SxS უჯრა = ყველაზე წინა წერტილი
     let n = 0, best = -1;
     for (let k = 0; k < S * S; k++) { const p = (y + (k / S | 0)) * RW + q + k % S; if (idx[p] >= 0) { n++; if (best < 0 || zb[p] > zb[best]) best = p; } }
@@ -458,7 +469,7 @@ export function render(m, deg, buf) {
     const mt = m.mat[i];
     const X = nx[i] * c + nz[i] * s, Zn = -nx[i] * s + nz[i] * c, dot = X * LX + ny[i] * LY + Zn * LZ;
     if (mt === MAT.CLOTH) { // ტანსაცმელს წინიდან თავისი დახატული ჩრდილები აქვს; მობრუნებისას ფორმის ჩრდილი ემატება
-      const k = 1 - clothK * 0.5 * clamp(0.86 - (0.42 + 0.58 * dot), 0, 1), p = cols[i], q = Math.round(k * 24) / 24;
+      const k = 1 - clothK * 0.5 * clamp(0.86 - (0.42 + 0.58 * dot), 0, 1), p = soft.size && m.part[i] >= PART.FOOT_L && m.part[i] <= PART.FOOT_R && soft.get((o / RW / S | 0) * S * RW + (o % RW / S | 0) * S) || cols[i], q = Math.round(k * 24) / 24;
       out[o] = ((p & 0xff000000) | (Math.round((p >> 16 & 255) * q) << 16) | (Math.round((p >> 8 & 255) * q) << 8) | Math.round((p & 255) * q)) >>> 0;
       continue;
     }

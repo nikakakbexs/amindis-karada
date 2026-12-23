@@ -5,7 +5,7 @@
 // ჩაცმისას ტანსაცმლის პიქსელები ზემოდან ცვივა და კაცუნაზე აეწყობა.
 import { templateFor, paintGarment, drawTexts, tplIconVer, TEMPLATES, furFor, legsLong } from './garments.js';
 import { setFigure } from './body3d.js';
-import { shoeShape, shoeColors, drawShoes, drawShoesFromSide, colorOf } from './shoes.js';
+import { shoeColors, drawShoes, colorOf } from './shoes.js';
 
 const OX = 3, OY = 44, MW = 87, MH = 254; // sweater.png-ის (0,0) კაცუნას ტილოზე; ტილოს ზომა
 
@@ -27,7 +27,7 @@ const TPL_FIT = {
   leather: () => ({ x: -4, y: -6, sx: 1, sy: 1 }),
   coat: () => ({ x: -4, y: -8, sx: 1, sy: 1 }),
   jacket: () => ({ x: -4, y: -10, sx: 1, sy: 1 }), // სვიტერის ფორმაზეა დახატული, 4 პიქსელით ფართო, საყელო 10-ით მაღლა
-  pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 128 / h : 1 }), // გრძელი: წელიდან ტერფის თავამდე (ფეხსაცმელი ჩანს)
+  pants: h => ({ x: 40 - 30.5 * 0.9, y: 62, sx: 0.9, sy: h > 100 ? 133 / h : 1 }), // გრძელი: წელიდან ფეხსაცმლის ყელამდე (შუაში კანი არ უნდა ჩანდეს)
   shorts: () => ({ x: 12, y: 62, sx: 1, sy: 1 }), // წელიდან მუხლს ზემოთ
   dress: GOWN(-2), dresstee: GOWN(-2), dresslong: GOWN(-2), skirt: GOWN(56), pencil: GOWN(56), pleated: GOWN(56),
 };
@@ -360,8 +360,8 @@ async function shoeArt(it) {
     const [a, b] = (it.colors || []).map(c => colorOf(COLOR[c] || ''));
     colors = { upper: a || [120, 120, 120], sole: [236, 232, 224], accent: b && it.colors[1] !== 'white' ? b : null };
   }
-  const shape = shoeShape(it), cv = side ? drawShoesFromSide(shape, side, colors, 11) : drawShoes(shape, colors, 11);
-  return { cv, side, cell: 1, x: 17 - OX, y: 252 - shape.length - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
+  const r = drawShoes(it, side, colors, 14), cv = r.cv;
+  return { cv, side: r.side, closed: r.closed, mid: r.mid, cell: 1, x: 19 - OX, y: 252 - cv.height - OY, w: cv.width, h: cv.height, cat: it.category, warmth: it.warmth || 3 };
 }
 let COLOR = {};
 export function setColors(map) { COLOR = map; }
