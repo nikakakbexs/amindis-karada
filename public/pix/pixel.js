@@ -16,7 +16,7 @@ const OUTLINE = [27, 27, 27];
 
 // ---------- ნიღაბი ----------
 // ფონის ამოცნობა: ნაპირებიდან ვავსებთ ყველა პიქსელს, რომელიც ფონის ფერს ჰგავს
-function floodMask(rgb, w, h) {
+function floodMask(rgb, w, h, holes = true) {
   const at = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
   const border = [];
   for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
@@ -42,7 +42,7 @@ function floodMask(rgb, w, h) {
   // ქურთუკის ორ კალთას შორის). მხოლოდ თუ ნივთი თვითონ ფონის ფერის არ არის (თეთრი მაისური თეთრ ფონზე)
   const inside = [];
   for (let i = 0; i < w * h; i++) if (!bg[i]) inside.push(i);
-  if (inside.length) {
+  if (holes && inside.length) {
     const medIn = [0, 1, 2].map(c => inside.map(i => rgb[i * 3 + c]).sort((a, b) => a - b)[inside.length >> 1]);
     if (dist(medIn, med) > 45) {
       const seen = new Uint8Array(w * h), near = i => dist(at(i), med) < 26;
@@ -107,11 +107,12 @@ function drawHanger(put, cx, topY) {
 
 // img: ფოტო (data: URL, Blob ან მისამართი); info: { category, subtype, color, kind } (kind = ჩვენი კატეგორია: top/outer/...)
 // ფოტოდან ნივთის ამოჭრა: { rgb, w, h, mask, x0, y0, bw, bh, how }
-export async function cutout(img) {
+// holes: false — ფონის ფერის ადგილი ნივთის შიგნით ფონი არ არის (მაგ. თეთრი ზოლები კედზე)
+export async function cutout(img, { holes = true } = {}) {
   const { rgb, w, h } = await decodeRgb(img, 400);
 
   // 1) ნიღაბი: ფონი ნაპირებიდან; თუ ფონი რთულია, მთელი კადრი
-  let m = floodMask(rgb, w, h);
+  let m = floodMask(rgb, w, h, holes);
   let how = 'flood';
   if (!(m.uniform > 0.7 && m.fill > 0.08 && m.fill < 0.92)) { m = { mask: new Uint8Array(w * h).fill(1) }; how = 'full'; }
   return { rgb, w, h, mask: m.mask, how, ...maskBox(m.mask, w, h) };

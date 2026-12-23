@@ -13,9 +13,9 @@ export const OUTER_ICON_VER = 16; // 16: ფოტოს გარეშე დ�
 export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER
-  : templateFor(it) === 'pants' ? PANTS_ICON_VER : it.category === 'shoes' && templateFor(it) !== 'sneaker' ? SHOE_ICON_VER : TEMPLATE_ICON_VER;
-// ფეხსაცმელი 12: ადრე ბოტასიც კედის ფორმაზე იხატებოდა, ახლა თავისი აქვს; ჩექმას, მოკასინს, ქუსლიანს და სანდალსაც
-export const SHOE_ICON_VER = 12;
+  : templateFor(it) === 'pants' ? PANTS_ICON_VER : it.category === 'shoes' ? SHOE_ICON_VER : TEMPLATE_ICON_VER;
+// ფეხსაცმელი 13: პანელების, ზოლების და ძირის ნამდვილი ფერები ფოტოდან (pix/template.js paintShoe); 12: ადრე ბოტასიც კედის ფორმაზე იხატებოდა, ახლა თავისი აქვს; ჩექმას, მოკასინს, ქუსლიანს და სანდალსაც
+export const SHOE_ICON_VER = 13;
 // შარვალი 11: სიგრძეს დასახელება წყვეტს, მოკლედ დახატული შარვლები გრძელდება (pix/icon.js relength)
 export const PANTS_ICON_VER = 11;
 // პერანგი 11: ადრე ზოგი პერანგი სვიტერის ჩონჩხზე იხატებოდა, ახლა თავისი აქვს

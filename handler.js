@@ -293,12 +293,13 @@ route('POST', '/api/images/search-photo', async req => {
       const thumbs = await Promise.all(top.map(async c => (await fetchThumb(c.image)) || fetchThumb(c.thumb)));
       const withImg = top.map((c, i) => ({ c, img: thumbs[i] })).filter(x => x.img);
       if (withImg.length) {
-        const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype });
+        const trace = [], t0 = Date.now(); // debug: „ფიქრის“ დონის შესადარებლად
+        const m = await matchSameProduct({ photo: img, images: withImg.map(x => x.img), brand: label.brand, subtype, think: b.debug === true && b.think === 'LOW' ? 'LOW' : null, trace });
         const order = [...m.packshot, ...m.same.filter(i => !m.packshot.includes(i))];
         exact = order.map(i => ({ ...withImg[i].c, exact: true, packshot: m.packshot.includes(i) }));
         const same = new Set(m.same.map(i => withImg[i].c)), noPhoto = new Set(top.filter((_, i) => !thumbs[i]));
         similar = found.candidates.filter(c => !same.has(c) && !noPhoto.has(c)).slice(0, 6);
-        if (b.debug === true) found.match = m;
+        if (b.debug === true) found.match = { ...m, trace, ms: Date.now() - t0, n: withImg.length };
       }
     } catch (err) { console.error('exact match failed:', err.message); }
   }
@@ -475,8 +476,9 @@ route('POST', '/api/items/:id/icon/redraw', async (req, res, p) => {
   const b = await readJson(req), img = parseImage(b.image);
   if (!aiEnabled()) throw new HttpError(503, 'no_ai');
   await limit('icon', { req, userId: u.id });
-  try { return { svg: await drawProduct({ image: img, item, strongOnly: b.strong === true }) }; }
-  catch (err) { console.error('product redraw failed:', item.name, err.message); throw new HttpError(502, 'icon_failed'); }
+  const tries = [];
+  try { return { svg: await drawProduct({ image: img, item, strongOnly: b.strong === true, trace: tries }), tries }; }
+  catch (err) { console.error('product redraw failed:', item.name, err.message, tries.join(' ')); throw Object.assign(new HttpError(502, 'icon_failed'), { tries }); }
 });
 
 // 3) მზა ხატულის შენახვა. how: photo | redrawn (სუფთაა) | full | flood | template | recolor
@@ -614,7 +616,7 @@ export default async function handler(req, res) {
     }
     throw new HttpError(404, 'not_found');
   } catch (err) {
-    if (err instanceof HttpError) send(res, err.status, { error: err.code });
+    if (err instanceof HttpError) send(res, err.status, { error: err.code, tries: err.tries });
     else if (err instanceof RateLimitError) send(res, 429, { error: err.code, retry_after: err.retryAfter }, { 'Retry-After': String(err.retryAfter) });
     else if (err.message === 'no_database') send(res, 503, { error: 'no_database' });
     else { console.error(err); send(res, 500, { error: 'server_error' }); }

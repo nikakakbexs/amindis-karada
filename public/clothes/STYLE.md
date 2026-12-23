@@ -107,6 +107,8 @@ The result is stored as the item's pixel icon (`item_icons.ver = 5`; recognised 
   - `shoeForm` in `garments.js` picks one: subtype (what the AI saw), then the name, then the brand (Nike "sneakers" = trainer).
   - Chelsea / rain / tall boots, oxfords, ballet flats, slides have no template: they keep the shape of their own photo.
   - `ownShape`: items drawn earlier from their own photo stay as they are when the photo is gone. `darkSole`: dark sole without a photo.
+  - Colors (`paintShoe` in `pix/template.js`): panels, stripes and logo stay as clean color areas; the sole (and a different
+    outsole) is read from the bottom of the photo.
   - On the figure `shoes.js` has a front view for each form.
 - Drawn by Claude with `tools/draw-dress.py` (drawing helpers shared with draw-basics.py: `tools/pixart.py`):
   - Dresses (`dress` category, not jumpsuits): `dress.png` sleeveless, `dresstee.png` short sleeves, `dresslong.png` long sleeves.
