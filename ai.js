@@ -663,7 +663,7 @@ export async function matchSameProduct({ photo, images, brand, subtype, think = 
     images: [photo, ...images],
     schema: SAME_SCHEMA,
     effort: 'medium',
-    think, trace,
+    think, trace, tryMs: 45000, // 13 ფოტოს შედარებას დატვირთულ საათებში 30 წამი არ ჰყოფნიდა
     model: aiProvider() === 'gemini' ? GEMINI_FALLBACK : null, // უფრო ძლიერი მოდელი: დეტალების შედარება რთულია
     prompt: `The FIRST image is the owner's own photo of their garment${subtype ? ` (${subtype})` : ''}${brand ? `, brand ${brand}` : ''}. `
       + `The other ${images.length} images (numbered 0 to ${images.length - 1}, in order after the first) are web search results. `
