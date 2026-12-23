@@ -557,7 +557,7 @@ Be faithful to the photo: exact colors (hex), proportions, neckline, sleeves, le
 The logo, print or embroidery is the most important detail: draw it at its real place, size and colors (use simple shapes for letters,
 e.g. thick strokes), slightly darker or contrasting so it stays visible. Draw stripes, checks and patterns accurately.
 Flat colors with one darker shade for folds and shadows. Outline shapes with stroke="#1b1b1b" stroke-width="3".
-Use only: svg, g, path, rect, circle, ellipse, line, polyline, polygon. No text, images, filters or styles.
+Use only: svg, g, defs, pattern, clipPath, path, rect, circle, ellipse, line, polyline, polygon. No text, images, filters or styles.
 ${templateFor(item) ? `Keep it compact: at most about 120 simple shapes and 9000 characters, integer coordinates. Skip stitching and tiny folds;
 spend the shapes on the correct colors, color blocks, logo and pattern: every stripe, and enough flowers or dots to cover the whole garment as densely as in the photo.\n` : ''}Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
   });
@@ -569,11 +569,11 @@ spend the shapes on the correct colors, color blocks, logo and pattern: every st
 
 // SVG-ის გასუფთავება: რჩება მხოლოდ ნებადართული ელემენტები და ატრიბუტები (სკრიპტები, ბმულები, სტილები იშლება)
 const SVG_TAGS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'defs',
-  'lineargradient', 'radialgradient', 'stop']);
+  'lineargradient', 'radialgradient', 'stop', 'pattern', 'clippath']); // pattern: AI ზოლებს და უჯრას ხშირად ასე ხატავს
 const SVG_ATTRS = new Set(['xmlns', 'viewbox', 'd', 'x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2',
   'points', 'fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-dasharray', 'stroke-miterlimit',
   'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'clip-rule', 'transform', 'id', 'offset', 'stop-color',
-  'stop-opacity', 'gradientunits', 'gradienttransform', 'fx', 'fy']);
+  'stop-opacity', 'gradientunits', 'gradienttransform', 'fx', 'fy', 'patternunits', 'patterncontentunits', 'patterntransform', 'clip-path', 'clippathunits']);
 
 export function sanitizeSvg(raw, viewBox = '0 0 300 660') {
   const src = String(raw || '').replace(/<!--[\s\S]*?-->/g, '');
@@ -584,14 +584,15 @@ export function sanitizeSvg(raw, viewBox = '0 0 300 660') {
     const [, close, tagRaw, attrs, self] = m;
     const tag = tagRaw.toLowerCase();
     if (!SVG_TAGS.has(tag)) continue;
-    const name = tag === 'lineargradient' ? 'linearGradient' : tag === 'radialgradient' ? 'radialGradient' : tag;
+    const name = tag === 'lineargradient' ? 'linearGradient' : tag === 'radialgradient' ? 'radialGradient' : tag === 'clippath' ? 'clipPath' : tag;
     if (close) { out.push(`</${name}>`); continue; }
     const kept = [];
     for (const a of attrs.matchAll(/([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
       const key = a[1].toLowerCase(), val = a[3] ?? a[4];
       if (!SVG_ATTRS.has(key)) continue;
       if (/[<>&]|javascript|expression|url\((?!\s*#)/i.test(val)) continue;
-      const k = key === 'viewbox' ? 'viewBox' : key === 'gradientunits' ? 'gradientUnits' : key === 'gradienttransform' ? 'gradientTransform' : key;
+      const k = key === 'viewbox' ? 'viewBox' : key === 'gradientunits' ? 'gradientUnits' : key === 'gradienttransform' ? 'gradientTransform'
+        : { patternunits: 'patternUnits', patterncontentunits: 'patternContentUnits', patterntransform: 'patternTransform', clippathunits: 'clipPathUnits' }[key] || key;
       kept.push(`${k}="${val}"`);
     }
     if (name === 'svg') { // ფესვს ყოველთვის ერთნაირი ზომა

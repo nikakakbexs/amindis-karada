@@ -190,7 +190,9 @@ function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, 
       if (j < 0 || j >= tw * th || grid[j] < 0) continue;
       if (grid[j] !== l) edge.set(grid[j], (edge.get(grid[j]) || 0) + 1); else if (!seen[j]) { seen[j] = 1; comp.push(j); st.push(j); }
     } }
-    if (comp.length < up.length * (mid && sameTone(fams[l].c, mid) && !sameTone(mid, fams[size0].c) ? 0.03 : 0.006) && edge.size) { const to = [...edge].sort((a, b) => b[1] - a[1])[0][0]; for (const t of comp) grid[t] = to; }
+    // ერთფერ ტყავზე პატარა თეთრი ანარეკლი (ნივთს თეთრი ფერი არ უწერია) ფერი არ არის
+    const lit = rgbToHsl(fams[l].c), glint = colors.length === 1 && !/white|cream|beige|silver|gr[ae]y/.test(colors[0]) && l !== size0 && lit[2] > 0.72 && chromaOf(lit) < 0.12;
+    if (comp.length < up.length * (glint || (mid && sameTone(fams[l].c, mid) && !sameTone(mid, fams[size0].c)) ? 0.03 : 0.006) && edge.size) { const to = [...edge].sort((a, b) => b[1] - a[1])[0][0]; for (const t of comp) grid[t] = to; }
   }
   // ოჯახის ფერი: მხოლოდ ლაქის შიგნიდან (კიდეზე ფერები არეულია)
   const tone = fams.map((f, i) => { const all = known.filter(t => grid[t] === i), core = all.filter(t => { let ok = true; near(t, 1, j => { if (grid[j] >= 0 && grid[j] !== i) ok = false; }); return ok; });
