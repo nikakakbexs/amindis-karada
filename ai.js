@@ -65,7 +65,7 @@ async function generate({ system, prompt, image = null, images = [], search = fa
         // ძიება არ არის ხელმისაწვდომი: იგივე მოდელით ვცდით ძიების გარეშე
         if (useSearch && err.status === 429) { useSearch = false; delete config.tools; i--; continue; }
         const slow = !err.status && /abort|timeout/i.test(`${err.name} ${err.message}`); // ჩვენი 30 წამი გავიდა
-        if ((!slow && ![429, 500, 503, 504].includes(err.status)) || Date.now() - started > 65000) throw err;
+        if ((!slow && ![429, 500, 503, 504].includes(err.status)) || Date.now() - started > tryMs * 2 + 5000) throw err;
         await new Promise(r => setTimeout(r, 1000));
       }
     }
@@ -547,7 +547,8 @@ export async function drawProduct({ image, item, strongOnly = false, trace = [] 
     // შაბლონიანი ტიპი (ჰუდი, ქურთუკი...): ფორმას შაბლონი ხატავს, ნახატიდან მხოლოდ ფერი და ნახატი მოდის, ამიტომ ნაკლები
     // „ფიქრი“ საკმარისია (3-ჯერ სწრაფი და იაფი). უშაბლონო ნივთის დეტალები პირდაპირ ნახატიდან მოდის: სრული ფიქრი, მეტი დრო
     strongOnly, trace,
-    ...(templateFor(item) ? { think: 'LOW' } : { tryMs: 45000 }),
+    // 30 წამი ძლიერ მოდელებს დატვირთულ საათებში არ ჰყოფნიდათ (504, 2026-12-23), ამიტომ დრო მეტია და ნახატი მოკლე
+    ...(templateFor(item) ? { think: 'LOW', tryMs: 50000 } : { tryMs: 55000 }),
     prompt: `This photo shows a ${desc}, maybe worn by a person or partly hidden or cut off. Draw ONLY this exact garment as a complete
 e-commerce product flat in SVG: front view, laid flat (shoes: side view of one shoe, toe pointing left), the WHOLE garment visible,
 centered, filling about 85% of a viewBox="0 0 400 400". No person, no skin, no hair, no hanger, no background, no shadow.
@@ -557,7 +558,8 @@ The logo, print or embroidery is the most important detail: draw it at its real 
 e.g. thick strokes), slightly darker or contrasting so it stays visible. Draw stripes, checks and patterns accurately.
 Flat colors with one darker shade for folds and shadows. Outline shapes with stroke="#1b1b1b" stroke-width="3".
 Use only: svg, g, path, rect, circle, ellipse, line, polyline, polygon. No text, images, filters or styles.
-Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
+${templateFor(item) ? `Keep it compact: at most about 60 simple shapes and 6000 characters, integer coordinates. Skip stitching and tiny folds;
+spend the shapes on the correct colors, color blocks, stripes, pattern and logo.\n` : ''}Reply with only the SVG in a \`\`\`svg block, root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">.`,
   });
   const m = text.match(/```(?:svg|xml)?\s*([\s\S]*?)```/);
   const svg = sanitizeSvg(m ? m[1] : text, '0 0 400 400');

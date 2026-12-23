@@ -137,7 +137,7 @@ function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, 
   const { cents, lab } = kmeans(px, 10);
   let fams = cents.map((c, i) => ({ c, m: [i], n: 0 })); for (const l of lab) fams[l].n++;
   fams = fams.filter(f => f.n);
-  const gloss = (f, g) => { const p = rgbToHsl(f.c), q = rgbToHsl(g.c); return g.n > f.n * 2 && p[2] > q[2] && p[2] - q[2] < 0.4 && p[2] < 0.75 && chromaOf(p) > 0.03 && hueDist(p[0], q[0]) < 0.08; };
+  const gloss = (f, g) => { const p = rgbToHsl(f.c), q = rgbToHsl(g.c); return g.n > f.n * (colors.length === 1 ? 1.1 : 2) && p[2] > q[2] && p[2] - q[2] < 0.4 && p[2] < 0.75 && chromaOf(p) > 0.03 && hueDist(p[0], q[0]) < 0.1; };
   for (;;) {
     let best = null;
     for (let i = 0; i < fams.length; i++) for (let j = i + 1; j < fams.length; j++) if (sameTone(fams[i].c, fams[j].c)) {
@@ -145,7 +145,7 @@ function paintShoe({ rgb, w, x0, y0, bw, bh }, { data: td, w: tw, h: th }, key, 
     }
     // ტყავის პრიალი: იგივე ტონის პატარა ღია ლაქა ცალკე ფერი არ არის
     if (!best) {
-      const all = known.length, i = fams.findIndex((f, k) => f.n < all * 0.2 && fams.some((g, m) => m !== k && gloss(f, g)));
+      const all = known.length, i = fams.findIndex((f, k) => f.n < all * (colors.length === 1 ? 0.45 : 0.2) && fams.some((g, m) => m !== k && gloss(f, g)));
       if (i >= 0) best = { i: fams.findIndex((g, m) => m !== i && gloss(fams[i], g)), j: i };
       if (best && best.i > best.j) best = { i: best.j, j: best.i };
     }

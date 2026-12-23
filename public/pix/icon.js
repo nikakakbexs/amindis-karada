@@ -97,6 +97,12 @@ export async function makeItemIcon(item, api, known = null) {
     } catch (err) { if (err.code === 'rate_limited') throw err; r = null; }
   }
   if (!r && keepOld) return wait();
+  // ნივთი ადამიანს აცვია და AI-მ ვერ დახატა: ფოტოდან კანი და ფონი ნახატზე გადმოდიოდა. დროებით ერთფეროვანს ვხატავთ მის
+  // ნამდვილ ფერში (how: 'full' = დაუმთავრებელი, გარდერობის გახსნისას ხელახლა ვცდით)
+  if (!r && tpl && g?.worn && g.look?.fabric) {
+    const plain = await photoLook(small, g.box, { ...g.look, plain: true }).catch(() => null);
+    if (plain) { r = await photoOnTemplate(small, tpl, [], { colors, fur: furFor(it, g.fur), look: plain, long, photo: true }).then(x => ({ ...x, tpl: true })).catch(() => null); how = 'full'; }
+  }
   if (!r) { r = await paint(small); how = r.how; }
   return save({ image: r.png, ver: r.tpl ? tplIconVer(it) : ICON_VERSION, how, texts: r.texts || [], subtype: g?.subtype || undefined });
 }
