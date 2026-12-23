@@ -484,7 +484,7 @@ export async function photoLook(img, box, look) {
 // ფოტოდან (ან AI-ს მიერ დახატული სრული ნივთიდან)
 // opts.photo: img არის ნივთის საკუთარი ფოტო (და არა AI-ს ნახატი): ლოგოები ფოტოს ნიღბით ზუსტდება
 export async function photoOnTemplate(img, key, texts = [], opts = {}) {
-  const src = await cutout(img, { holes: !LEVEL_SOLE[key] });
+  const src = await cutout(img, { holes: !LEVEL_SOLE[key] && opts.photo !== false }); // AI-ს ნახატზე თეთრი ზოლიც ნივთია და არა ფონი
   if (LEVEL_SOLE[key] && src.how === 'flood') trimShadow(src);
   return { ...(await paintOnTemplate(src, key, opts.photo ? inGarment(texts, src) : texts, opts)), how: src.how };
 }
