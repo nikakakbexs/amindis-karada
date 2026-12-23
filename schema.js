@@ -3,18 +3,21 @@
 const NOW = `(CAST(unixepoch('subsec') * 1000 AS INTEGER))`;
 
 // სვეტები, რომლებიც უკვე არსებულ ცხრილებს მოგვიანებით დაემატა: [ცხრილი, სვეტი, ტიპი]
-export const ADDED = [['users', 'figure', 'TEXT']];
+export const ADDED = [['users', 'figure', 'TEXT'], ['users', 'google_sub', 'TEXT']];
+// ინდექსები დამატებულ სვეტებზე: იქმნება სვეტების დამატების შემდეგ
+export const ADDED_INDEXES = ['CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users (google_sub)'];
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
+    password_hash TEXT NOT NULL,         -- '' = პაროლი არ აქვს (მხოლოდ Google-ით შედის)
     lang TEXT NOT NULL DEFAULT 'ka',
     tutorial INTEGER NOT NULL DEFAULT 0, -- 1 = ტუტორიალი ჯერ არ გაუვლია (ახალი ანგარიში)
     created_at INTEGER NOT NULL DEFAULT ${NOW},
-    figure TEXT)`, // პერსონაჟი: 'man', 'woman' ან NULL (ჯერ არ აურჩევია)
+    figure TEXT,                         -- პერსონაჟი: 'man', 'woman' ან NULL (ჯერ არ აურჩევია)
+    google_sub TEXT)`,                   // Google-ის ანგარიშის ნომერი ან NULL
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

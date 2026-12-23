@@ -11,6 +11,7 @@ import {
 import { getForecast } from './weather.js';
 import { aiEnabled, aiProvider, analyzeItem, combineLabelPhoto, matchSameProduct, normalizeItem, suggestOutfits, ruleOutfits, replaceInOutfit, ruleReplace, filterGarmentImages, drawGarment, garmentBox, drawProduct, packshotImage, BODY_VERSION } from './ai.js';
 import { limit, RateLimitError } from './ratelimit.js';
+import { googleEnabled, newAttempt, authUrl, exchangeCode, sealLink, openLink } from './google.js';
 import { viaBrightData, viaSerper } from './search.js';
 import { imageSearchEnabled, findProductImages, downloadImage, fetchThumb, colorEn } from './images.js';
 
@@ -127,7 +128,7 @@ const routes = [];
 const route = (method, pattern, fn) =>
   routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), fn });
 
-route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), image_search: imageSearchEnabled(), languages: ['ka'] }));
+route('GET', '/api/config', () => ({ ai: aiEnabled(), provider: aiProvider(), image_search: imageSearchEnabled(), google: googleEnabled(), languages: ['ka'] }));
 
 const FIGURES = ['man', 'woman']; // ვის ეცმევა ტანსაცმელი საიტზე
 route('POST', '/api/register', async (req, res) => {
@@ -165,15 +166,78 @@ route('POST', '/api/logout', async (req, res) => {
   return { ok: true };
 });
 
+// ---------- Google-ით შესვლა (google.js) ----------
+const readCookie = (req, name) => (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([\\w.-]+)`))?.[1] || null;
+const googleCookie = (req, name, value, maxAge = 600) =>
+  `${name}=${value}; HttpOnly; Path=/api/auth/google; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
+const googleRedirect = req => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host}/api/auth/google/callback`;
+const go = (res, to, cookies = []) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', 'Set-Cookie': cookies }); res.end(); };
+
+route('GET', '/api/auth/google', (req, res) => {
+  if (!googleEnabled()) return go(res, '/#/login/google_failed');
+  const a = newAttempt();
+  go(res, authUrl(a, googleRedirect(req)), [googleCookie(req, 'goauth', `${a.state}.${a.verifier}`)]);
+});
+
+// Google აქ აბრუნებს მომხმარებელს. შეცდომაც გვერდზე უნდა გამოჩნდეს, ამიტომ ყოველთვის საიტზე გადავდივართ
+route('GET', '/api/auth/google/callback', async (req, res, _, query) => {
+  const done = googleCookie(req, 'goauth', '', 0);
+  try {
+    if (query.get('error') === 'access_denied') return go(res, '/#/login', [done]); // თვითონ გადაიფიქრა
+    const [state, verifier] = (readCookie(req, 'goauth') || '').split('.');
+    if (!googleEnabled() || !state || !verifier || query.get('state') !== state || !query.get('code')) throw new Error('google: bad state');
+    await limit('login', { req });
+    const p = await exchangeCode({ code: query.get('code'), verifier, redirectUri: googleRedirect(req) });
+    let u = await one('SELECT id FROM users WHERE google_sub = $1', [p.sub]);
+    if (!u) {
+      const same = await one('SELECT google_sub FROM users WHERE email = $1', [p.email]);
+      if (same?.google_sub) throw new Error('google: email belongs to another google account');
+      // ამ ელფოსტით პაროლიანი ანგარიში უკვე არსებობს. ელფოსტას რეგისტრაციისას არ ვამოწმებთ, ამიტომ ავტომატურად არ ვაერთებთ:
+      // შეიძლება ის სხვამ შექმნა. მომხმარებელი ერთხელ პაროლით ადასტურებს (#/link).
+      if (same) return go(res, '/#/link', [done, googleCookie(req, 'glink', sealLink(p))]);
+      await limit('register', { req });
+      u = await one(`INSERT INTO users (email, name, password_hash, tutorial, google_sub) VALUES ($1, $2, '', true, $3) RETURNING id`, [p.email, p.name, p.sub]);
+    }
+    go(res, '/#/today', [done, sessionCookie(req, await createSession(u.id))]);
+  } catch (err) {
+    if (!(err instanceof RateLimitError)) console.error('google login failed:', err.message);
+    go(res, `/#/login/${err instanceof RateLimitError ? 'rate_limited' : 'google_failed'}`, [done]);
+  }
+});
+
+const pendingLink = req => { const p = openLink(readCookie(req, 'glink')); if (!p) throw new HttpError(400, 'link_expired'); return p; };
+route('GET', '/api/auth/google/link', req => { const p = pendingLink(req); return { email: p.email, can_reset: p.owns }; });
+// password: ვაერთებთ. forgot: Google-მა ელფოსტის პატრონობა დაადასტურა, ამიტომ ძველი პაროლი და ყველა შესვლა უქმდება
+route('POST', '/api/auth/google/link', async (req, res) => {
+  const p = pendingLink(req), { password, forgot } = await readJson(req);
+  await limit('login', { req });
+  await limit('login_email', { req, key: p.email.slice(0, 120) });
+  const u = await one('SELECT id, password_hash FROM users WHERE email = $1 AND google_sub IS NULL', [p.email]);
+  if (!u) throw new HttpError(400, 'link_expired');
+  if (forgot === true && p.owns) {
+    await batch([['DELETE FROM sessions WHERE user_id = $1', [u.id]],
+      [`UPDATE users SET google_sub = $2, password_hash = '' WHERE id = $1`, [u.id, p.sub]]]);
+  } else {
+    if (!checkPassword(String(password || ''), u.password_hash)) throw new HttpError(403, 'bad_password');
+    await q('UPDATE users SET google_sub = $2 WHERE id = $1', [u.id, p.sub]);
+  }
+  const token = await createSession(u.id);
+  res.setHeader('Set-Cookie', [sessionCookie(req, token), googleCookie(req, 'glink', '', 0)]);
+  return { user: await userFromToken(token) };
+});
+
 // ანგარიშის სამუდამო წაშლა. პაროლს ვეკითხებით, რომ ღიად დარჩენილი ტელეფონიდან სხვამ ვერ წაშალოს.
 // ჯერ ფოტოები იშლება, მერე ბაზა: თუ შუაში რამე შეფერხდა, ანგარიში რჩება და წაშლა თავიდან შეიძლება.
 route('POST', '/api/account/delete', async (req, res) => {
   const u = await requireUser(req);
-  const { password } = await readJson(req);
+  const { password, email } = await readJson(req);
   await limit('login', { req });
   await limit('login_email', { req, key: u.email.slice(0, 120) });
   const row = await one('SELECT password_hash FROM users WHERE id = $1', [u.id]);
-  if (!row || !checkPassword(String(password || ''), row.password_hash)) throw new HttpError(403, 'bad_password');
+  if (!row) throw new HttpError(401, 'unauthorized');
+  // მხოლოდ Google-ით შემსვლელს პაროლი არ აქვს: დასადასტურებლად თავის ელფოსტას წერს
+  if (row.password_hash) { if (!checkPassword(String(password || ''), row.password_hash)) throw new HttpError(403, 'bad_password'); }
+  else if (String(email || '').trim().toLowerCase() !== u.email) throw new HttpError(403, 'bad_confirm_email');
   await deleteFilesOf((await q('SELECT id FROM items WHERE user_id = $1', [u.id])).map(r => r.id));
   await batch([ // ნივთები და სესიები მომხმარებელთან ერთად იშლება (ON DELETE CASCADE)
     ['DELETE FROM users WHERE id = $1', [u.id]],

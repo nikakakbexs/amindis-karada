@@ -13,6 +13,8 @@ BRIGHTDATA_ZONE = "gardari"
 BRIGHTDATA_MONTHLY_LIMIT = "4800"
 # Gemini-ს Google ძიება გამორთულია: ნივთს search.js ეძებს, Google-ის ძიება კი ფასიან ვერსიაში ცალკე ღირს
 GEMINI_SEARCH = "0"
+# Google-ით შესვლა: ეს ნომერი საიდუმლო არ არის; GOOGLE_CLIENT_SECRET კი Cloudflare-ის საიდუმლოებშია
+GOOGLE_CLIENT_ID = "188261874626-grkg19mim0vtq89e1co1avu8bqv95ldd.apps.googleusercontent.com"
 
 # API ბაზის (D1, დასავლეთ ევროპა) გვერდით ეშვება: ერთ მოთხოვნას ბაზაში რამდენიმე კითხვა აქვს და შორიდან თითო ~0.1 წამი იყო
 [placement]

@@ -2,7 +2,7 @@
 // ინტერნეტში: Cloudflare D1 (worker.js გვაძლევს env.DB-ს). კომპიუტერზე: ჩვეულებრივი ფაილი ./data/gardari.db.
 // ფოტოები: Cloudflare-ზე R2-ში, კომპიუტერზე ბაზაში (store.js). ცხრილები: schema.js.
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { ADDED, SCHEMA } from './schema.js';
+import { ADDED, ADDED_INDEXES, SCHEMA } from './schema.js';
 import { fixSubtype } from './public/garments.js';
 
 let d1 = null, runAll = null, ready = null;
@@ -37,7 +37,7 @@ async function connect() {
 }
 
 // ცხრილები მხოლოდ მაშინ იქმნება, როცა schema.js შეიცვალა: ჩვეულებრივ ერთი მოკლე შემოწმებაა
-export const schemaVersion = () => createHash('sha1').update(SCHEMA.join('\n') + ADDED.join()).digest('hex').slice(0, 16);
+export const schemaVersion = () => createHash('sha1').update(SCHEMA.join('\n') + ADDED.join() + ADDED_INDEXES.join()).digest('hex').slice(0, 16);
 async function migrate() {
   const ver = schemaVersion();
   try {
@@ -50,6 +50,7 @@ async function migrate() {
     catch (err) { if (!/duplicate column/i.test(err.message)) throw err; }
   }
   await runAll([
+    ...ADDED_INDEXES.map(x => [x]),
     [`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`],
     [`INSERT INTO app_meta (key, value) VALUES ('schema', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [ver]]]);
 }
@@ -70,7 +71,8 @@ export function hashPassword(password) {
 }
 
 export function checkPassword(password, stored) {
-  const [salt, hash] = stored.split(':');
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false; // მხოლოდ Google-ით შემსვლელი: პაროლი არ აქვს
   return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(hash, 'hex'));
 }
 
@@ -82,9 +84,10 @@ export async function createSession(userId) {
 
 export async function userFromToken(token) {
   if (!token) return null;
-  const u = await one(`SELECT u.id, u.email, u.name, u.lang, u.tutorial, u.figure FROM sessions s
+  const u = await one(`SELECT u.id, u.email, u.name, u.lang, u.tutorial, u.figure,
+    (u.password_hash <> '') AS has_password, (u.google_sub IS NOT NULL) AS google FROM sessions s
     JOIN users u ON u.id = s.user_id WHERE s.token = $1`, [token]);
-  return u && { ...u, tutorial: !!u.tutorial };
+  return u && { ...u, tutorial: !!u.tutorial, has_password: !!u.has_password, google: !!u.google };
 }
 
 export const deleteSession = token => q('DELETE FROM sessions WHERE token = $1', [token]);

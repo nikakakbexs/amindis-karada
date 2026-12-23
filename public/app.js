@@ -167,17 +167,17 @@ async function router() {
   const [, name = 'today', arg] = location.hash.split('/');
   const view = $('#view');
   const authed = !!state.user;
-  if (!authed && !['login', 'register', 'rules'].includes(name)) { location.hash = '#/login'; return; }
-  if (authed && ['login', 'register'].includes(name)) { location.hash = '#/today'; return; }
+  if (!authed && !['login', 'register', 'rules', 'link'].includes(name)) { location.hash = '#/login'; return; }
+  if (authed && ['login', 'register', 'link'].includes(name)) { location.hash = '#/today'; return; }
   $('#top').hidden = !authed;
   $('#foot').hidden = false; $('#foot-account').hidden = !authed;
   setMan(state.user?.figure);
-  if (authed && state.user.tutorial && !tourActive() && !['rules', 'account'].includes(name)) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
+  if (authed && state.user.tutorial && state.user.figure && !tourActive() && !['rules', 'account'].includes(name)) startTour(); // ახალი მომხმარებელი (ან შეწყვეტილი ტუტორიალი)
   document.querySelectorAll('.top nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#/${name}`));
   // ყოველ გადასვლაზე ახალი ელემენტი: ძველი გვერდის დაგვიანებული პასუხი (ამინდი, სია...) ახალ გვერდს ვეღარ შეეხება
   const page = document.createElement('div');
   view.replaceChildren(page);
-  const views = { login: viewLogin, register: viewRegister, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit, rules: viewRules, account: viewAccount };
+  const views = { login: viewLogin, register: viewRegister, link: viewLink, today: viewToday, wardrobe: viewWardrobe, add: viewAdd, edit: viewEdit, rules: viewRules, account: viewAccount };
   window.scrollTo(0, 0);
   if (authed && !state.user.figure && !state.figureAsked && name !== 'rules') { state.figureAsked = true; pickFigure(); } // ძველი ანგარიში: მხოლოდ ერთხელ ვეკითხებით
   try { await (views[name] || viewToday)(page, arg); }
@@ -196,7 +196,7 @@ function pickFigure() {
   // აურჩევლად დახურა: რჩება ის, ვინც ახლა სცენაზეა, და აღარასდროს ვეკითხებით (გადართვა სცენის ღილაკითაა)
   const close = () => {
     dlg.close(); dlg.remove();
-    if (!state.user.figure) api('POST', '/api/figure', { figure: 'man' }).then(r => { state.user = r.user; }).catch(() => {});
+    if (!state.user.figure) api('POST', '/api/figure', { figure: 'man' }).then(r => { state.user = r.user; if (r.user.tutorial) router(); }).catch(() => {});
   };
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
   dlg.addEventListener('click', async e => {
@@ -212,12 +212,20 @@ function pickFigure() {
 }
 
 // ---------- შესვლა / რეგისტრაცია ----------
-function authForm(view, mode) {
+// Google-ის ღილაკი (გარეგნობა Google-ის წესებით). ჩანს მხოლოდ მაშინ, როცა სერვერს გასაღები აქვს
+const googleBtn = () => !state.config.google ? '' : `<a class="gbtn" href="/api/auth/google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+  <span>${t('google_btn')}</span></a>`;
+function authForm(view, mode, problem) {
   const reg = mode === 'register';
   view.innerHTML = `<section class="auth">
     <div class="hero"><img src="/icon.svg" alt=""><h1>${t('app_name')}</h1><p class="muted">${t('tagline')}</p></div>
     <form class="card" novalidate>
       <h2>${t(reg ? 'register_title' : 'login_title')}</h2>
+      ${state.config.google ? `${googleBtn()}<p class="small muted gagree">${t('google_agree')} <a href="#/rules" target="_blank">${t('rules_link')}</a></p><div class="or"><span>${t('or')}</span></div>` : ''}
       ${reg ? `<div class="field"><label for="name">${t('your_name')}</label><input id="name" autocomplete="given-name" required></div>` : ''}
       <div class="field"><label for="email">${t('email')}</label><input id="email" type="email" autocomplete="email" required></div>
       <div class="field"><label for="pw">${t('password')}</label><input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required>
@@ -229,6 +237,7 @@ function authForm(view, mode) {
       <p class="small muted" style="text-align:center">${t(reg ? 'have_account' : 'no_account')}
         <a href="#/${reg ? 'login' : 'register'}">${t(reg ? 'login_title' : 'register_title')}</a></p>
     </form></section>`;
+  if (problem) $('#err').textContent = errText({ code: problem });
   $('form', view).onsubmit = async e => {
     e.preventDefault();
     const btn = $('button[type=submit]', view); btn.disabled = true;
@@ -240,7 +249,29 @@ function authForm(view, mode) {
     } catch (err) { $('#err').textContent = errText(err); btn.disabled = false; }
   };
 }
-const viewLogin = v => authForm(v, 'login');
+const viewLogin = (v, problem) => authForm(v, 'login', problem);
+// Google-ით შემოვიდა, მაგრამ ამ ელფოსტით პაროლიანი ანგარიში უკვე აქვს: ერთხელ ვაერთებთ
+async function viewLink(view) {
+  let p;
+  try { p = await api('GET', '/api/auth/google/link'); }
+  catch (e) { location.hash = `#/login/${e.code}`; return; }
+  view.innerHTML = `<section class="auth"><form class="card" novalidate><h2>${t('link_title')}</h2>
+    <p>${t('link_text', { email: `<b>${esc(p.email)}</b>` })}</p>
+    <div class="field"><label for="pw">${t('password')}</label><input id="pw" type="password" autocomplete="current-password"></div>
+    <p class="error" id="err" role="alert"></p>
+    <button class="big" type="submit">${t('link_btn')}</button>
+    ${p.can_reset ? `<p class="small muted center"><button type="button" class="link" id="forgot">${t('link_forgot')}</button></p>` : ''}
+    <p class="small center"><a href="#/login">${t('back_login')}</a></p></form></section>`;
+  const send = async body => {
+    const btns = view.querySelectorAll('button'); btns.forEach(b => { b.disabled = true; });
+    try { state.user = (await api('POST', '/api/auth/google/link', body)).user; location.hash = '#/today'; toast(t('link_done')); }
+    catch (e) { $('#err', view).textContent = errText(e); btns.forEach(b => { b.disabled = false; }); }
+  };
+  $('form', view).onsubmit = e => { e.preventDefault(); send({ password: $('#pw', view).value }); };
+  if (p.can_reset) $('#forgot', view).onclick = async () => {
+    if (await confirmDialog({ title: t('link_forgot'), text: t('link_forgot_text'), ok: t('link_btn') })) send({ forgot: true });
+  };
+}
 const viewRegister = v => authForm(v, 'register');
 
 // ---------- წესები (ტექსტი: public/rules.js) ----------
@@ -254,17 +285,19 @@ async function viewRules(view) {
 function viewAccount(view) {
   view.innerHTML = `<div class="stack account"><h1>${t('account_title')}</h1>
     <section class="card"><div class="small muted">${t('your_name')}</div><b>${esc(state.user.name)}</b>
-      <div class="small muted acc-gap">${t('email')}</div><b>${esc(state.user.email)}</b></section>
+      <div class="small muted acc-gap">${t('email')}</div><b>${esc(state.user.email)}</b>
+      ${state.user.google ? `<div class="small muted acc-gap">${t('acc_google')}</div>` : ''}</section>
     <section class="card"><h2>${t('acc_delete')}</h2><p class="muted">${t('acc_delete_text')} <a href="#/rules">${t('rules_link')}</a></p>
       <button class="danger" id="accdel">${t('acc_delete')}</button></section></div>`;
   $('#accdel', view).onclick = deleteAccountDialog;
 }
 function deleteAccountDialog() {
+  const pw = state.user.has_password; // Google-ით შემსვლელს პაროლი არ აქვს: ელფოსტას წერს
   const dlg = document.createElement('dialog');
   dlg.className = 'confirm is-danger';
   dlg.innerHTML = `<form class="confirm-box" novalidate><h3 class="confirm-title">${t('acc_delete_sure')}</h3>
     <p class="confirm-text">${t('acc_delete_warn')}</p>
-    <div class="field acc-pw"><label for="delpw">${t('acc_delete_pw')}</label><input id="delpw" type="password" autocomplete="current-password"></div>
+    <div class="field acc-pw"><label for="delpw">${t(pw ? 'acc_delete_pw' : 'acc_delete_email')}</label><input id="delpw" ${pw ? 'type="password" autocomplete="current-password"' : `type="email" autocomplete="off" placeholder="${esc(state.user.email)}"`}></div>
     <p class="error" id="delerr" role="alert"></p>
     <div class="confirm-actions"><button type="button" class="confirm-cancel">${t('cancel')}</button>
       <button type="submit" class="confirm-ok">${t('acc_delete_ok')}</button></div></form>`;
@@ -280,7 +313,7 @@ function deleteAccountDialog() {
     const ok = $('.confirm-ok', dlg), id = state.user.id;
     busy = ok.disabled = true; $('#delerr', dlg).textContent = '';
     try {
-      await api('POST', '/api/account/delete', { password: $('#delpw', dlg).value });
+      await api('POST', '/api/account/delete', { [pw ? 'password' : 'email']: $('#delpw', dlg).value });
       for (const k of ['coords', 'draw_later', `tour_${id}`]) localStorage.removeItem(k); // ამ ბრაუზერში შენახულიც
       busy = false; close(); forgetUser(); state.coords = null;
       toast(t('acc_deleted'));
