@@ -113,7 +113,7 @@ const ITEM_SCHEMA_TEXT = `{
   "name": string,                     // short item name, in ${'{LANG}'}, e.g. "თეთრი ბამბის მაისური"
   "brand": string | null,
   "category": one of ${JSON.stringify(CATEGORIES)},
-  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "trousers", "hoodie", "sneakers"
+  "subtype": string,                  // e.g. "t-shirt", "long-sleeve turtleneck", "half-zip turtleneck", "sweater", "jeans", "trousers", "hoodie", "sports trainers" (sporty shoe with a thick sole; in Georgian „ბოტასი“), "flat sneakers" (thin flat sole; in Georgian „კედი“)
                                       // bottoms: "shorts" ONLY if the legs clearly end above the knee; full-length legs are "trousers"/"jeans"
   "colors": array of 1-3 from ${JSON.stringify(COLORS)},
   "material": string | null,          // e.g. "100% cotton"
@@ -415,7 +415,10 @@ export async function garmentBox({ image, category, subtype, color }) {
       + `For a bottom garment (trousers, jeans, shorts, skirt), "kind" is one of: "trousers" (the legs reach the ankles or close to them, full length; `
       + `also when the legs are folded, bunched or the photo is taken from an angle), "knee" (legs end around the knee or mid-calf: capri, bermuda), `
       + `"shorts" (legs end clearly above the knee), "pleated" (skirt with pressed pleats all around), "pencil" (narrow straight or tight skirt, also most denim and leather skirts), "flared" (any other skirt, wider at the hem), "other". Judge the leg length relative to the waistband width and the rise, not the photo's shape. `
-      + `For shoes, "kind" is one of: "sneaker" (low-top sneaker or trainer), "hightop" (sneaker covering the ankle), "boot", "loafer" (also oxford, derby, heels), "sandal" (also slides), "other"; `
+      + `For shoes, "kind" is one of: "trainer" (sporty low-top shoe with a thick or layered sole: running, basketball, tennis or lifestyle trainers, e.g. Air Force, Air Max, New Balance), `
+      + `"sneaker" (casual low-top with a thin flat sole: canvas shoes, plimsolls, skate shoes, slim retro sneakers like Samba), "hightop" (sneaker or trainer covering the ankle), `
+      + `"laceboot" (boot with laces), "boot" (any boot without laces: chelsea, rain, tall), "loafer" (slip-on with a strap or tassel, moccasin), "oxford" (oxford, derby, brogue, ballet flat, other flat dress shoe), `
+      + `"heel" (pumps and other high heels), "sandal" (straps, open), "slide" (slides, flip-flops, slippers), "other"; `
       + `and "side": true only if the photo shows exactly ONE shoe in a clean side profile (not a pair, not from above, not at an angle), else false. `
       + `For a dress, "kind" is one of: "sleeveless" (no sleeves, straps), "shortsleeve", "longsleeve" (also 3/4 sleeves), "jumpsuit" (has legs: jumpsuit, overalls, romper). `
       + `"" for other garments. `

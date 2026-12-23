@@ -43,8 +43,8 @@ export async function makeItemIcon(item, api, known = null) {
     if (!['parka', 'hooded'].includes(tpl) || !furFor(item) || !light.length || rest.length !== 1) return null;
     return { plain: true, fur: light.includes('beige') ? [240, 229, 208] : [240, 238, 233], lining: colors.includes('black') ? [42, 42, 46] : undefined };
   };
-  const fromOld = tpl => iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
-    { colors, fur: furFor(item), look: oldLook(tpl), long: legsLong(item) });
+  const fromOld = async tpl => iconOnTemplate(item.icon_url, tpl, HANGER_CATS.includes(item.category) && item.icon_ver <= ICON_VERSION, // შაბლონის ხატულას საკიდი არ აქვს
+    { colors, fur: furFor(item), look: oldLook(tpl), long: legsLong(item), texts: await inlineLogos(item.icon_texts || []).catch(() => []) });
 
   // ფოტო აღარ გვაქვს (ინტერნეტის ფოტო არ ინახება), მაგრამ ხატულა არის
   if (!item.image_url) {
@@ -52,7 +52,7 @@ export async function makeItemIcon(item, api, known = null) {
     const tpl = templateFor(item);
     if (tpl) { // ძველი ხატულიდან გადავხატავთ შაბლონზე
       const r = await fromOld(tpl);
-      return save({ image: r.png, ver: tplIconVer(item), how: 'template' });
+      return save({ image: r.png, ver: tplIconVer(item), how: 'template', texts: r.texts });
     }
     // ფერი შეიცვალა: არსებულ ხატულას ვღებავთ ახალ ფერად
     const png = await recolorSprite(item.icon_url, colors);
@@ -67,7 +67,7 @@ export async function makeItemIcon(item, api, known = null) {
   if (g?.subtype) it = { ...item, subtype: g.subtype, name: g.name || item.name };
   const ai = !!g?.ai;
   // შარვალს მოკლე ძველ ნახატს არ ვუტოვებთ: ლოდინის მაგივრად ძველი ნახატის ფერებით გრძელ ფორმაზე გადადის
-  const wait = async () => { if (!pants) throw later(); const r = await fromOld('pants'); return save({ image: r.png, ver: tplIconVer(item), how: 'template' }); };
+  const wait = async () => { if (!pants) throw later(); const r = await fromOld('pants'); return save({ image: r.png, ver: tplIconVer(item), how: 'template', texts: r.texts }); };
   if (!ai && keepOld) return wait();
   const graphics = g?.graphics || [];
   // ლოგოები ფოტოდან ამოჭრილი, პიქსელების გარეშე (logos.js); მათ ქვეშ პიქსელური ვერსია იშლება, როგორც წარწერისას
@@ -82,11 +82,11 @@ export async function makeItemIcon(item, api, known = null) {
     ? photoOnTemplate(src, tpl, texts, { colors, graphics: patterns, fur: furFor(it, g?.fur), look, long, photo }).then(r => ({ ...r, tpl: true }))
     : pixelate(src, { kind: it.category, texts, graphics: patterns, colors, photo });
 
-  // კედი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს
+  // ფეხსაცმელი: შაბლონი ერთი ფეხსაცმლის გვერდითი ხედია. წყვილის ან ზემოდან გადაღებული ფოტოდან AI ჯერ გვერდით ხედს ხატავს
   let r = null, how = null;
   // ერთფეროვანი ქურთუკი: ფორმას შაბლონი ხატავს, ფერები უკვე ვიცით (photoLook), ამიტომ AI-ს ნახატს აღარ ველოდებით
   if (look?.plain) { r = await paint(small).catch(() => null); if (r) how = 'photo'; }
-  if (!r && (!ai || (g.found && !g.worn && g.complete && !(tpl === 'sneaker' && g.side === false)))) {
+  if (!r && (!ai || (g.found && !g.worn && g.complete && !(it.category === 'shoes' && tpl && g.side === false)))) {
     r = await paint(small).catch(() => null);
     if (r?.how === 'flood') how = 'photo'; else r = null;
   }

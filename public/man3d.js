@@ -173,6 +173,15 @@ function shoeProfile(d, a) {
 function sideTex(cv) {
   const w = cv.width, h = cv.height, d = new Uint32Array(cv.getContext('2d').getImageData(0, 0, w, h).data.buffer);
   const colH = x => { let n = 0; for (let y = 0; y < h; y++) if (alpha(d[y * w + x]) >= 128) n++; return n; };
+  // შაბლონის მუქი ნაკერები და კონტური პატარა ზომაზე შავ წერტილებად იშლებოდა: მეზობელი ფერის მუქი ტონი უფრო წყნარია
+  const src = d.slice(), ink = c => alpha(c) >= 128 && (c & 255) === 26 && (c >> 8 & 255) === 22 && (c >> 16 & 255) === 37;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!ink(src[i])) continue;
+    for (let k = 1; k < 5; k++) {
+      const n = [x + k < w && i + k, x - k >= 0 && i - k, y + k < h && i + k * w, y >= k && i - k * w].find(j => j !== false && alpha(src[j]) >= 128 && !ink(src[j]));
+      if (n !== undefined) { d[i] = mulC(src[n], 0.78); break; }
+    }
+  }
   let L = 0, R = 0;
   for (let x = 0; x < w / 4; x++) { L += colH(x); R += colH(w - 1 - x); }
   // თითო რიგის სიგრძე (ქუსლიდან ცხვრამდე): ამით 3D-ში ფეხსაცმელს ზუსტად ნივთის ფორმა აქვს
@@ -203,7 +212,7 @@ function shoeRings(g, gi, DF, DB) {
       for (let k = 0; k < S.h && !S.spans[sy]; k++) sy = S.spans[sy + k] ? sy + k : S.spans[sy - k] ? sy - k : sy;
       const sp = S.spans[sy]; if (!sp) continue;
       let hx = S.toeRight ? sp[0] : sp[1] - 1, c = 0;
-      for (let k = 0; k < 12 && !c; k++) { const t = S.d[sy * S.w + Math.min(S.w - 1, Math.max(0, hx + (S.toeRight ? k : -k)))]; if (alpha(t) >= 128 && luma(t) >= 30) c = t; }
+      for (let k = Math.round(S.w * 0.035); k < S.w * 0.1 && !c; k++) { const t = S.d[sy * S.w + Math.min(S.w - 1, Math.max(0, hx + (S.toeRight ? k : -k)))]; if (alpha(t) >= 128 && luma(t) >= 30) c = t; }
       if (!c) continue;
       runs(y, i => alpha(g.front[i]) >= 128 ? 1 : 0, (x0, x1) => { for (let x = x0 + 1; x < x1; x++) back[y * MW + x] = c; });
     }

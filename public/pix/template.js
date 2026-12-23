@@ -178,6 +178,7 @@ export async function paintOnTemplate(src, key, texts = [], { colors = [], graph
     const grey = h[1] < 0.15 && fh[1] < 0.15;
     if (grey) return Math.abs(h[2] - fh[2]) < 0.25;
     const sameHue = hueDist(h[0], fh[0]) < 0.08;
+    if (meta.sole && fh[2] > 0.45 && h[2] < 0.2) return false; // შავი ლოგო ან ზოლი ღია ფეხსაცმელზე ჩრდილი არ არის
     const shadow = h[2] < fh[2] && (sameHue || h[1] < 0.3) && count[i] > idx.length * 0.02; // იგივე ფერი, ოღონდ ჩრდილში
     return shadow || (sameHue && Math.abs(h[1] - fh[1]) < 0.25 && Math.abs(h[2] - fh[2]) < 0.3);
   });
@@ -337,7 +338,12 @@ export async function iconOnTemplate(iconSrc, key, hanger, opts = {}) {
     const outline = (r === 27 && g === 27 && b === 27) || (r === 26 && g === 22 && b === 37);
     mask[i] = a > 0 && a !== 250 && !outline && Math.floor(i / w) >= skipTop ? 1 : 0;
   }
-  return paintOnTemplate({ rgb, w, h, mask, ...maskBox(mask, w, h) }, key, [], { ...opts, fromIcon: true });
+  // ლოგო და წარწერა ცალკე ინახება (icon_texts): ახალ ფორმაზეც იმავე ადგილას გადადის. ფეხსაცმლის გვერდზე პიქსელებად
+  // დახატული ლოგოც ნამდვილია (ფოტო აღარ გვაქვს, რომ თავიდან ამოვჭრათ)
+  const box = maskBox(mask, w, h), { x0, y0, bw, bh } = box;
+  const texts = (opts.texts || []).map(t => ({ ...t, x: (t.x * w - x0) / bw, y: (t.y * h - y0) / bh, w: t.w * w / bw, h: t.h * h / bh })).filter(t => t.x > -0.05 && t.y > -0.05 && t.x + t.w < 1.05 && t.y + t.h < 1.05);
+  const graphics = TEMPLATES[key].sole ? [{ x: 0.28, y: 0.2, w: 0.66, h: 0.58 }] : opts.graphics;
+  return paintOnTemplate({ rgb, w, h, mask, ...box }, key, texts, { ...opts, graphics, fromIcon: true });
 }
 
 // უკვე შაბლონზე დახატული ხატულის დაგრძელება (AI-ს და ფოტოს გარეშე): იგივე რიგების გამეორება, რაც შაბლონს აქვს.

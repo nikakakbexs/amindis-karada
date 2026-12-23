@@ -13,7 +13,9 @@ export const OUTER_ICON_VER = 16; // 16: ფოტოს გარეშე დ�
 export const TURTLE_ICON_VER = 11;
 export const tplIconVer = it => templateFor(it) === 'zipup' ? ZIPUP_ICON_VER : it.category === 'outer' ? OUTER_ICON_VER
   : templateFor(it) === 'shirt' ? SHIRT_ICON_VER : templateFor(it) === 'zipneck' ? ZIP_ICON_VER : templateFor(it) === 'turtleneck' ? TURTLE_ICON_VER
-  : templateFor(it) === 'pants' ? PANTS_ICON_VER : TEMPLATE_ICON_VER;
+  : templateFor(it) === 'pants' ? PANTS_ICON_VER : it.category === 'shoes' && templateFor(it) !== 'sneaker' ? SHOE_ICON_VER : TEMPLATE_ICON_VER;
+// ფეხსაცმელი 12: ადრე ბოტასიც კედის ფორმაზე იხატებოდა, ახლა თავისი აქვს; ჩექმას, მოკასინს, ქუსლიანს და სანდალსაც
+export const SHOE_ICON_VER = 12;
 // შარვალი 11: სიგრძეს დასახელება წყვეტს, მოკლედ დახატული შარვლები გრძელდება (pix/icon.js relength)
 export const PANTS_ICON_VER = 11;
 // პერანგი 11: ადრე ზოგი პერანგი სვიტერის ჩონჩხზე იხატებოდა, ახლა თავისი აქვს
@@ -28,8 +30,38 @@ const KIND_TPL = { zipup: 'zipup', puffer: 'jacket', hooded: 'hooded', parka: 'p
 export const TOP_KINDS = { tee: 't-shirt', shirt: 'button-up shirt', longsleeve: 'long-sleeve top', sweater: 'sweater', hoodie: 'hoodie',
   turtleneck: 'long-sleeve turtleneck', zipneck: 'long-sleeve zip-neck turtleneck', zipup: 'zip-up jacket' };
 const TOP_TPL = { zipup: 'zipup', tee: 'tshirt', shirt: 'shirt', longsleeve: 'sweater', sweater: 'sweater', hoodie: 'hoodie', turtleneck: 'turtleneck', zipneck: 'zipneck' };
-// ფეხსაცმლის სახეობა ფოტოდან: მაგ. სახელით „კედი“ იყო, ფოტოზე კი მაღალყელიანია (მას კედის ჩონჩხი არ უხდება)
-const SHOE_KINDS = { sneaker: 'sneakers', hightop: 'high-top sneakers', boot: 'boots', loafer: 'loafers', sandal: 'sandals' };
+// ---------- ფეხსაცმელი ----------
+// სახეობა -> subtype, რომელსაც AI-ს ნანახის მიხედვით ვწერთ. ბოტასი (სქელძირიანი სპორტული) და კედი (ბრტყელძირიანი) სხვადასხვაა
+const SHOE_KINDS = { trainer: 'sports trainers', sneaker: 'flat sneakers', hightop: 'high-top sneakers', laceboot: 'lace-up boots', boot: 'ankle boots',
+  loafer: 'loafers', oxford: 'oxford shoes', heel: 'high heels', sandal: 'sandals', slide: 'slides' };
+const SHOE_FORMS = [
+  ['slide', /\bslides?\b|slider|flip.?flop|slipper|\bclogs?\b|mule|ჩუსტ|შლოპ|ქოშ|შლепан|тапо/i],
+  ['sandal', /sandal|სანდალ|босонож|сандал/i],
+  ['boot', /chelsea|\bugg|cowboy|(?:rubber|rain|knee.?high|riding|snow|ankle).?boot|wellington|welly|ჩელსი|რეზინ|ბოტფორ|ყელიან[ა-ჰ]* ჩექმ/i],
+  ['hightop', /high.?top|mid.?top|მაღალყელიან[ა-ჰ]* (?:კედ|ბოტას|სპორტ)/i],
+  ['laceboot', /boot|timberland|dr\.? ?martens|ჩექმ|ბოტ(?!ას)|ботин|сапог/i],
+  ['heel', /heel|\bpumps?\b|stiletto|ქუსლ|каблук|туфл/i],
+  ['oxford', /oxford|derby|brogue|monk|ballet|ოქსფორდ|დერბი|ბალეტკ|балетк/i],
+  ['loafer', /loafer|moccasin|mocassin|ლოფერ|მოკასინ|лофер|мокасин/i],
+  ['sneaker', /flat sneaker|plimsoll|canvas|converse|chuck|\bvans\b|old skool|samba|gazelle|spezial|stan smith|კონვერს|ვანს/i],
+  ['trainer', /trainer|running|runner|basketball|tennis|gym|training|air ?(?:force|max)|ბოტას|кроссов/i],
+];
+const SPORT_BRAND = /nike|jordan|adidas|puma|reebok|asics|new balance|hoka|brooks|saucony|salomon|under armour|fila|skechers|mizuno|kappa|ნაიკ|ნაიქ|ადიდას|პუმა|რიბოკ/i;
+// ნივთის ფეხსაცმლის სახეობა. ჯერ AI-ს ნანახი/ტიპი, მერე დასახელება („ბოტასი“ ყველაფერზე ძლიერია). „კედს“ AI ხშირად ბოტასსაც არქმევს,
+// ამიტომ მხოლოდ მაშინ ვენდობით, თუ სხვა არაფერი ვიცით და სპორტული ბრენდი არ არის
+export function shoeForm(it) {
+  if (it.category !== 'shoes') return null;
+  const name = it.name || '', sub = it.subtype || '';
+  if (/ბოტას/i.test(name) && !/მაღალყელ/i.test(name)) return 'trainer';
+  const f = firstMatch(SHOE_FORMS, [sub, name]);
+  if (f) return f;
+  const text = `${sub} ${name}`;
+  if (/სპორტულ|sport/i.test(text)) return 'trainer';
+  if (!/sneaker|კედ|кед|plimsoll|skate/i.test(text)) return null;
+  return SPORT_BRAND.test(`${it.brand || ''} ${text}`) ? 'trainer' : 'sneaker';
+}
+// ამ სახეობებს ერთი საერთო ფორმა არ აქვთ (ჩელსი, ოქსფორდი, ჩუსტი): ნივთის საკუთარი ფოტოს ფორმა რჩება
+const SHOE_TPL = { trainer: 'trainer', sneaker: 'sneaker', hightop: 'hightop', laceboot: 'boot', loafer: 'loafer', heel: 'heel', sandal: 'sandal' };
 // ---------- ქვედა ტანსაცმლის სიგრძე ----------
 // ერთი წესი ყველგან (სია, კაცუნა, ხატვა, AI-ს შერჩევა): სიგრძეს ნივთის დასახელება წყვეტს, მერე ტიპი. ფოტოს პროპორცია და
 // AI-ს თვალი სიგრძეს ვერ ცვლის (დაკეცილი ან მოჭრილად გადაღებული შარვალი ადრე შორტად იხატებოდა).
@@ -108,7 +140,7 @@ export function subtypeForKind(it, kind, hood, hem) {
   if (it.category === 'dress') return gownFix(it, kind, hem);
   if (it.category === 'outer' && kind === 'puffer' && hood) kind = 'hooded'; // დაბმული და კაპიუშონიანი: თავისი შაბლონი აქვს
   if (it.category === 'top') return TOP_TPL[kind] && templateFor(it) !== TOP_TPL[kind] ? TOP_KINDS[kind] : null;
-  if (it.category === 'shoes') return SHOE_KINDS[kind] && (templateFor(it) === 'sneaker') !== (kind === 'sneaker') ? SHOE_KINDS[kind] : null;
+  if (it.category === 'shoes') return SHOE_KINDS[kind] && shoeForm(it) !== kind && shoeForm({ ...it, subtype: SHOE_KINDS[kind] }) === kind ? SHOE_KINDS[kind] : null;
   if (it.category !== 'outer' || !KIND_TPL[kind] || templateFor(it) === KIND_TPL[kind]) return null;
   return OUTER_KINDS[kind];
 }
@@ -264,17 +296,16 @@ export const TEMPLATES = {
   skirt: { src: '/clothes/skirt.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
   pencil: { src: '/clothes/pencil.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
   pleated: { src: '/clothes/pleated.png', base: [219, 198, 171], cats: ['bottom'], fem: true, stretch: { from: 22, to: 78, mini: 52, midi: 112, maxi: 133 } },
-  // კედი გვერდიდან (დაბალი). სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
+  // ფეხსაცმელი გვერდიდან; რომელი ნივთი რომელ შაბლონზეა, shoeForm წყვეტს. სიაში ასე ჩანს, კაცუნაზე კი shoes.js წინა ხედს ამ ნახატის ფერებით ხატავს.
   // sole: ძირს (alpha 253) თავისი ფერი აქვს. facing: ნახატის ცხვირი მარცხნივაა; ფოტოზე თუ მარჯვნივაა, შაბლონი ბრუნდება
-  sneaker: {
-    src: '/clothes/sneaker.png',
-    base: [219, 198, 171],
-    cats: ['shoes'],
-    sole: true,
-    facing: 'left',
-    match: /sneaker|trainer|tennis|running|skate|plimsoll|gym.?shoe|კედ|სპორტულ|ბოტას|кед|кроссов/i,
-    not: /high.?top|mid.?top|boot|sandal|slide|loafer|heel|მაღალყელ|ჩექმ|სანდალ|ჩუსტ/i,
-  },
+  // ownShape: ადრე ნივთის საკუთარი ფორმით დახატული რჩება, თუ ფოტო აღარ გვაქვს. darkSole: ძირი ფოტოს გარეშე მუქია
+  sneaker: { src: '/clothes/sneaker.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left' }, // კედი: tools/draw-basics.py
+  trainer: { src: '/clothes/trainer.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left' }, // ბოტასი და დანარჩენი: tools/draw-shoes.py
+  hightop: { src: '/clothes/hightop.png', base: [219, 198, 171], cats: ['shoes'], sole: true, facing: 'left', ownShape: true },
+  boot: { src: '/clothes/boot.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
+  loafer: { src: '/clothes/loafer.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
+  heel: { src: '/clothes/heel.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
+  sandal: { src: '/clothes/sandal.png', base: [219, 198, 171], cats: ['shoes'], sole: true, darkSole: true, facing: 'left', ownShape: true },
 };
 
 // სხვა სიგრძის რიგები: ფეხების/კალთის შუა ნაწილი თანაბრად მეორდება ან იკლებს (კონტური და ნაკეცები იგივე რჩება). h: შაბლონის სიმაღლე;
@@ -299,6 +330,7 @@ export function furFor(it, aiFur) {
 export function templateFor(it) {
   const gown = gownOf(it);
   if (gown) return FORM_TPL[firstMatch(FORMS[gown], words(it)) || (gown === 'dress' ? 'sleeveless' : 'flared')];
+  if (it.category === 'shoes') return SHOE_TPL[shoeForm(it)] || null;
   if (it.category === 'bottom') return { long: 'pants', knee: 'pants', short: 'shorts' }[bottomLength(it)] || null;
   const text = `${it.subtype || ''} ${it.name || ''}`;
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
@@ -311,7 +343,8 @@ export function templateFor(it) {
 // ხატულა უკვე მზადაა და ახალი ვერსია არ სჭირდება? (ხატავს pix/icon.js)
 export function iconReady(it) {
   if (!it.icon_url || !(it.icon_ver > 0) || it.icon_stale) return false;
-  if (templateFor(it)) return it.icon_ver >= tplIconVer(it);
+  const tpl = templateFor(it);
+  if (tpl) return it.icon_ver >= tplIconVer(it) || (!!TEMPLATES[tpl].ownShape && !it.image_url && it.icon_ver >= ICON_VERSION);
   return it.icon_ver >= ICON_VERSION || !it.image_url; // ძველი ხატულა ფოტოს გარეშე: გადასახატი აღარაფერია
 }
 
@@ -336,7 +369,7 @@ function hslToRgb([h, s, l]) {
   return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
 }
 
-const SOLE_ALPHA = 253, SOLE_COLOR = [236, 232, 224]; // კედის ძირი ფოტოს გარეშე: ღია
+const SOLE_ALPHA = 253, SOLE_COLOR = [236, 232, 224], DARK_SOLE = [74, 62, 54]; // კედის ძირი ფოტოს გარეშე: ღია, ტყავის ფეხსაცმელს მუქი
 const OUTLINE_L = 0.14; // ამაზე მუქი პიქსელები კონტურია და არ იცვლება
 const images = {};
 function loadImage(src) {
@@ -369,7 +402,7 @@ export async function paintGarment(key, color, { logo, fur = false, long = false
       if (!px[i + 3]) continue;
       if (px[i + 3] === 254) { if (fur) continue; px[i + 3] = 255; } // ბეწვი (alpha 250 = ქურთუკის შიგნითა მხარე, რჩება)
       if (tpl.sole && px[i + 3] === SOLE_ALPHA) { // ძირი: ღია ფერი, შაბლონის ჩრდილებით
-        const d = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2] - lb, [h, s, l] = rgbToHsl(SOLE_COLOR);
+        const d = rgbToHsl([px[i], px[i + 1], px[i + 2]])[2] - lb, [h, s, l] = rgbToHsl(tpl.darkSole ? DARK_SOLE : SOLE_COLOR);
         const c = hslToRgb([h, s, Math.min(0.97, l + d * 0.8)]);
         px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; continue;
       }

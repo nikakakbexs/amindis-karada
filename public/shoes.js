@@ -6,6 +6,8 @@
 // ჩონჩხის ასოები: o კონტური, U ზედა ნაწილი, H მისი ნათელი მხარე, u ჩრდილი, T ენა, L თასმები,
 // A აქცენტი (ცხვირის ზოლი), S ძირი, s ძირის ჩრდილი, K კანი არ იხატება (ფეხი ჩანს).
 
+import { shoeForm } from './garments.js';
+
 const SNEAKER = [
   '......ooooooooo......',
   '......oTTTTTTTo......',
@@ -39,43 +41,98 @@ const BOOT_SHAFT = [
 ];
 const BOOT = [...BOOT_SHAFT, ...SNEAKER.slice(2).map((r, i) => i === 0 ? '.....oUUTTTTTUUo.....' : r)];
 // ლოფერი / კლასიკური: დაბალი, თასმების გარეშე
+const LOW_SOLE = [
+  '.ouuuuuuuuuuuuuuuuuo.',
+  'oSSSSSSSSSSSSSSSSSSSo',
+  'ossssssssssssssssssso',
+  '.ooooooooooooooooooo.',
+];
 const LOAFER = [
-  '.....KKKKKKKKKKK.....',
-  '....oKKKKKKKKKKKo....',
-  '...oHoooooooooooUo...',
+  '......KKKKKKKKK......',
+  '....ooKKKKKKKKKoo....',
+  '....oUoKKKKKKKoUo....',
+  '...oHUoKKKKKKKoUuo...',
+  '...oHUUoooooooUUuo...',
   '..oHUUUUUUUUUUUUUuo..',
   '..oHUUoAAAAAAAoUUuo..',
+  '..oHUUUoooooooUUUuo..',
   '.oHUUUUUUUUUUUUUUUuo.',
   '.oHUUUUUUUUUUUUUUuuo.',
   '.oHHUUUUUUUUUUUUUuuo.',
-  '.ouuuuuuuuuuuuuuuuuo.',
-  'oSSSSSSSSSSSSSSSSSSSo',
-  'osssssssssssssssssss' + 'o',
-  '.ooooooooooooooooooo.',
+  '.oHHUUUUUUUUUUUUuuuo.',
+  ...LOW_SOLE,
 ];
-// სანდალი: ძირი და ორი ღვედი, ფეხის თითები ჩანს
+// ტუფლი: ღრმა ამოჭრილი, ცხვირი ვიწრო
+const PUMP = [
+  '.....ooooooooooo.....',
+  '.....ouuuuuuuuuo.....',
+  '....ooUUUUUUUUUoo....',
+  '....oHUUUUUUUUUuo....',
+  '...oHUUUUUUUUUUUuo...',
+  '...oHUUUUUUUUUUUuo...',
+  '...oHUUUUUUUUUUUuo...',
+  '...oHUUUUUUUUUUUuo...',
+  '..oHUUUUUUUUUUUUUuo..',
+  '..oHUUUUUUUUUUUUUuo..',
+  '..oHHUUUUUUUUUUUuuo..',
+  '..ouuuuuuuuuuuuuuuo..',
+  '..oSSSSSSSSSSSSSSSo..',
+  '..ossssssssssssssso..',
+  '...ooooooooooooooo...',
+];
+// სანდალი: წვივის და ტერფის ღვედი, შუაში და თითებთან კანი ჩანს
 const SANDAL = [
-  '....oUUUUUUUUUUUUo...'.slice(0, 21),
-  '....ouuuuuuuuuuuuo...'.slice(0, 21),
+  '....oUUUUUUUUUUUo....',
+  '....oHUUUUUUUUUuo....',
+  '....ouuuuuuuuuuuo....',
   '.....KKKKKKKKKKK.....',
-  '...KKKKKKKKKKKKKKK...',
+  '.....KKKKKKKKKKK.....',
+  '....KKKKKKKKKKKKK....',
+  '...oHUUUUUUUUUUUuo...',
+  '...oHUUUUUUUUUUUuo...',
   '..oHUUUUUUUUUUUUUuo..',
   '..ouuuuuuuuuuuuuuuo..',
   '..KKKKKKKKKKKKKKKKK..',
   'oSSSSSSSSSSSSSSSSSSSo',
-  'osssssssssssssssssss' + 'o',
-  '.ooooooooooooooooooo.',
+  ...LOW_SOLE.slice(1),
 ];
 
-const KINDS = [
-  [/sandal|slide|flip|სანდალ|ჩუსტ|შლოპ/i, SANDAL],
-  [/boot|chelsea|ჩექმ|ბოტ(?!ას)/i, BOOT],
-  [/loafer|oxford|derby|brogue|moccasin|heel|pump|ballet|ლოფერ|ტუფლ|მოკასინ|ქუსლ|ბალეტკ/i, LOAFER],
+// ბოტასი: სქელი, განიერი ძირი და ცხვირის გადასაკრავი
+const TRAINER = [
+  '......ooooooooo......',
+  '.....oTTTTTTTTTo.....',
+  '....ooTTTTTTTTToo....',
+  '...oHUoLLLLLLLoUuo...',
+  '...oHUUoTTTTToUUuo...',
+  '..oHUUUoLLLLLoUUUuo..',
+  '..oHUUUUoTTToUUUUuo..',
+  '..oHUUUUoLLLoUUUUuo..',
+  '..oHUUUUUoooUUUUUuo..',
+  '.oHUUUUUUUUUUUUUUUuo.',
+  '.oHUUAAAAAAAAAAAUUuo.',
+  '.oHAAUUUUUUUUUUUAAuo.',
+  '.oAUUUUUUUUUUUUUUUAo.',
+  'ouuuuuuuuuuuuuuuuuuuo',
+  'oSSSSSSSSSSSSSSSSSSSo',
+  'oSSSSSSSSSSSSSSSSSSso',
+  'oSSSSSSSSSSSSSSSSSsso',
+  'ossssssssssssssssssso',
+  '.ooooooooooooooooooo.',
 ];
-export const shoeShape = it => {
-  const s = `${it.subtype || ''} ${it.name || ''}`;
-  return (KINDS.find(([re]) => re.test(s)) || [, SNEAKER])[1];
-};
+// მაღალყელიანი კედი: ყელი კოჭამდე, თასმები ბოლომდე
+const HIGHTOP = [
+  '.....ooooooooooo.....',
+  '.....oUoTTTTToUo.....',
+  '.....oHoLLLLLouo.....',
+  '.....oHoTTTTTouo.....',
+  '.....oHoLLLLLouo.....',
+  '.....oHoTTTTTouo.....',
+  '....oHUoLLLLLoUuo....',
+  ...SNEAKER.slice(5),
+];
+
+const SHAPES = { trainer: TRAINER, sneaker: SNEAKER, hightop: HIGHTOP, laceboot: BOOT, boot: BOOT, loafer: LOAFER, oxford: LOAFER, heel: PUMP, sandal: SANDAL, slide: SANDAL };
+export const shoeShape = it => SHAPES[shoeForm(it)] || SNEAKER;
 
 // ---------- ფერები ----------
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
