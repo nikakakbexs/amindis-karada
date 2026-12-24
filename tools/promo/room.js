@@ -6,6 +6,7 @@ const pal = a => a.map(hex);
 // ფერებს შორის შუალედური ტონებიც ჩაერთვება, ამიტომ გადასვლა რბილია და წერტილები თითქმის არ ჩანს
 const fine = new WeakMap(), finer = r => { if (!fine.has(r)) fine.set(r, r.flatMap((c, i) => (i ? [mix(r[i - 1], c, 1 / 3), mix(r[i - 1], c, 2 / 3), c] : [c]))); return fine.get(r); };
 const tone = (r, t, x, y, d = 0.8) => dither(finer(r), t, x, y, d);
+export { pal, tone, smooth };
 const WALL = pal(['#24414b', '#2f525d', '#3d6872', '#4d7d86', '#62949a', '#7fabae']);
 const WOOD = pal(['#3f2617', '#5a3822', '#7a4f30', '#97683f', '#b58352', '#d2a36c']);
 const CREAM = pal(['#8d8372', '#b3a78f', '#d3c7ad', '#ece2cb', '#faf4e6']);

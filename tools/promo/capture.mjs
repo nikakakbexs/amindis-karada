@@ -20,23 +20,24 @@ const WEATHER = { timezone: 'Asia/Tbilisi', current: { temp: 27, feels_like: 27,
   sun: { rise: '2026-04-24T06:20', set: '2026-04-24T20:05' }, next24: { from: stamp(0), to: stamp(23), condition: 'clear', t_min: 13, t_max: 28, feels_min: 13, feels_max: 28, rain_chance: 0, wind_max: 12, rainy_hours: 0 }, hours: Array.from({ length: 24 }, (_, i) => hour(i)) };
 
 // srv: საიტი ვიდეოს დამატებებით (ტანსაცმლის დასახატად), app: საიტი უცვლელად
-async function openApp(b, srv, app, dpr) {
+// o: სხვა ამინდი, დრო, ნივთები (looks.js-ის ფუნქცია) და /api/outfit-ის პასუხი (capture2.mjs)
+export async function openApp(b, srv, app, dpr, { weather = WEATHER, t0 = T0, list = 'forSite', outfit = null } = {}) {
   const ctx = await b.newContext({ viewport: VIEW, deviceScaleFactor: dpr, isMobile: true, hasTouch: true, locale: 'ka-GE', timezoneId: 'Asia/Tbilisi', colorScheme: 'light', serviceWorkers: 'block' }), pg = await ctx.newPage();
   pg.on('pageerror', e => console.log('[error]', e.message));
   await pg.goto(srv.url + '/promo/blank.html');
-  const items = await pg.evaluate(async () => (await import('/promo/looks.js')).forSite());
+  const items = await pg.evaluate(async f => (await import('/promo/looks.js'))[f](), list);
   const json = (r, body) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   await pg.route('**/api/**', r => {
     const u = new URL(r.request().url()).pathname;
     if (u === '/api/me') return json(r, { user: { id: 1, name: 'კაცუნა', email: '', figure: 'man', tutorial: false } });
     if (u === '/api/config') return json(r, { ai: true, provider: 'gemini', image_search: true, google: false, languages: ['ka'] });
-    if (u === '/api/weather') return json(r, WEATHER);
+    if (u === '/api/weather') return json(r, weather);
     if (u === '/api/items') return json(r, { items });
-    if (u === '/api/outfit') return undefined; // პასუხი განზრახ არ მოდის: ღილაკი „ირჩევს“ მდგომარეობაში რჩება, სანამ კადრი შეიცვლება
+    if (u === '/api/outfit') return outfit ? json(r, outfit(items)) : undefined; // პასუხი განზრახ არ მოდის: ღილაკი „ირჩევს“ მდგომარეობაში რჩება, სანამ კადრი შეიცვლება
     return json(r, {});
   });
   await pg.addInitScript(() => localStorage.setItem('coords', '{"lat":41.7151,"lon":44.8271}'));
-  await pg.clock.install({ time: T0 }); await pg.goto(app.url + '/');
+  await pg.clock.install({ time: t0 }); await pg.goto(app.url + '/');
   await pg.waitForSelector('#dress', { timeout: 8000 }); await pg.evaluate(() => document.fonts.ready); await pg.waitForTimeout(300);
   await pg.clock.pauseAt(await pg.evaluate(() => Date.now() + 50)); for (let i = 0; i < 30; i++) await pg.clock.runFor(33);
   return pg;

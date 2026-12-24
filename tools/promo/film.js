@@ -13,6 +13,7 @@ import { touch, scrolled, FULL } from './swipe.js';
 import { PAL, loadFonts, loadLogo, caption, chip, button, icon as sign, logoZoom, spring } from './card.js';
 import { W, H, Cam, clamp, ramp, hash, mk, bloom, vignette, grade, flash, beam, motes, rays } from './cam.js';
 import { FPS, BEAT, LEN, START, DRESS, SUN_AT, ICON_AT, OPEN_AT, TICKS, TAP_AT, HIT_AT, LOGO_AT, CTA_AT } from './timeline.js';
+import { player } from './player.js';
 import { shadow, cast, star, puff, steam, drop, whirl, DUST } from './fx.js';
 
 export { W, H, LEN };
@@ -311,24 +312,27 @@ function backdrop(G, F, a, cy) {
 }
 // რბილი ჩრდილი იატაკზე
 function pool(G, x, y, rx, ry, a) { G.save(); G.translate(x, y); G.scale(1, ry / rx); const q = G.createRadialGradient(0, 0, 0, 0, 0, rx); q.addColorStop(0, `rgba(12,16,30,${a})`); q.addColorStop(0.6, `rgba(12,16,30,${a * 0.6})`); q.addColorStop(1, 'rgba(12,16,30,0)'); G.fillStyle = q; G.fillRect(-rx, -rx, 2 * rx, 2 * rx); G.restore(); }
-async function ending() {
-  const BW = 460, BH = 460, Z = 5, L = world({ kind: 'clear', season: 'summer', phase: 'dusk', wind: 6, temp: 22, W: BW, H: BH }), st = new Stage(BW, BH), man = await model('man', 'evening'), wom = await model('woman', 'wSpring'), red = await model('man', 'winter', WARM), tee = await model('man', 'summer'), logo = await loadLogo();
+// o: სხვა ვიდეოს ბოლო კადრი: scene(w, h, ძირი) -> { step, draw(g, f, F) } ფანჯარაში, guests: [კაცის და ქალის მოდელი] ლოგოსთან
+export async function ending(o = {}) {
+  const BW = 460, BH = 460, Z = 5, L = world({ kind: 'clear', season: 'summer', phase: 'dusk', wind: 6, temp: 22, W: BW, H: BH }), st = new Stage(BW, BH), man = await model('man', 'evening'), wom = await model('woman', 'wSpring'), red = await model('man', 'winter', WARM), [tee, gal] = o.guests || [await model('man', 'summer'), wom], logo = await loadLogo();
   const gy = Math.round(BH * 0.925), EX = 60, [cells, g] = mk(BW, BH + EX), [big, bg] = mk(BW * Z, (BH + EX) * Z), small = new Stage(130, 276), [cc, cg] = mk(64, 60), ZOOM = 32, SET = LOGO_AT, WARM_L = [255, 150, 90, 0.1];
   const scene = { cv: big, x: BW * Z / 2, y: (gy - 355 + 192) * Z }, waveArm = s => ({ to: [s * -9, 0, 0] });
-  return { step(i) { if (i < 140) L.step(); }, draw(G, f, F) {
+  const own = await o.scene?.(BW, BH, gy);
+  return { step(i) { if (i < 140) (own || L).step(); }, draw(G, f, F) {
     const sway = Math.sin(F * Math.PI / BEAT), k = EASE.io(ramp(f, ZOOM, SET)) ** 0.92, t = f - SET;
     if (k < 1) {
+      if (own) own.draw(g, f, F); else {
       const j = hop(f - 1, 10, 9), rim = { d: [0.3, -0.9], c: [255, 206, 140], k: 0.5 }; g.drawImage(L.back, 0, 0); shadow(g, BW / 2 - 37, gy, 28, 0.3); shadow(g, BW / 2 + 37, gy, 24, 0.3);
       const pm = add(add(add(play([[0, blend(P.rest, P.waveL, 0.5)], [0, P.waveL, 9]], f), { armL: waveArm(sway), spine: { lean: sway * 1.5 }, head: { tilt: sway * 2 } }), j), breathe(F)), pw = add(add(play([[0, blend(P.rest, P.waveR, 0.5, 'woman')], [0, P.waveR, 9]], f, 'woman'), { armR: waveArm(-sway), spine: { lean: sway * 1.5 }, head: { tilt: sway * 2 } }), hop(f - 3, 10, 8));
-      g.drawImage(st.draw([{ model: man, pose: { ...pm, armR: HUG }, x: BW / 2 - 37, y: gy, face: face('man', { eyes: f % 40 > 28 ? 'happy' : 'open', mouth: 'grin' }), light: WARM_L, rim }, { model: wom, pose: { ...pw, armL: HUG }, x: BW / 2 + 37, y: gy, face: face('woman', { eyes: f % 44 > 34 ? 'happy' : 'open', mouth: 'grin' }), light: WARM_L, rim }]), 0, 0); g.drawImage(L.front, 0, 0);
+      g.drawImage(st.draw([{ model: man, pose: { ...pm, armR: HUG }, x: BW / 2 - 37, y: gy, face: face('man', { eyes: f % 40 > 28 ? 'happy' : 'open', mouth: 'grin' }), light: WARM_L, rim }, { model: wom, pose: { ...pw, armL: HUG }, x: BW / 2 + 37, y: gy, face: face('woman', { eyes: f % 44 > 34 ? 'happy' : 'open', mouth: 'grin' }), light: WARM_L, rim }]), 0, 0); g.drawImage(L.front, 0, 0); }
       g.save(); g.translate(0, BH * 2); g.scale(1, -1); g.drawImage(cells, 0, BH - EX, BW, EX, 0, BH - EX, BW, EX); g.restore(); // მიწა ქვემოთ სარკისებურად გრძელდება, რომ მრგვალი ფანჯარა ბოლომდე შეივსოს
-      bg.drawImage(cells, 0, 0, big.width, big.height);
+      bg.drawImage(cells, 0, 0, big.width, big.height); own?.over?.(bg, Z);
       if (k <= 0) { const z = 1 + 0.03 * Math.exp(-f * 0.4); G.save(); G.translate(W / 2, H / 2); G.scale(z, z); G.imageSmoothingEnabled = z > 1.0005; G.drawImage(big, -scene.x, -scene.y); G.restore(); bloom(G, 0.4); vignette(G, 0.4 * (1 - ramp(f, ZOOM - 8, ZOOM))); flash(G, 0.4 * Math.exp(-f * 0.6)); return; }
     }
     const up = 84, bounce = t >= 0 && t < 10 ? Math.sin(t / 10 * Math.PI) * 10 * (1 - t / 10) : 0; logoZoom(G, logo, k < 1 ? scene : null, k, { cy: 700 - up + bounce, behind: () => { backdrop(G, F, ramp(k, 0.72, 1), 760 - up); if (t >= 0) pool(G, 540, 1032 - up, 330 + 190 * EASE.out(ramp(t, 12, 26)), 40, 0.55 * ramp(t, 0, 6)); } }); if (k < 0.35) bloom(G, 0.4 * (1 - k / 0.35));
     if (t < 0) return;
     const pop = (at, x, who, m, pose) => { const q = f - at; if (q < 0) return; const e = EASE.back(ramp(q, 0, 11)), c = small.draw([{ model: m, pose: add(add(play([[0, blend(P.rest, pose, 0.3, who)], [3, pose, 10]], q, who), pose === P.waveL ? { armL: waveArm(sway) } : { armR: waveArm(-sway) }), { spine: { lean: sway }, head: { tilt: sway * 2 }, tail: [4, sway * 6], pom: [0, sway * 8] }), x: 65, y: 270, face: face(who, { eyes: q > 9 && q < 24 ? 'happy' : blink(F), mouth: 'grin' }) }]); G.imageSmoothingEnabled = false; G.drawImage(c, x - 195 + Math.round((1 - e) * (x < 540 ? -420 : 420)), 1030 - up - 810 - Math.round(60 * Math.sin(clamp(q / 11) * Math.PI)), 390, 828); };
-    pop(SET + 14, 188, 'man', tee, P.waveL); pop(SET + 18, 892, 'woman', wom, P.waveR);
+    pop(SET + 14, 188, 'man', tee, P.waveL); pop(SET + 18, 892, 'woman', gal, P.waveR);
     if (t >= 26) { cg.clearRect(0, 0, 64, 60); drawCat(cg, 30, 40, F / FPS, { look: 1, blink: t % 40 < 4 }); G.imageSmoothingEnabled = false; G.drawImage(cc, 480 - 120, 392 - up - 164 + Math.round(44 * (1 - EASE.back(ramp(t, 26, 36)))), 256, 240); }
     G.fillStyle = PAL.bg; caption(G, [['გარდარი', 0]], { y: 1210 - up, size: 157, t: t + 1, flat: true }); caption(G, [['დარია', 15, '#ffd98a'], ['თუ', 18, '#ffd98a'], ['ავდარი,', 20, '#ffd98a'], '\n', ['შენ', 30, '#ffd98a'], ['ჩაგაცმევს', 33, '#ffd98a'], ['გარდარი!', 37, PAL.sun]], { y: 1318 - up, size: 82, lead: 1.17, t, weight: 800, flat: true });
     const q = t - CTA_AT; button(G, { x: 540, y: 1458, text: SITE || 'სცადე შენც', t: q, beat: q > 10 ? Math.exp(-(q % BEAT) * 0.28) : 0, shine: ramp(q, 12, 28) }); void red;
@@ -338,13 +342,7 @@ async function ending() {
 // [პირველი კადრი, ფუნქცია]
 export const SHOTS = Object.entries({ wake: closeUp, cold: coldWindow, dress: dressWarm, walk: morning, noon: timeLapse, regret, run: runHome, ask: askPhone, weather: phoneWeather, clothes: phoneClothes, tap, ready: dressed, days: anyWeather, end: ending }).map(([name, shot]) => [START[name] * BEAT, shot]);
 
-const made = new Map(), pos = {};
-// F კადრის დახატვა G ტილოზე (F ნახევრებითაც მოდის). კადრები რიგრიგობით უნდა მოდიოდეს; გამოტოვებულზე მხოლოდ დრო გადის
-export async function frame(G, F) {
-  const n = SHOTS.findLastIndex(s => F >= s[0]), f = F - SHOTS[n][0], i = Math.round(f * 2);
-  if (!made.has(n) || pos[n] > i + 1) { made.clear(); made.set(n, await SHOTS[n][1]()); pos[n] = 0; }
-  const s = made.get(n); while (pos[n] <= i) { s.step(pos[n]); pos[n]++; }
-  G.setTransform(1, 0, 0, 1, 0, 0); G.globalAlpha = 1; G.globalCompositeOperation = 'source-over'; G.imageSmoothingEnabled = false; G.fillStyle = '#000'; G.fillRect(0, 0, W, H); s.draw(G, f, F);
-}
+export const frame = player(SHOTS);
 export const ready = loadFonts;
+export { ss, soft, lerp, bump, memo, clothes, build, model, world, put, drawPhone, fingers, mark, phoneSet, appIcon, icon, pics, tap }; // მეორე ვიდეოსთვის (film2.js)
 void whirl;

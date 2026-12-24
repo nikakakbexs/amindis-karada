@@ -128,7 +128,8 @@ function rigged(name, cl, gs, arts, n0, hatOn) {
   }
   cuffs(cl, part, Y, n0);
   const skirt = gs.findIndex(g => g.skirt);
-  return { name, skirt: skirt < 0 ? 0 : skirt + 2, cl, n, b0, b1, w1, Y, art, part, gs, arts, ramps: name === 'woman' ? RAMPS_WOMAN : RAMPS_MAN, props: [] };
+  const coat = gs.findIndex(g => g.cat === 'outer');
+  return { name, coat: coat < 0 ? 0 : coat + 2, skirt: skirt < 0 ? 0 : skirt + 2, cl, n, b0, b1, w1, Y, art, part, gs, arts, ramps: name === 'woman' ? RAMPS_WOMAN : RAMPS_MAN, props: [] };
 }
 
 // მოკლე სახელოს ბოლო ტანის კიდესაც ეწერება; როცა ხელი შორდება, იქ პატარა კბილი რჩებოდა: ვასწორებთ და კიდეს ქსოვილის ფერს ვუბრუნებთ
@@ -225,6 +226,7 @@ export class Stage { // ფიგურის ტილო უჯრებში
     const { model: m, pose = {}, x = this.w / 2, y = this.h - 8, k = 1 } = q, M = bonesOf(m.name, pose), n = m.n, f = m.cl.f;
     const buf = (m.buf ||= [])[fi] ||= new Float32Array(n * 6);
     const hy = Math.atan2(M[B.HEAD][2], M[B.HEAD][10]), hc = Math.max(0, Math.cos(hy)), nb = Math.cos(hy) > 0 ? Math.max(0, 1 - Math.abs(Math.sin(hy)) * 3) : 0;
+    const stepF = Math.max(0, M[B.THL][9] - M[B.PELVIS][9], M[B.THR][9] - M[B.PELVIS][9]); // წინ გადადგმული ბარძაყი: პალტოს კალთა მის წინ უნდა დარჩეს
     for (let i = 0; i < n; i++) {
       const a = M[m.b0[i]], b = M[m.b1[i]], w = m.w1[i], v = 1 - w, X = f.x[i], Y = m.Y[i], Z = f.z[i], nx = f.nx[i], ny = f.ny[i], nz = f.nz[i], o = i * 6;
       let px = a[0] * X + a[1] * Y + a[2] * Z + a[3], py = a[4] * X + a[5] * Y + a[6] * Z + a[7], pz = a[8] * X + a[9] * Y + a[10] * Z + a[11];
@@ -234,7 +236,7 @@ export class Stage { // ფიგურის ტილო უჯრებში
         qx = qx * v + (b[0] * nx + b[1] * ny + b[2] * nz) * w; qy = qy * v + (b[4] * nx + b[5] * ny + b[6] * nz) * w; qz = qz * v + (b[8] * nx + b[9] * ny + b[10] * nz) * w;
       }
       const L = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1, bias = f.bias[i] * (m.cl.lid[i] === 255 ? hc : m.part[i] === PART.NECK ? nb : 1);
-      buf[o] = x + (px + 0.5) * k; buf[o + 1] = y + (py - 206) * k; buf[o + 2] = pz * k + bias + (q.z || 0); buf[o + 3] = qx / L; buf[o + 4] = qy / L; buf[o + 5] = qz / L;
+      buf[o] = x + (px + 0.5) * k; buf[o + 1] = y + (py - 206) * k; buf[o + 2] = pz * k + bias + (q.z || 0) + (stepF && m.cl.lid[i] === m.coat && m.Y[i] > 79 && qz > 0 ? stepF * (m.Y[i] - 79) * 1.15 * Math.min(1, 3 * qz / L) : 0); buf[o + 3] = qx / L; buf[o + 4] = qy / L; buf[o + 5] = qz / L;
     }
     // რამდენად მობრუნებულია თითო ძვალი: ნახატის წინა ფერი თუ გვერდის ფერი
     const turn = M.map(a => { const s = Math.hypot(a[2], a[10]) || 1; return a[10] > 0 ? Math.abs(a[2]) / s : 1; }), tilt = M.map(a => Math.sqrt(Math.max(0, 1 - (a[10] / Math.hypot(a[2], a[6], a[10])) ** 2)));

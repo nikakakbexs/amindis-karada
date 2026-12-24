@@ -5,22 +5,15 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { FPS, BEAT, BEATS, LEN, START, DRESS, SUN_AT, ICON_AT, OPEN_AT, TICKS, TAP_AT, HIT_AT, LOGO_AT, CTA_AT } from './timeline.js';
 import { SR, rnd, bus, hall, clean, wav, noise, sine, uke, bass, strum, chuck, marimba, kalimba, bell, block, whistle, wah, pad, kick, clap, shaker, brush, crash, swell, thump, pop, whoosh, cloth, step, breath, drip, spark, tick, bird, gust, cicada, teeth } from './synth.mjs';
+import { band, CH } from './band.mjs';
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'out'), N = Math.round(LEN / FPS * SR);
 const M = bus(N), S = bus(N), EM = bus(N), ES = bus(N), wet = k => ({ send: [EM, k] }), wets = k => ({ send: [ES, k] }); // მუსიკა, ეფექტები და მათი „დარბაზები“
-const bt = b => b * BEAT / FPS, SW = 0.57, sw = b => { const n = Math.floor(b), x = b - n; return bt(n + (x < 0.5 ? x * SW / 0.5 : SW + (x - 0.5) * (1 - SW) / 0.5)); }; // sw: მეორე ნახევარი ოდნავ იგვიანებს, მუსიკა „ხტუნავს“
+
 const T = START, fr = (shot, f) => (T[shot] * BEAT + f) / FPS; // კადრი კადრის დასაწყისიდან -> წამი
 
 // ---------- მუსიკა ----------
-const C = ['G4', 'C4', 'E4', 'C5'], G = ['G4', 'D4', 'G4', 'B4'], Am = ['A4', 'C4', 'E4', 'A4'], F = ['A4', 'C4', 'F4', 'A4'], Dm = ['A4', 'D4', 'F4', 'A4'], G7 = ['G4', 'D4', 'F4', 'B4'], Gm = ['G4', 'D4', 'G4', 'A#4'], Cadd = ['G4', 'D4', 'E4', 'C5'];
-const low = (list, vol = 0.4) => { for (const [b, n, len = 0.42, v = 1] of list) bass(M, n, sw(b), bt(len), { vol: vol * v }); };
-const mal = (list, vol = 0.16, o = {}) => { for (const [b, n, v = 1] of list) marimba(M, n, sw(b), { vol: vol * v, pan: 0.18, ...wet(0.25), ...o }); };
-const kal = (list, vol = 0.15, o = {}) => { for (const [b, n, v = 1] of list) kalimba(M, n, sw(b), { vol: vol * v, pan: -0.2, ...wet(0.4), ...o }); };
-const sing = (list, vol = 0.12, o = {}) => whistle(M, list.map(([b, n, len, v = 1]) => [sw(b), n, sw(b + len) - sw(b) - 0.02, v]), { vol, pan: -0.06, ...wet(0.45), ...o });
-const up = (b, c, o) => strum(M, c, sw(b), { dir: -1, len: 0.3, vol: 0.075, ...wet(0.12), ...o }), down = (b, c, o) => strum(M, c, sw(b), { vol: 0.1, len: 0.62, ...wet(0.12), ...o });
-// უკულელეს ჩამოკვრა ერთ აკორდზე ორი დარტყმით: ქვე-მოთ, ქვემოთ-ზემოთ, ზემოთ-ქვემოთ-ზემოთ
-const jam = (b, c, k = 1) => { down(b, c, { vol: 0.105 * k }); down(b + 0.5, c, { vol: 0.06 * k, len: 0.26 }); up(b + 0.75, c, { vol: 0.07 * k }); chuck(M, sw(b + 1), { vol: 0.075 * k }); up(b + 1.25, c, { vol: 0.055 * k }); down(b + 1.5, c, { vol: 0.08 * k, len: 0.3 }); up(b + 1.75, c, { vol: 0.07 * k }); };
-const groove = (a, z, { k = 1, claps = true, kicks = true } = {}) => { for (let b = a; b < z; b += 0.5) { shaker(M, sw(b), (b % 1 ? 0.1 : 0.06) * k); shaker(M, sw(b + 0.25), 0.034 * k, 0.3); if (kicks && b % 1 === 0) kick(M, sw(b), ((b - a) % 2 ? 0.2 : 0.34) * k); if (claps && (b - a) % 2 === 1) clap(M, sw(b), 0.24 * k, [EM, 0.25]); } };
+const { C, G, Am, F, Dm, G7, Gm, Cadd } = CH, { bt, sw, low, mal, kal, sing, up, down, jam, groove, brand, HIT } = band({ M, EM, BEAT, FPS });
 
 // დილა (0-4): ნამძინარევი, ფეხაკრეფით
 low([[0, 'C3', 0.36], [1, 'G2', 0.36], [2, 'A2', 0.36], [3, 'G2', 0.36], [3.5, 'B2', 0.3]], 0.36); for (const [b, a, c] of [[0.5, 'E4', 'G4'], [1.5, 'E4', 'G4'], [2.5, 'C4', 'E4']]) mal([[b, a, 0.55], [b, c, 0.5]]);
@@ -52,7 +45,7 @@ mal([[24.75, 'D5', 0.6], [25.25, 'C5', 0.5], [25.75, 'A#4', 0.6], [26.25, 'G4', 
 low([[32, 'G2', 0.3], [33, 'A2', 0.4, 0.8], [33.5, 'B2', 0.35, 0.8]], 0.36); mal([[32.5, 'D5', 0.7], [33, 'C5', 0.6], [33.5, 'G4', 0.5]]);
 pad(M, ['C4', 'E4', 'G4', 'D5'], bt(34), bt(1.95), { vol: 0.045, a: 0.08, r: 0.35, cut: 2600, ...wet(0.4) }); pad(M, ['C4', 'F4', 'A4'], bt(36), bt(0.95), { vol: 0.035, a: 0.1, r: 0.2, cut: 2200, ...wet(0.4) }); pad(M, ['B3', 'D4', 'G4'], bt(37), bt(0.95), { vol: 0.035, a: 0.1, r: 0.2, cut: 2200, ...wet(0.4) }); strum(M, Cadd, bt(34), { vol: 0.12, len: 1.4, gap: 0.03, ...wet(0.3) });
 low([[34, 'C3', 0.9], [35, 'G2', 0.45], [35.5, 'C3', 0.4], [36, 'F2', 0.45], [36.5, 'A2', 0.4], [37, 'G2', 0.45], [37.5, 'B2', 0.4]], 0.42); down(35.5, C, { vol: 0.06, len: 0.3 }); up(35.75, C, { vol: 0.05 }); [[36, F], [37, G]].forEach(([b, c]) => { down(b, c, { vol: 0.09 }); down(b + 0.5, c, { vol: 0.055, len: 0.3 }); up(b + 0.75, c, { vol: 0.06 }); }); groove(36, 38, { k: 0.55, claps: false, kicks: false }); kal([[36, 'A5'], [36.5, 'C6'], [37, 'D6'], [37.5, 'B5', 0.8]], 0.16);
-const BRAND = [[0, 'G5'], [0.5, 'C6'], [1, 'E6']], brand = (b, v = 1) => { for (const [d, n] of BRAND) { kalimba(M, n, bt(b + d), { vol: 0.2 * v, ...wet(0.5) }); bell(M, n, bt(b + d), { vol: 0.07 * v, len: 1.4, ...wet(0.6) }); } }; brand(34);
+brand(34);
 // ტელეფონი (38-46): მსუბუქი თემა
 groove(38, 46, { k: 0.72 }); [[38, C, 'C3', 'G2'], [40, Am, 'A2', 'E3'], [42, F, 'F2', 'C3'], [44, G, 'G2', 'D3']].forEach(([b, c, x, y]) => { jam(b, c, 0.82); low([[b, x], [b + 0.75, x, 0.2, 0.7], [b + 1, y], [b + 1.5, x, 0.4, 0.8]], 0.4); });
 kal([[38, 'G5'], [38.5, 'C6'], [39, 'E6'], [39.75, 'D6', 0.8], [40, 'C6'], [40.5, 'A5'], [41, 'E5'], [41.5, 'G5', 0.8], [42, 'A5'], [42.5, 'C6'], [43, 'F6'], [43.75, 'E6', 0.8], [45.5, 'A5', 0.8], [45.75, 'B5', 0.8]], 0.17); mal([[38, 'E4', 0.6], [39, 'G4', 0.6], [40, 'E4', 0.6], [41, 'A4', 0.6], [42, 'F4', 0.6], [43, 'A4', 0.6], [44, 'F4', 0.6], [45, 'B4', 0.6]], 0.13);
@@ -61,7 +54,6 @@ pad(M, ['G3', 'C4', 'D4', 'G4'], bt(46), bt(1.7), { vol: 0.045, a: 0.15, r: 0.04
 // პიქსელების წვიმა (49-51): სიმაღლე იზრდება
 pad(M, ['G3', 'D4', 'G4', 'B4'], bt(49), bt(1.96), { vol: 0.05, a: 0.5, r: 0.01, cut: k => 420 + 3600 * k * k, ...wet(0.15) }); swell(M, bt(49.4), bt(1.58), 0.12); for (let i = 0; i < 14; i++) brush(M, bt(49.25 + i / 8), 0.012 + 0.0085 * i); low([[49, 'G2', 0.9, 0.7], [50, 'G2', 0.45, 0.8], [50.5, 'B2', 0.4, 0.9]], 0.4);
 // 51: მთავარი დარტყმა, მერე სრული თემა
-const HIT = (b, k = 1) => { strum(M, ['G4', 'E4', 'C5', 'G5'], bt(b), { vol: 0.19 * k, len: 1.5, gap: 0.012, ...wet(0.3) }); pad(M, ['C3', 'G3', 'C4', 'E4', 'G4', 'C5'], bt(b), bt(1.3), { vol: 0.042 * k, a: 0.008, r: 0.5, cut: 2800, ...wet(0.35) }); crash(M, bt(b), 0.16 * k, 2.2, [EM, 0.3]); kick(M, bt(b), 0.55 * k); clap(M, bt(b), 0.26 * k, [EM, 0.45]); };
 HIT(51); low([[51, 'C3', 0.7], [51, 'C2', 0.7, 0.8], [51.75, 'C3', 0.2, 0.7], [52, 'G2'], [52.5, 'C3'], [53, 'G2'], [53.5, 'B2']], 0.5); ['C6', 'E6', 'G6', 'C7'].forEach((n, i) => bell(M, n, bt(51 + i * 0.06), { vol: 0.09, len: 1.6, ...wet(0.5) }));
 for (const b of [52, 52.5, 53, 53.5]) shaker(M, sw(b), b % 1 ? 0.085 : 0.05); kick(M, bt(52), 0.34); clap(M, bt(52.5), 0.13, [EM, 0.3]); kick(M, bt(53), 0.34); clap(M, bt(53.5), 0.2, [EM, 0.3]); jam(52, C, 0.95);
 sing([[51.33, 'G5', 0.33], [51.66, 'C6', 0.33], [52, 'E6', 0.5], [52.5, 'G6', 0.75], [53.25, 'E6', 0.25], [53.5, 'D6', 0.45]], 0.15);
