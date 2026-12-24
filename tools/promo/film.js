@@ -239,7 +239,7 @@ async function phoneClothes() {
     const cam = new Cam(G, { z: 1 + 0.07 * soft(f, 22, 60), cx: 540, cy: 900 }), lift = 3 * Math.sin(F * 0.16); drawPhone(cam, S, ui[clamp(Math.floor(f * 2), 0, 135)], { lift });
     const dy = FULL - scrolled(f); [[16, 66], [200, 66], [16, 467], [200, 467]].forEach(([x, y], i) => mark(cam, [x, y + dy, 173, 172], f - TICKS[i], i < 3 ? { tick: 1 } : { tick: -1, c: '#e5533d' })); // გვერდი ჯერ კიდევ ოდნავ სრიალებს, ნიშანი ბარათს მიჰყვება
     fingers(cam, S); const q = touch(f), out = ss(f, 26, 35); if (out < 1) cam.put(finger(S.w, S.h, { x: 118 + 5 * (1 - q.k) + 14 * out, y: 268 - q.y * 0.3 + 5 * (1 - q.k) + 110 * out, k: 1.1, hot: 0.3, press: q.k }), { n: 6 }); bloom(G, 0.18); vignette(G, 0.4);
-    caption(G, [['შენი', 4, PAL.sun], ['ტანსაცმლიდან', 8, PAL.sun], '\n', ['ლუქს', 22], ['გირჩევს', 25]], { y: 282, size: 86, t: f, lead: 1.34 });
+    caption(G, [['გარდერობიდან', 4, PAL.sun], ['სასურველ', 8], '\n', ['ტანსაცმელს', 13], ['გირჩევს', 17]], { y: 282, size: 86, t: f, lead: 1.34 });
   } };
 }
 // ---------- 11. ღილაკი ახლოდან: ერთი დაჭერა ----------
@@ -330,8 +330,8 @@ async function ending() {
     const pop = (at, x, who, m, pose) => { const q = f - at; if (q < 0) return; const e = EASE.back(ramp(q, 0, 11)), c = small.draw([{ model: m, pose: add(add(play([[0, blend(P.rest, pose, 0.3, who)], [3, pose, 10]], q, who), pose === P.waveL ? { armL: waveArm(sway) } : { armR: waveArm(-sway) }), { spine: { lean: sway }, head: { tilt: sway * 2 }, tail: [4, sway * 6], pom: [0, sway * 8] }), x: 65, y: 270, face: face(who, { eyes: q > 9 && q < 24 ? 'happy' : blink(F), mouth: 'grin' }) }]); G.imageSmoothingEnabled = false; G.drawImage(c, x - 195 + Math.round((1 - e) * (x < 540 ? -420 : 420)), 1030 - up - 810 - Math.round(60 * Math.sin(clamp(q / 11) * Math.PI)), 390, 828); };
     pop(SET + 14, 188, 'man', tee, P.waveL); pop(SET + 18, 892, 'woman', wom, P.waveR);
     if (t >= 26) { cg.clearRect(0, 0, 64, 60); drawCat(cg, 30, 40, F / FPS, { look: 1, blink: t % 40 < 4 }); G.imageSmoothingEnabled = false; G.drawImage(cc, 480 - 120, 392 - up - 164 + Math.round(44 * (1 - EASE.back(ramp(t, 26, 36)))), 256, 240); }
-    G.fillStyle = PAL.bg; caption(G, [['გარდარი', 0]], { y: 1210 - up, size: 157, t: t + 1, flat: true }); caption(G, [['შენი', 15, '#ffd98a'], ['გარდერობი,', 18, '#ffd98a'], '\n', ['დღევანდელი', 23, '#ffd98a'], ['ამინდით', 27, '#ffd98a']], { y: 1318 - up, size: 64, lead: 1.24, t, weight: 700, flat: true });
-    const q = t - CTA_AT; button(G, { x: 540, y: 1446, text: SITE || 'სცადე შენც', t: q, beat: q > 10 ? Math.exp(-(q % BEAT) * 0.28) : 0, shine: ramp(q, 12, 28) }); void red;
+    G.fillStyle = PAL.bg; caption(G, [['გარდარი', 0]], { y: 1210 - up, size: 157, t: t + 1, flat: true }); caption(G, [['დარია', 15, '#ffd98a'], ['თუ', 18, '#ffd98a'], ['ავდარი,', 20, '#ffd98a'], '\n', ['ჩაგაცმევს', 32, '#ffd98a'], ['გარდარი!', 36, PAL.sun]], { y: 1318 - up, size: 82, lead: 1.17, t, weight: 800, flat: true });
+    const q = t - CTA_AT; button(G, { x: 540, y: 1458, text: SITE || 'სცადე შენც', t: q, beat: q > 10 ? Math.exp(-(q % BEAT) * 0.28) : 0, shine: ramp(q, 12, 28) }); void red;
   } };
 }
 
