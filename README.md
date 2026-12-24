@@ -44,7 +44,7 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 
 ## სარეკლამო ვიდეო
 `node tools/promo/build.mjs` (სჭირდება ffmpeg და Playwright, დაახლოებით 5 წუთი) საიტის ნამდვილი ნახატებიდან აწყობს 40-წამიან ვერტიკალურ ვიდეოს (1080x1920, წამში 60 კადრი):
-`tools/promo/out/gardari.mp4` მუსიკით და `gardari-effects.mp4` მხოლოდ ხმაურით. დროის ბადე (რა როდის ხდება) `timeline.js`-შია და საერთოა სურათისა და ხმისთვის; სცენარი `film.js`, მუსიკა და ხმები `sound.mjs`, საკრავები `synth.mjs`.
+`tools/promo/out/gardari.mp4`. დროის ბადე (რა როდის ხდება) `timeline.js`-შია და საერთოა სურათისა და ხმისთვის; სცენარი `film.js`, მუსიკა და ხმები `sound.mjs`, საკრავები `synth.mjs`.
 საიტის მისამართი ბოლო კადრის ღილაკზე: `film.js`, `SITE`. ცალკე კადრების ნახვა: `node tools/promo/render.mjs 0,120,204 sheet.png`; მხოლოდ ერთი სცენის თავიდან გადაღება: `render.mjs --only=dress`, მერე `build.mjs --encode`.
 
 ## აგებულება

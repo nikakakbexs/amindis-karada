@@ -1,5 +1,5 @@
 // გარდარის სარეკლამო ვიდეო თავიდან ბოლომდე: node tools/promo/build.mjs   (სჭირდება ffmpeg და playwright; დაახლოებით 5 წუთი)
-// საიტის მისამართი ბოლო კადრზე: film.js, SITE = '...'. შედეგი: out/gardari.mp4 (მუსიკით) და out/gardari-effects.mp4 (მხოლოდ ხმაურით, TikTok-ის მუსიკისთვის).
+// საიტის მისამართი ბოლო კადრზე: film.js, SITE = '...'. შედეგი: out/gardari.mp4 (მუსიკით).
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,4 +20,3 @@ run('node', 'sound.mjs');
 const loud = db => `volume=${db}dB,aresample=192000,alimiter=limit=0.84:attack=2:release=80:level=disabled,aresample=48000[a]`;
 const mux = (name, wavs, filter) => ff('-i', out('video.mp4'), ...wavs.flatMap(w => ['-i', out(w)]), '-filter_complex', filter, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out(name));
 mux('gardari.mp4', ['music.wav', 'sfx.wav'], `[1:a][2:a]amix=inputs=2:weights=1 1.78:normalize=0,${loud(1.5)}`);
-mux('gardari-effects.mp4', ['sfx.wav'], `[1:a]${loud(9)}`);
