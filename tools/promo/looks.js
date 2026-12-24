@@ -29,7 +29,16 @@ export async function wardrobe() {
     rain: [await art(item('outer', 'parka', 'rain', 3, 'საწვიმარი'), 'parka', 'rain', { fur: false }), item('top', 'sweater', 'navy', 4, 'სვიტერი'), jeans, item('shoes', 'rubber boots', 'redcoat', 3, 'რეზინის ჩექმა')],
     autumn: [item('outer', 'overcoat', 'camel', 4, 'პალტო'), item('top', 'turtleneck', 'wine', 4, 'ყელიანი'), item('bottom', 'trousers', 'dark', 3, 'შარვალი'), item('shoes', 'ankle boots', 'brown', 4, 'ჩექმა')],
     evening: [item('outer', 'bomber jacket', 'forest', 3, 'ბომბერი'), item('top', 't-shirt', 'white', 1, 'მაისური'), item('bottom', 'trousers', 'dark', 3, 'შარვალი'), item('shoes', 'sneakers', ['white', 'redcoat'], 2, 'კედები')],
+    wAutumn: [item('outer', 'overcoat', 'rose', 4, 'პალტო'), item('top', 'turtleneck', 'cream', 4, 'ყელიანი'), item('bottom', 'trousers', 'dark', 3, 'შარვალი'), item('shoes', 'ankle boots', 'brown', 4, 'ჩექმა')],
     wSpring: [item('dress', 'midi short-sleeve dress', 'sun', 2, 'კაბა'), item('shoes', 'flat sneakers', 'white', 2, 'კედები')],
     wWinter: [item('outer', 'puffer jacket', 'rose', 5, 'ქურთუკი'), item('top', 'turtleneck', 'white', 4, 'ყელიანი'), jeans, boots],
   };
+}
+
+// საიტის ეკრანისთვის (capture.mjs): იგივე ნივთები, ნახატი ჩვენი ფერებით, ფერის სახელი კი ისეთი, როგორსაც საიტი იცნობს
+const NAMES = { coral: 'orange', cream: 'beige', redcoat: 'red', jeans: 'blue', dark: 'navy', rain: 'yellow', camel: 'brown', wine: 'burgundy', forest: 'green' };
+export async function forSite() {
+  const { sprite } = await import('./closet.js'), w = await wardrobe(), list = [...w.summer, ...w.winter, ...w.rain.slice(0, 2), w.autumn[0], w.autumn[1], w.evening[0]], out = [];
+  for (const it of list) out.push({ ...it, icon_url: big((await sprite(it, { hook: false })).cv), icon_ver: 999, colors: it.colors.map(c => NAMES[c] || c) });
+  return out;
 }

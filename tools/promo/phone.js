@@ -3,7 +3,6 @@ import { Bmp, hex, mix, clamp, tone, hash } from '/landscape-art.js';
 import { skinRamp } from './rig.js';
 
 const INK = hex('#1a1625'), L = [-0.42, -0.58, 0.7];
-const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 // თითი ან ხელი: ჯაჭვი [[x, y, რადიუსი], ...] წვერიდან ძირისკენ; nail: ფრჩხილი წვერზე, fold: სახსრის ნაკეცები (მანძილი წვერიდან რადიუსებში)
 function limb(b, chain, R, { nail = 0, folds = [], line = true, seed = 1 } = {}) {
@@ -32,17 +31,16 @@ function limb(b, chain, R, { nail = 0, folds = [], line = true, seed = 1 } = {})
 }
 
 // საჩვენებელი თითი: წვერი (x, y), მოდის ქვემოდან მარჯვნიდან. k: ზომა
-export function finger(W, H, { x, y, k = 1, cold = 0, press = 0, bend = 0 }) {
+export function finger(W, H, { x, y, k = 1, cold = 0, hot = 0, press = 0, bend = 0 }) {
   const b = new Bmp(W, H), r = 11 * k * (1 + press * 0.05);
-  limb(b, [[x, y, r], [x + 11 * k, y + 27 * k, r * 0.98], [x + (24 + bend) * k, y + 58 * k, r * 1.13], [x + (52 + bend * 2) * k, y + 112 * k, r * 1.26], [x + (96 + bend * 3) * k, y + 210 * k, r * 1.5]], skinRamp(cold), { nail: 1, folds: [2.35, 2.62, 5.3, 5.62], seed: 4 });
+  limb(b, [[x, y, r], [x + 11 * k, y + 27 * k, r * 0.98], [x + (24 + bend) * k, y + 58 * k, r * 1.13], [x + (52 + bend * 2) * k, y + 112 * k, r * 1.26], [x + (96 + bend * 3) * k, y + 210 * k, r * 1.5]], skinRamp(cold, hot), { nail: 1, folds: [2.35, 2.62, 5.3, 5.62], seed: 4 });
   return b.canvas();
 }
 
-const S = 6; // ერთი უჯრა = 6 პიქსელი
-export const SCREEN = { x: 31, y: 84, w: 117, h: 216 }; // ეკრანი უჯრებში: 702x1296 პიქსელი
+export const SCREEN = { x: 31, y: 84, w: 117, h: 216 }; // ეკრანი უჯრებში (ერთი უჯრა 6 პიქსელია, ანუ 702x1296)
 // ტელეფონის კორპუსი და მარცხენა ხელი (უჯრებში), ეკრანის ადგილი ღიაა
-export function phoneBody(W, H, cold) {
-  const { x, y, w, h } = SCREEN, back = new Bmp(W, H), b = new Bmp(W, H), front = new Bmp(W, H), R = skinRamp(cold), x0 = x - 5, x1 = x + w + 5, y0 = y - 14, y1 = y + h + 9, rad = 13;
+export function phoneBody(W, H, cold = 0, hot = 0) {
+  const { x, y, w, h } = SCREEN, back = new Bmp(W, H), b = new Bmp(W, H), front = new Bmp(W, H), R = skinRamp(cold, hot), x0 = x - 5, x1 = x + w + 5, y0 = y - 14, y1 = y + h + 9, rad = 13;
   limb(back, [[96, 236, 40], [70, 300, 40], [44, 360, 38]], R); // ხელისგული და მაჯა ტელეფონის უკან
   const M = ['#0f1016', '#20222c', '#3a3e4c', '#7b8494', '#c6ced8'].map(hex);
   for (let j = y0 - 1; j <= y1; j++) for (let i = x0 - 1; i <= x1; i++) {

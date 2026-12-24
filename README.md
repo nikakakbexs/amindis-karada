@@ -43,9 +43,9 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 `SECURE_COOKIE=1` (https-ზე), `CLAUDE_MODEL`, `GEMINI_MODEL` (ნაგულისხმევი `gemini-flash-lite-latest`).
 
 ## სარეკლამო ვიდეო
-`node tools/promo/build.mjs` (სჭირდება ffmpeg და Playwright) საიტის ნამდვილი ნახატებიდან აწყობს 20-წამიან ვერტიკალურ ვიდეოს (1080x1920):
-`tools/promo/out/gardari.mp4` მუსიკით და `gardari-effects.mp4` მხოლოდ ხმაურით. სცენარი და კადრები `film.js`-შია, ხმა `sound.mjs`-ში.
-საიტის მისამართი ბოლო კადრზე: `film.js`, `SITE`. ცალკე კადრების ნახვა: `node tools/promo/render.mjs 0,120,204 sheet.png`.
+`node tools/promo/build.mjs` (სჭირდება ffmpeg და Playwright, დაახლოებით 5 წუთი) საიტის ნამდვილი ნახატებიდან აწყობს 40-წამიან ვერტიკალურ ვიდეოს (1080x1920, წამში 60 კადრი):
+`tools/promo/out/gardari.mp4` მუსიკით და `gardari-effects.mp4` მხოლოდ ხმაურით. დროის ბადე (რა როდის ხდება) `timeline.js`-შია და საერთოა სურათისა და ხმისთვის; სცენარი `film.js`, მუსიკა და ხმები `sound.mjs`, საკრავები `synth.mjs`.
+საიტის მისამართი ბოლო კადრის ღილაკზე: `film.js`, `SITE`. ცალკე კადრების ნახვა: `node tools/promo/render.mjs 0,120,204 sheet.png`; მხოლოდ ერთი სცენის თავიდან გადაღება: `render.mjs --only=dress`, მერე `build.mjs --encode`.
 
 ## აგებულება
 - `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).

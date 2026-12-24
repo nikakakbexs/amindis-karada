@@ -1,8 +1,11 @@
 // კაცუნას ოთახი: კედელი, ფანჯარა (გარეთ საიტის ნამდვილი პეიზაჟია), საწოლი, საათი, რადიატორი, ხალიჩა და კატა.
 // ყველაფერი კოდითაა დახატული, იგივე პიქსელური წესით, რაც პეიზაჟი (public/landscape-art.js).
-import { Bmp, hex, mix, clamp, fbm, tone, bay, hash } from '/landscape-art.js';
+import { Bmp, hex, mix, clamp, fbm, tone as dither, bay, hash } from '/landscape-art.js';
 
 const pal = a => a.map(hex);
+// ფერებს შორის შუალედური ტონებიც ჩაერთვება, ამიტომ გადასვლა რბილია და წერტილები თითქმის არ ჩანს
+const fine = new WeakMap(), finer = r => { if (!fine.has(r)) fine.set(r, r.flatMap((c, i) => (i ? [mix(r[i - 1], c, 1 / 3), mix(r[i - 1], c, 2 / 3), c] : [c]))); return fine.get(r); };
+const tone = (r, t, x, y, d = 0.8) => dither(finer(r), t, x, y, d);
 const WALL = pal(['#24414b', '#2f525d', '#3d6872', '#4d7d86', '#62949a', '#7fabae']);
 const WOOD = pal(['#3f2617', '#5a3822', '#7a4f30', '#97683f', '#b58352', '#d2a36c']);
 const CREAM = pal(['#8d8372', '#b3a78f', '#d3c7ad', '#ece2cb', '#faf4e6']);
@@ -14,7 +17,8 @@ const INK = hex('#1a1625');
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 // ოთახის პერსპექტივა: ჰორიზონტი yh, კედელი და იატაკი ხვდება wallY-ზე, კაცუნა დგას footY-ზე (კაცუნა 250 უჯრა = 1.75 მ)
-export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356 } = {}) {
+// clock: საათზე რომელი საათია; sun: 0 = ღრუბლიანი დილა, 1 = ფანჯრიდან მზე ანათებს
+export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356, clock = 8, sun = 0 } = {}) {
   const yh = footY - 172 * k, wallY = Math.round(footY - 64 * k), b = new Bmp(W, H), X = v => cx + v * k, Y = v => footY + (v - 356) * k; // v: 216x384 კადრის კოორდინატი (შუა x = 0)
   const box = (x0, y0, x1, y1, f) => { for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) { const c = f(x, y, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); if (c) b.set(x, y, c); } };
   const line = (x0, y0, x1, y1, c, w = 1) => { const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)))); for (let i = 0; i <= n; i++) for (let j = 0; j < w; j++) b.set(Math.round(x0 + (x1 - x0) * i / n) + j, Math.round(y0 + (y1 - y0) * i / n), c); };
@@ -30,13 +34,14 @@ export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356 } =
   // პლინტუსი
   box(0, wallY - 9 * k, W, wallY, (x, y, u, v) => tone(CREAM, (v < 0.14 ? 0.95 : v < 0.3 ? 0.55 : 0.72) - 0.35 * smooth(10, 120, -(x - cx) / k) - (v > 0.9 ? 0.4 : 0), x, y));
 
+  // შუქის ლაქა ფანჯრიდან: იატაკზე და ხალიჩაზე
+  const GLOW = sun ? [255, 232, 176] : [214, 232, 246], patch = (wx, z) => { const lx = wx * 100, q = 1.42 - z, w = 72 - q * 6, u = (lx - 6 + q * 40) / w; return z > 0.72 && z < 1.42 && u > 0 && u < 1 && Math.abs(u - 0.5) > 0.03 && Math.abs(z - 1.2) > 0.014 ? 1 : 0; };
   // იატაკი: ფიცრები პერსპექტივაში
   for (let y = wallY; y < H; y++) for (let x = 0; x < W; x++) {
     const p = (y - yh) / k, wx = (x - cx) / k / p, z = 172 / p, q = wx * 7.4 + 40, i = Math.floor(q), f = q - i, off = hash(i, 5) * 3, zz = z * 2.1 + off, seam = f < 0.012 * 172 / p + 0.012 || Math.abs(zz - Math.round(zz)) < 0.008 * z;
     const grain = fbm(wx * 60, z * 5 + i * 9, 12, 3) - 0.5, t = 0.52 + (hash(i, Math.round(zz + 0.5), 9) - 0.5) * 0.2 + grain * 0.4 - 0.12 * smooth(0, 14, wallY + 14 - y) + 0.1 * smooth(wallY, H, y);
-    // შუქის ლაქა ფანჯრიდან
-    const lx = wx * 100, lit = z > 0.72 && z < 1.42 && lx > 6 + (1.42 - z) * -40 && lx < 78 + (1.42 - z) * -46 && Math.abs(lx - (42 + (1.42 - z) * -43)) > 1.8 ? 1 : 0;
-    let c = seam ? mix(WOOD[0], WOOD[1], 0.4) : tone(WOOD, t + lit * 0.17, x, y, 0.6); if (lit) c = mix(c, [214, 232, 246], 0.2);
+    const lit = patch(wx, z);
+    let c = seam ? mix(WOOD[0], WOOD[1], 0.4) : tone(WOOD, t + lit * 0.17, x, y, 0.6); if (lit) c = mix(c, GLOW, 0.2 + 0.16 * sun);
     b.set(x, y, c);
   }
   // კედლის ძირას ჩრდილი
@@ -52,7 +57,7 @@ export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356 } =
       const U = u * 6, V = v * 3.4, dia = Math.abs(((U + 60) % 2) - 1) + Math.abs(((V + 60) % 2) - 1), zig = Math.abs((((au > av ? v * 9 : u * 13) + 60) % 1) - 0.5) * 2;
       if (e < 0.05) r = RUG.n; else if (e < 0.08) r = RUG.c; else if (e < 0.19) r = (e - 0.08) / 0.11 < zig ? RUG.g : RUG.n; else if (e < 0.22) r = RUG.c;
       else if (dia < 0.34) r = RUG.c; else if (dia < 0.55) r = RUG.n; else if (dia < 0.72) r = RUG.g;
-      b.set(x, y, r[clamp(Math.round(1 + n - (v > 0.8 ? 0.4 : 0)), 0, 2)]);
+      const c = r[clamp(Math.round(1 + n - (v > 0.8 ? 0.4 : 0)), 0, 2)]; b.set(x, y, patch((x - cx) / k / p, z) ? mix(c, GLOW, 0.14 + 0.2 * sun) : c);
     }
   }
 
@@ -79,10 +84,10 @@ export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356 } =
     }
   }
 
-  // საათი: დილის 8
+  // საათი
   { const cX = X(-74), cY = Y(112), r = 14 * k; for (let y = -Math.ceil(r); y <= r; y++) for (let x = -Math.ceil(r); x <= r; x++) { const d = Math.hypot(x, y) / r; if (d > 1.02) continue; b.set(cX + x, cY + y, d > 0.9 ? INK : d > 0.76 ? tone(WOOD, 0.75 - (x + y) / r * 0.25, x + 40, y + 40) : tone(CREAM, 0.95 - (x + y) / r * 0.12, x + 40, y + 40)); }
     for (let i = 0; i < 12; i++) { const a = i / 6 * Math.PI, q = r * 0.62; b.set(Math.round(cX + Math.sin(a) * q), Math.round(cY - Math.cos(a) * q), i % 3 ? CREAM[0] : INK); }
-    const hand = (a, l, w) => line(cX, cY, cX + Math.sin(a) * l * r, cY - Math.cos(a) * l * r, INK, w); hand(8 / 6 * Math.PI, 0.36, k > 1.4 ? 2 : 1); hand(0, 0.55, 1); b.set(cX, cY, CURT[3]); }
+    const hand = (a, l, w) => line(cX, cY, cX + Math.sin(a) * l * r, cY - Math.cos(a) * l * r, INK, w); hand(clock / 6 * Math.PI, 0.36, k > 1.4 ? 2 : 1); hand((clock % 1) * 2 * Math.PI, 0.55, 1); b.set(cX, cY, CURT[3]); }
   // ჩარჩო: პატარა მთები
   { const x0 = X(-92), y0 = Y(140), w = 30 * k, h = 38 * k; box(x0 - 1, y0 - 1, x0 + w + 1, y0 + h + 1, () => INK); box(x0, y0, x0 + w, y0 + h, (x, y, u, v) => tone(WOOD, v < 0.06 || u < 0.08 ? 0.85 : 0.5, x, y));
     box(x0 + 3 * k, y0 + 3 * k, x0 + w - 3 * k, y0 + h - 3 * k, (x, y, u, v) => { const m = 0.42 + 0.28 * Math.abs(u - 0.62) * 1.6 + (fbm(u * 6, 1, 3, 2) - 0.5) * 0.12, m2 = 0.66 + 0.1 * Math.sin(u * 7); return v > m2 ? tone(pal(['#2f5d46', '#4b8060', '#77a878']), 0.6 - (v - m2), x, y) : v > m ? (v < m + 0.13 ? hex('#f4f7fa') : tone(pal(['#5f7490', '#8195ad', '#a9b9cb']), 0.7 - (u - 0.6), x, y)) : tone(pal(['#f0a077', '#f7c68c', '#fde6b4']), v * 1.9, x, y); }); }

@@ -11,10 +11,14 @@ export async function loadFonts() {
 }
 
 // წარწერა: სიტყვა-სიტყვით ამოხტება. words: [[სიტყვა, დაწყების კადრი, ფერი?], ...] ან '\n'; t: კადრი; out: გაქრობის კადრი
-export function caption(g, words, { x = 540, y, size = 112, t, out = 1e9, shake = 0, lead = 1.18, weight = 900, flat = false }) {
+let soft = null;
+export function caption(g, words, { x = 540, y, size = 112, t, out = 1e9, shake = 0, lead = 1.18, weight = 900, flat = false, max = 950 }) {
   if (t >= out) return;
+  const gone = clamp((t - out + 5) / 5, 0, 1); // ბოლო 5 კადრში ქრება: ჯერ მთლიანად იხატება ცალკე ტილოზე, თორემ კონტურები ერთმანეთში გამოჩნდებოდა
+  if (gone > 0) { if (!soft) { soft = document.createElement('canvas'); soft.width = 1080; soft.height = 1920; } const s = soft.getContext('2d'); s.clearRect(0, 0, 1080, 1920); caption(s, words, { x, y, size, t, shake, lead, weight, flat, max }); g.save(); g.globalAlpha = 1 - gone * gone; g.drawImage(soft, 0, 0); g.restore(); return; }
   g.save(); g.font = `${weight} ${size}px Gardari`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   const lines = [[]]; for (const w of words) if (w === '\n') lines.push([]); else lines.at(-1).push(w);
+  const wide = Math.max(...lines.map(ln => ln.reduce((a, w) => a + g.measureText(w[0]).width, 0) + size * 0.34 * (ln.length - 1))) + (flat ? 0 : size * 0.27); if (wide > max) { size *= max / wide; g.font = `${weight} ${size}px Gardari`; } // უსაფრთხო ზოლში რომ ჩაეტიოს
   const gap = size * 0.34;
   lines.forEach((ln, li) => {
     const ws = ln.map(w => g.measureText(w[0]).width), W = ws.reduce((a, b) => a + b, 0) + gap * (ln.length - 1); let cx = x - W / 2;
@@ -39,21 +43,38 @@ const ICONS = {
   bloom: ['......pppp......', '.....pppppp.....', '.....ppPPpp.....', '..pp..pPPp..pp..', '.pppp.pPPp.pppp.', '.ppppppyyppppppp', '.pppPPyyyyPPppp.', '..ppPPyooyPPpp..', '...ppPyyyyPpp...', '....pppyyppp....', '...pppPppPppp...', '...ppPPppPPpp...', '...ppPp..pPpp...', '....ppp..ppp....', '.........c......', '..........cc....'],
   moon: ['......mmmm......', '....mmmmM.......', '...mmmmM....w...', '..mmmmM.........', '..mmmM.....w....', '.mmmmM..........', '.mmmmM.......w..', '.mmmmM..........', '.mmmmmM.........', '.mmmmmmM.....M..', '..mmmmmmMMMMmM..', '..mmmmmmmmmmmM..', '...mmmmmmmmmM...', '....mmmmmmmM....', '......mmmm......', '................'],
 };
+Object.assign(ICONS, {
+  fog: ['................', '.....gggg.......', '....gwwwwgg.....', '...gwwwwwwwgg...', '..gwwwwwwwwwwg..', '.ggwwwwwwwwwwgg.', 'gwwwwwwwwwwwwwwg', '.GGGGGGGGGGGGGG.', '................', '..bbbbbbbbbbb...', '................', 'bbbbb..bbbbbbbbb', '................', '...bbbbbbbbbb...', '................', '..bbbbb..bbbb...'],
+  partly: ['.......oo.......', '...o........o...', '.....yyyyy......', '....yyymmyy.....', '.o..ymmyyyy..o..', '....yyyyygggg...', '....yyyygwwwwg..', '.....yygwwwwwwg.', '...ggggwwwwwwwwg', '..gwwwwwwwwwwwwg', '.gwwwwwwwwwwwwwg', '.gwwwwwwwwwwwwgG', '..GGGGGGGGGGGGG.', '................', '................', '................'],
+  clock: ['.....kkkkkk.....', '...kkwwwwwwkk...', '..kwwwwwwwwwwk..', '.kwwwwwkwwwwwwk.', '.kwwwwwkwwwwwwk.', 'kwwwwwwkwwwwwwwk', 'kwwwwwwkwwwwwwwk', 'kwwwwwwkkkkwwwwk', 'kwwwwwwwwwwwwwwk', 'kwwwwwwwwwwwwwwk', 'kwwwwwwwwwwwwwwk', '.kwwwwwwwwwwwwk.', '.kwwwwwwwwwwwwk.', '..kwwwwwwwwwwk..', '...kkwwwwwwkk...', '.....kkkkkk.....'],
+});
 const cache = {};
-function icon(name) {
+export function icon(name) {
   if (cache[name]) return cache[name];
   const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
   ICONS[name].forEach((row, y) => [...row].forEach((ch, x) => { if (K[ch]) { g.fillStyle = K[ch]; g.fillRect(x, y, 1, 1); } }));
   return (cache[name] = c);
 }
-// x: შუა წერტილი; kind: ICONS-ის სახელი, temp: „−7°“; cell: უჯრის ზომა ეკრანზე, t: კადრი გამოჩენიდან
-export function chip(g, { x, y, kind, temp, cell = 5, t = 99 }) {
+const plate = (g, X, Y, w, h) => { const box = (a, b, c, d, col) => { g.fillStyle = col; g.fillRect(a + 2, b, c - 4, d); g.fillRect(a + 1, b + 1, c - 2, d - 2); g.fillRect(a, b + 2, c, d - 4); }; box(X - 1, Y - 1, w + 2, h + 4, PAL.ink); box(X, Y + 1, w, h + 1, '#cfc4b2'); box(X, Y, w, h, PAL.cream); };
+// ამინდის ბარათი. x, y: შუა წერტილი; kind: ICONS-ის სახელი, temp: „−7°“; time: „09:00“ (თუ საჭიროა); cell: უჯრის ზომა ეკრანზე, t: კადრი გამოჩენიდან; hot: 0..1 რიცხვი წითლდება
+export function chip(g, { x, y, kind, kind2, mix = 0, temp, time, cell = 5, t = 99, hot = 0, pulse = 0 }) {
   if (t < 0) return;
-  const w = 68, h = 26, k = spring(t + 2, 7, 2.4), X = Math.round(x / cell - w / 2), Y = Math.round(y / cell) + Math.round((1 - k) * 5);
-  g.save(); g.imageSmoothingEnabled = false; g.scale(cell, cell);
-  const box = (a, b, c, d, col) => { g.fillStyle = col; g.fillRect(a + 2, b, c - 4, d); g.fillRect(a + 1, b + 1, c - 2, d - 2); g.fillRect(a, b + 2, c, d - 4); };
-  box(X - 1, Y - 1, w + 2, h + 4, PAL.ink); box(X, Y + 1, w, h + 1, '#cfc4b2'); box(X, Y, w, h, PAL.cream); g.drawImage(icon(kind), X + 5, Y + 5);
-  g.restore(); g.save(); g.font = `900 ${cell * 16}px Gardari`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = PAL.ink; g.fillText(temp, (X + 44) * cell, (Y + 18.8) * cell); g.restore();
+  const w = time ? 132 : 68, h = 26, k = spring(t + 2, 9, 2.2), s = (0.5 + 0.5 * k) * (1 + pulse * 0.08);
+  g.save(); g.translate(x, y + (1 - k) * 60); g.scale(s, s); g.globalAlpha = clamp((t + 2) / 3, 0, 1); g.save(); g.imageSmoothingEnabled = s !== 1; g.scale(cell, cell); const X = -w / 2, Y = -h / 2;
+  plate(g, X, Y, w, h); let q = X + 5; if (time) { g.drawImage(icon('clock'), q, Y + 5); q += 66; g.fillStyle = '#d9cdb8'; g.fillRect(q - 5, Y + 5, 1, 16); }
+  g.globalAlpha *= 1 - mix; g.drawImage(icon(kind), q, Y + 5); if (kind2) { g.globalAlpha = mix; g.drawImage(icon(kind2), q, Y + 5); } g.restore();
+  g.font = `900 ${cell * 16}px Gardari`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = PAL.ink; if (time) g.fillText(time, (X + 44.5) * cell, (Y + 18.8) * cell); const H = [26, 22, 37], R = [214, 52, 30]; g.fillStyle = `rgb(${H.map((v, i) => Math.round(v + (R[i] - v) * hot)).join()})`; g.fillText(temp, (q + 39) * cell, (Y + 18.8) * cell); g.restore();
+}
+
+// ღილაკი ბოლო კადრზე: ყვითელი, პიქსელებიანი კიდეებით. x, y: შუა; t: კადრი გამოჩენიდან; beat: 0..1 მსუბუქი „გულისცემა“; shine: 0..1 ბზინვარება მარცხნიდან მარჯვნივ
+const ROUND = [5, 3, 2, 1, 1], btn = document.createElement('canvas'), bq = btn.getContext('2d');
+export function button(g, { x, y, text, t = 99, size = 64, cell = 6, beat = 0, shine = -1 }) {
+  if (t < 0) return; g.save(); g.font = `900 ${size}px Gardari`; const w = Math.ceil((g.measureText(text).width + size * 1.9) / cell), h = Math.round(size * 1.72 / cell), k = spring(t + 1, 10, 2), s = (0.4 + 0.6 * k) * (1 + beat * 0.055);
+  btn.width = w + 2; btn.height = h + 6; const row = (yy, hh, col, X = 1) => { bq.fillStyle = col; for (let i = 0; i < hh; i++) { const r = ROUND[Math.min(i, hh - 1 - i)] ?? 0; bq.fillRect(X + r, yy + i, w - 2 * r, 1); } };
+  row(0, h + 6, PAL.ink); bq.globalCompositeOperation = 'source-atop'; row(1, h + 4, '#c98414'); row(1, h, PAL.sun); bq.fillStyle = '#ffe58f'; bq.fillRect(6, 1, w - 10, 1); bq.fillRect(4, 2, 2, 1); bq.fillStyle = '#f7bd36'; bq.fillRect(2, h - 1, w - 2, 1); bq.fillRect(2, h - 2, w - 2, 1);
+  if (shine > 0 && shine < 1) for (let i = 2; i < h - 2; i++) { const q = Math.round(-16 + shine * (w + 32) - i * 0.6); bq.fillStyle = 'rgba(255,255,255,.72)'; bq.fillRect(q, i, 6, 1); bq.fillRect(q + 8, i, 2, 1); }
+  bq.globalCompositeOperation = 'source-over'; g.translate(x, y + (1 - k) * 70); g.scale(s, s); g.globalAlpha = clamp((t + 1) / 3, 0, 1); g.imageSmoothingEnabled = s !== 1; g.imageSmoothingQuality = 'high'; g.drawImage(btn, -(w + 2) / 2 * cell, -h / 2 * cell - cell, (w + 2) * cell, (h + 6) * cell);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = PAL.ink; g.fillText(text, 0, size * 0.27); g.restore();
 }
 
 // ---------- ლოგო ----------
@@ -67,10 +88,10 @@ export async function loadLogo() {
 }
 // k: 0 = ფანჯარა მთელ ეკრანზეა, 1 = ლოგო თავის ადგილას (cx, cy = კარადის შუა). scene: კადრი, რომელიც ფანჯარაში ჩანს; ეკრანზე უფრო დიდია,
 // რომ უკან დახევისას კიდეებიც ჩანდეს: { cv, x, y } = ტილო და რომელი წერტილი დგას ეკრანის შუაში
-export function logoZoom(g, logo, scene, k, { s1 = 13, cx = 540, cy = 700, W = 1080, H = 1920 } = {}) {
+export function logoZoom(g, logo, scene, k, { s1 = 13, cx = 540, cy = 700, W = 1080, H = 1920, behind } = {}) {
   const s0 = Math.hypot(W, H) / 2 / WIN.r * 1.02, s = s0 * (s1 / s0) ** k, p = smooth(0, 0.92, k), q = smooth(0, 1, k); // კამერა ფანჯრიდან კარადის შუისკენ გადადის
   const X = W / 2 + (cx - W / 2) * q + (WIN.x - 32) * p * s, Y = H / 2 + (cy - H / 2) * q + (WIN.y - 34) * p * s, r = WIN.r * s;
-  g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H); behind?.();
   if (scene) { const m = s / s0; g.save(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.clip(); g.imageSmoothingEnabled = m < 0.999; g.imageSmoothingQuality = 'high'; g.drawImage(scene.cv, X - scene.x * m, Y - scene.y * m, scene.cv.width * m, scene.cv.height * m); g.restore(); }
   const put = (im, a = 1) => { g.globalAlpha = a; g.drawImage(im, X - WIN.x * s, Y - WIN.y * s, 64 * s, 64 * s); g.globalAlpha = 1; };
   put(logo.pane, scene ? smooth(0.72, 0.97, k) : 1); put(logo.wood); put(logo.rim);

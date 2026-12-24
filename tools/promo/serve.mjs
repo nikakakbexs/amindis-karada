@@ -13,7 +13,7 @@ const must = (src, from, to) => { if (!src.includes(from)) throw new Error(`ს�
 export const PATCH = {
   '/body3d.js': s => `${s}\nexport { joined, LINE, RAMPS_MAN, RAMPS_WOMAN, project };\n`,
   '/man3d.js': s => `${s}\nexport { buildModel, grid, sideTex };\n`,
-  '/landscape-art.js': s => `${s}\nexport { noise, fbm, tone, bay, hash };\n`,
+  '/landscape-art.js': s => `${must(s, 'sc.sun = night ?', 'sc.sun = o.sunAt ? { r: Math.max(6, Math.round(H * (m.heat ? .036 : .028))), ...o.sunAt } : night ?')}\nexport { noise, fbm, tone, bay, hash };\n`,
   // პეიზაჟი თავისით არ ბრუნავს: კადრებს ვიდეო ითხოვს (draw), ზომაც წინასწარ ვიცით
   '/landscape.js': s => must(must(must(s, 'const r = stage.getBoundingClientRect();', 'const r = { width: o.W * P, height: o.H * P };'),
     'const ro = new ResizeObserver', "if (o.film) { setup(); return { back: cv, front: fv, draw, get sc() { return sc; }, get ps() { return ps; } }; }\n  const ro = new ResizeObserver"),
