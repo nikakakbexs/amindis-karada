@@ -49,7 +49,7 @@ AI-სთვის საჭიროა ერთ-ერთი გასაღ�
 
 მეორე ვიდეო („მეგობრებთან“, 46 წამი): `node tools/promo/build.mjs --film=2`, შედეგი `tools/promo/out2/gardari-2.mp4`. სცენარი `film2.js`, დროის ბადე `timeline2.js`, ხმა `sound2.mjs`, ადგილები `street.js` და `tavern.js`; `render.mjs`-საც იგივე `--film=2` ემატება. საკრავების საერთო ნაწილი: `band.mjs`.
 
-მესამე ვიდეო („დეითი“, 52 წამი): `node tools/promo/build.mjs --film=3`, შედეგი `tools/promo/out3/gardari-3.mp4`. სცენარი `film3.js`, დროის ბადე `timeline3.js`, ხმა `sound3.mjs`, კინოდარბაზი `cinema.js`; ქუჩა და საერთო კადრები მეორე ვიდეოდანაა, საერთო ეფექტები `shots.mjs`-ში.
+მესამე ვიდეო („დეითი“, 55 წამი): `node tools/promo/build.mjs --film=3`, შედეგი `tools/promo/out3/gardari-3.mp4`. სცენარი `film3.js`, დროის ბადე `timeline3.js`, ხმა `sound3.mjs`, კინოდარბაზი `cinema.js`; ქუჩა და საერთო კადრები მეორე ვიდეოდანაა, საერთო ეფექტები `shots.mjs`-ში.
 
 ## აგებულება
 - `handler.js`: API (`/api/...`), ცალკეა ინტერფეისისგან, რომ მომავალში მობილურმა აპმაც გამოიყენოს (`Authorization: Bearer <token>`).

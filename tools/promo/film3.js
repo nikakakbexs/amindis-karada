@@ -1,6 +1,6 @@
-// გარდარის მესამე სარეკლამო ვიდეო: „დეითი“. 52 წამი, 1080x1920, 60 კადრი წამში; დროის ბადე: timeline3.js.
+// გარდარის მესამე სარეკლამო ვიდეო: „დეითი“. 55 წამი, 1080x1920, 60 კადრი წამში; დროის ბადე: timeline3.js.
 // ამბავი: კაცუნა გოგოს დეითზე პატიჟებს, თავისთვის ნორმალურად იცვამს, მაგრამ კინოდან გამოსულებს +10° ხვდებათ: მოსაცმელს გოგოს აძლევს და თვითონ იყინება.
-// შემდეგ დეითამდე გარდარს ეკითხება, ის მოსაცმლის ქვეშ სვიტერსაც ურჩევს და ამჯერად ორივეს თბილა. ოთახი, ქუჩა და საერთო კადრები film2.js-დანაა.
+// შემდეგ დეითამდე გარდარში „პაემანს“ ირჩევს, ის მოსაცმლის ქვეშ სვიტერსაც ურჩევს და ამჯერად ორივეს თბილა. ოთახი, ქუჩა და საერთო კადრები film2.js-დანაა.
 import { face, Stage } from './rig.js';
 import { belleFace, GLOSS } from './faces.js';
 import { MAT } from '/body3d.js';
@@ -11,12 +11,13 @@ import { sprite } from './closet.js';
 import { PAL, caption, chip } from './card.js';
 import { W, H, Cam, ramp, hash, mk, bloom, vignette, grade, flash, beam, motes, rays } from './cam.js';
 import { shadow, star } from './fx.js';
-import { ready, ss, soft, lerp, bump, memo, clothes, build, put, tap, ending } from './film.js';
+import { ready, ss, soft, lerp, bump, memo, clothes, build, put, tap, ending, drawPhone, fingers, mark, phoneSet, pics } from './film.js';
 import { garland, glow } from './street.js';
-import { buildHall, popcorn } from './cinema.js';
+import { buildHall, popcorn, SEATS, REST } from './cinema.js';
+import { finger } from './phone.js';
 import { player } from './player.js';
-import { ROOM, nightView, cells, ST, C, FY, wide, blink, he, POSE, cut, bubble, chamber, roomSky, sceneOf, wind, breaths, NRIM, NLIGHT, regret, askAgain, forecast, advice, wearIt } from './film2.js';
-import { FPS, BEAT, LEN, START, SENT, READ, REPLY, TOUCH, DAY_END, GUST, COLD, OFFER, GIVE, FLY, ASKS, LIES, GIVE2, ASKS2, SAID } from './timeline3.js';
+import { rects, grown, ROOM, nightView, cells, ST, C, FY, wide, blink, he, POSE, cut, bubble, chamber, roomSky, sceneOf, wind, breaths, NRIM, NLIGHT, regret, askAgain, forecast, advice, wearIt } from './film2.js';
+import { FPS, BEAT, LEN, START, SENT, READ, REPLY, TOUCH, DAY_END, GUST, COLD, OFFER, GIVE, FLY, ASKS, LIES, CARD, CHOOSE, LEND, GIVE2, ASKS2, SAID } from './timeline3.js';
 
 export { W, H, LEN, ready };
 ROOM.clock = 16.07;
@@ -59,16 +60,16 @@ async function answer() {
 
 // 4. კინოში: ხელები პოპკორნში ერთმანეთს ეხება, დრო კი გარბის
 async function movie() {
-  const T = await memo('hall', () => buildHall()), st = new Stage(ST, 384), m = await he('dateZip'), w = await she(), pc = [1, 0.6, 0.2].map(popcorn), top = cells(), fx = cells(), COLORS = [[120, 170, 255], [255, 190, 120], [170, 130, 255], [130, 235, 220], [255, 140, 170]];
-  const dip = { to: [-41, 59, 27], pole: [-0.8, 0.8, -0.2], aim: { dir: [-0.5, 0.75, 0.3], palm: [0.4, 0.3, -0.7] }, k: 1, f: GRIP.hold }, bite = { ...POSE.bite }, EAT = [[6, 0], [17, 1], [TOUCH - 6, 2], [84, 0], [94, 1]];
+  const T = await memo('hall', () => buildHall()), st = new Stage(ST, 384), m = await he('dateZip', { sit: true }), w = await she('wDate', { sit: true }), pc = [1, 0.6, 0.2].map(popcorn), top = cells(), fx = cells(), COLORS = [[120, 170, 255], [255, 190, 120], [170, 130, 255], [130, 235, 220], [255, 140, 170]];
+  const legs = s => { const q = { swing: 87, bend: 91, lift: s }; return { legL: q, legR: q }; }, dip = { to: [-41, 40, 27], pole: [-0.8, 0.8, -0.2], aim: { dir: [-0.5, 0.75, 0.3], palm: [0.4, 0.3, -0.7] }, k: 1, f: GRIP.hold }, bite = { ...POSE.bite }, EAT = [[6, 0], [17, 1], [TOUCH - 6, 2], [84, 0], [94, 1]];
   return { step() {}, draw(G, f, F) {
     const day = ramp(f, TOUCH + 18, DAY_END), cam = new Cam(G, { z: 1.03 + 0.1 * soft(f, 0, 60) + 0.05 * soft(f, 60, 118), cx: 540, cy: 1180 }), n = Math.floor(f / 11), k = ss(f, n * 11, n * 11 + 3), a = COLORS[(n + 4) % 5], b = COLORS[n % 5], c = a.map((v, i) => lerp(v, b[i], k) | 0), flick = 0.85 + 0.15 * Math.sin(f * 1.7) * Math.sin(f * 0.6); cam.put(T.cv, { ...wide, d: 0.8 });
     const X = v => wide.x + v * 5; for (const [x, y] of T.lamps.slice(0, 2)) { const p = cam.at(X(x), y * 5, 0.8); glow(G, p[0], p[1], 300, 0.4); } { const p = cam.at(X(T.eye[0]), T.eye[1] * 5, 0.8); rays(G, p[0], p[1], F / FPS * 0.4, 0.34 * flick, 1500, c.join()); glow(G, p[0], p[1], 260, 0.75 * flick, '220,232,255'); }
-    const touch = ss(f, TOUCH, TOUCH + 4) * (1 - ss(f, TOUCH + 22, TOUCH + 28)), close = ss(f, TOUCH + 32, TOUCH + 44); const arm = (i, side) => { let d = 0, e = 0; for (const [at, who] of EAT) { if (who !== i && who !== 2) continue; const t = f - at; if (who === 2) d = Math.max(d, ss(t, 0, 6) * (1 - ss(t, 30, 37))); else { d = Math.max(d, ss(t, -4, 1) * (1 - ss(t, 4, 9))); e = Math.max(e, ss(t, 4, 10) * (1 - ss(t, 15, 21))); } } const s = blend(POSE.sit, { [side]: dip }, d, i ? 'woman' : 'man'); return blend(s, { [side]: bite }, e, i ? 'woman' : 'man'); }, chew = i => EAT.some(([at, who]) => who === i && f >= at + 13 && f < at + 27), bit = i => EAT.some(([at, who]) => who === i && f >= at + 9 && f < at + 13);
+    const touch = ss(f, TOUCH, TOUCH + 4) * (1 - ss(f, TOUCH + 22, TOUCH + 28)), close = ss(f, TOUCH + 32, TOUCH + 44); const arm = (i, side) => { let d = 0, e = 0; for (const [at, who] of EAT) { if (who !== i && who !== 2) continue; const t = f - at; if (who === 2) d = Math.max(d, ss(t, 0, 6) * (1 - ss(t, 30, 37))); else { d = Math.max(d, ss(t, -4, 1) * (1 - ss(t, 4, 9))); e = Math.max(e, ss(t, 4, 10) * (1 - ss(t, 15, 21))); } } const who = i ? 'woman' : 'man', s = blend(POSE.sit, { ...POSE.sit, [side]: dip }, d, who); return blend(s, { ...s, [side]: bite }, e, who); }, chew = i => EAT.some(([at, who]) => who === i && f >= at + 13 && f < at + 27), bit = i => EAT.some(([at, who]) => who === i && f >= at + 9 && f < at + 13);
     const watch = { spine: { lean: 1.5 * Math.sin(F * 0.09) }, head: { nod: -3 } }, laugh = f > 22 && f < TOUCH - 4 ? 1 : 0, giggle = q => ({ spine: { bend: 1.6 * laugh * Math.sin(F * 0.62 + q) }, head: { nod: 3 * laugh * Math.sin(F * 0.62 + q) } }), look = d => ({ head: { turn: d * 30 * touch, nod: 5 * touch } });
-    const pm = add(add(add(arm(0, 'armR'), watch), giggle(0)), { ...look(1), yaw: 8 + 6 * touch }), pw = add(add(add(arm(1, 'armL'), watch), giggle(1)), { ...look(-1), yaw: -8 - 6 * touch, spine: { lean: -7 * close }, head: { tilt: -13 * close } }), fc = (i, to) => bit(i) ? { eyes: 'shut', mouth: 'o' } : chew(i) ? { eyes: blink(F, 'open', i), mouth: Math.floor(f / 3) & 1 ? 'smile' : 'normal' } : touch > 0.4 ? { eyes: f < TOUCH + 9 ? 'wide' : f < TOUCH + 15 ? to : 'happy', mouth: f < TOUCH + 9 ? 'o' : 'grin', brows: f < TOUCH + 9 ? 'up' : 'normal' } : { eyes: laugh || close > 0.5 && i ? 'happy' : blink(F, 'open', i), mouth: laugh ? 'laugh' : 'smile' };
-    const L0 = { rim: { d: [0, -1], c: [210, 200, 255], k: 0.4 }, light: [...c, 0.13 * flick] }, figs = [{ model: m, x: C - 41, y: 432, pose: pm, face: man({ ...fc(0, 'right'), ...(fc(0).mouth === 'normal' ? { mouth: 'flat' } : {}) }), z: 0, ...L0 }, { model: w, x: C + 41, y: 436, pose: pw, face: belle({ ...fc(1, 'left'), blush: f > TOUCH + 4 ? 1 : 0 }), z: -6, ...L0 }]; put(cam, st, figs);
-    const g = top.clear(), left = f < TOUCH ? 0 : f < 84 ? 1 : 2; g.drawImage(pc[left], C - 20, 286); g.drawImage(T.front, 0, 0); cam.put(top.cv, { ...wide, d: 1.03 }); const q = fx.clear(); if (f > TOUCH + 8) hearts(q, C, 236, f - TOUCH - 8, { n: 9, w: 22, up: 1.9 }); cam.put(fx.cv, wide);
+    const pm = add(add(add({ ...arm(0, 'armR'), ...legs(4) }, watch), giggle(0)), { ...look(1), yaw: 8 + 6 * touch }), pw = add(add(add({ ...arm(1, 'armL'), ...legs(0) }, watch), giggle(1)), { ...look(-1), yaw: -8 - 6 * touch, spine: { lean: -7 * close }, head: { tilt: -13 * close } }), fc = (i, to) => bit(i) ? { eyes: 'shut', mouth: 'o' } : chew(i) ? { eyes: blink(F, 'open', i), mouth: Math.floor(f / 3) & 1 ? 'smile' : 'normal' } : touch > 0.4 ? { eyes: f < TOUCH + 9 ? 'wide' : f < TOUCH + 15 ? to : 'happy', mouth: f < TOUCH + 9 ? 'o' : 'grin', brows: f < TOUCH + 9 ? 'up' : 'normal' } : { eyes: laugh || close > 0.5 && i ? 'happy' : blink(F, 'open', i), mouth: laugh ? 'laugh' : 'smile' };
+    const L0 = { rim: { d: [0, -1], c: [210, 200, 255], k: 0.4 }, light: [...c, 0.13 * flick] }, figs = [{ model: m, x: C - SEATS, y: 360, k: 0.9, pose: pm, face: man({ ...fc(0, 'right'), ...(fc(0).mouth === 'normal' ? { mouth: 'flat' } : {}) }), z: 0, ...L0 }, { model: w, x: C + SEATS, y: 360, k: 0.9, pose: pw, face: belle({ ...fc(1, 'left'), blush: f > TOUCH + 4 ? 1 : 0 }), z: -6, ...L0 }]; put(cam, st, figs);
+    const g = top.clear(), left = f < TOUCH ? 0 : f < 84 ? 1 : 2; g.drawImage(T.front, 0, 0); g.drawImage(pc[left], C - 20, REST - 45); cam.put(top.cv, wide); const q = fx.clear(); if (f > TOUCH + 8) hearts(q, C, 236, f - TOUCH - 8, { n: 9, w: 22, up: 1.9 }); cam.put(fx.cv, wide);
     grade(G, `rgb(${c.join()})`, 0.2 * flick); motes(G, F / FPS, [60, 420, 1020, 1300], 34, '220,226,255', 1); bloom(G, 0.42); vignette(G, 0.5, '10,6,26');
     const min = 1140 + 180 * day, temp = Math.round(lerp(16, 10, EASE.io(day))), hh = `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.floor(min % 60 / 5) * 5).padStart(2, '0')}`; chip(G, { x: 540, y: 226, kind: 'moon', temp: `+${temp}°`, time: hh, cell: 5.2, t: f - 2, pulse: bump(f, DAY_END - 4, DAY_END + 6) });
     caption(G, [['კინო,', 5, '#fff3d6'], ['პოპკორნი…', 11]], { y: 402, size: 108, t: f, out: TOUCH + 4 }); caption(G, [['დრო', TOUCH + 22], ['კი', TOUCH + 25], ['გაფრინდა!', TOUCH + 29, PAL.sun]], { y: 402, size: 108, t: f }); cut(G, f + 5, 124, -1);
@@ -117,11 +118,20 @@ async function brave() {
 const sorry = async () => { const w = await she('wDateJ'); return regret({ look: 'dateTee', cinema: true, dream: (await clothes()).dateKnit[0], size: 118, words: [['ნეტა', 8], ['სვიტერიც', 12, PAL.sun], '\n', ['ჩამეცვა!', 17]], back: L => [{ model: w, pose: { ...snug, yaw: -16 }, x: C + 66, y: FY + 10, face: belle({ eyes: 'happy', mouth: 'smile', blush: 1 }), ...L }] }); };
 const again = () => askAgain({ look: 'dateTee', when: 'დეითზე…' });
 const hours = () => forecast({ now: '+20°,' });
-const layers = () => advice({ item: 1, words: [['სვიტერიც', CARD_, PAL.sun], ['ჩაიცვი!', CARD_ + 5]] }), CARD_ = 85;
-const pick = () => wearIt({ bare: 'dateTee', full: 'dateZip', temp: '+20°', time: '16:00', words: [['ესეც', 17], ['მეყოფა!', 22, PAL.sun]] });
+const layers = () => advice({ item: 1, words: [['სვიტერიც', CARD, PAL.sun], ['ჩაიცვი!', CARD + 5]], then: [['მოსაცმელს', LEND, PAL.sun], ['თუ', LEND + 4], ['ათხოვებ,', LEND + 6], '\n', ['შენ', LEND + 14], ['არ', LEND + 16], ['შეგცივდება!', LEND + 18, '#8fd0ff']] });
+// 10. „სად მიდიხარ?“ თითი „პაემანს“ აჭერს (საიტის ნამდვილი არჩევანი)
+async function where() {
+  const S = await phoneSet(), ui = await pics('c', 110), R = await rects(), q = 117 / 390, x = 31 + (R.chip[0] + R.chip[2] / 2) * q, y = 84 + (R.chip[1] + R.chip[3] / 2) * q;
+  return { step() {}, draw(G, f, F) {
+    const on = soft(f, 14, 32), cam = new Cam(G, { z: 1.34 + 0.12 * on, x: 26 - 6 * on, y: -60 * on, cx: 520, cy: 700 }); drawPhone(cam, S, ui[Math.min(109, Math.floor(f * 2))], { lift: 3 * Math.sin(F * 0.16) });
+    const a = ramp(f, CHOOSE - 12, CHOOSE - 1), tp = bump(f, CHOOSE - 2, CHOOSE + 5), away = EASE.in(ramp(f, CHOOSE + 6, CHOOSE + 18)); mark(cam, grown(R.chip, 4), f - CHOOSE - 3); if (a > 0 && away < 1) cam.put(finger(S.w, S.h, { x: x + 4 + 50 * (1 - EASE.out(a)) + 60 * away, y: y + 4 + 120 * (1 - EASE.out(a)) - 3 * tp + 150 * away, k: 0.95, hot: 0.2, press: tp }), { n: 6 });
+    fingers(cam, S); bloom(G, 0.18); vignette(G, 0.4); caption(G, [['სად', 7], ['მიდიხარ?', 11]], { y: 300, size: 120, t: f, out: CHOOSE - 1 }); caption(G, [['პაემანზე!', CHOOSE + 2, PAL.sun]], { y: 300, size: 134, t: f });
+  } };
+}
+const pick = () => wearIt({ bare: 'dateTee', full: 'dateZip', temp: '+20°', time: '16:00', words: [['ასე', 17], ['წავალ!', 22, PAL.sun]] });
 const dressed = () => wearIt({ bare: 'dateKnit', full: 'dateFull', temp: '+20°', time: '16:00' });
 
-// 13. მეორე დეითი: ისევ აძლევს მოსაცმელს, თვითონ კი სვიტერშია და თბილა
+// 14. მეორე დეითი: ისევ აძლევს მოსაცმელს, თვითონ კი სვიტერშია და თბილა
 async function evening() {
   const S = await sceneOf(1, true), full = await he('dateFull'), knit = await he('dateKnit'), w = await she(), wj = await she('wDateJ'), jk = await jacket(), G2 = GIVE2, D = GIVE2 + FLY;
   return { step: S.step, draw(G, f, F) {
@@ -136,11 +146,11 @@ async function evening() {
   } };
 }
 
-// 14. ლოგო: ის სვიტერშია, გოგო მის მოსაცმელშია
+// 15. ლოგო: ის სვიტერშია, გოგო მის მოსაცმელშია
 async function finale() {
   const m = await he('dateKnit'), w = await she('wDateJ'), scene = nightView([{ model: m, x: -38, y: 0, r: 28, pose: P.waveL, arms: { armL: -1 }, face: man }, { model: w, who: 'woman', x: 38, y: -2, r: 25, pose: P.waveR, arms: { armR: 1 }, face: q => belle({ ...q, blush: 1 }) }], true);
   return ending({ scene, guests: [m, w, 'woman', q => belle({ ...q, blush: 1 })] });
 }
 
-export const SHOTS = Object.entries({ text, her: answer, pick, movie, exit, brave, regret: sorry, ask: again, forecast: hours, tap, advice: layers, ready: dressed, evening, end: finale }).map(([name, shot]) => [START[name] * BEAT, shot]);
+export const SHOTS = Object.entries({ text, her: answer, pick, movie, exit, brave, regret: sorry, ask: again, forecast: hours, where, tap, advice: layers, ready: dressed, evening, end: finale }).map(([name, shot]) => [START[name] * BEAT, shot]);
 export const frame = player(SHOTS);

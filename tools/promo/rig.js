@@ -40,7 +40,7 @@ export async function makeModel(name, items, extra = {}) {
   caps(cl); slim(name, cl); fluff(cl, gs); const n0 = cl.n, X = [];
   const put = (q, n, o) => { cl.push(0, q[0], q[2], n[0], n[1], n[2], o.mat ?? MAT.SKIN, o.part, o.lid ?? 1, true, o.ao ?? 1, o.c || 0, o.c || 0); X.push([q[1], o.b, o.b2 ?? o.b, o.w || 0]); };
   hands(put, name); if (extra.hat) hat(put); if (extra.scarf) scarf(put, frontOf(cl)); if (extra.phone) phone(put);
-  const m = rigged(name, cl, gs, arts, n0, extra.hat); X.forEach(([y, a, b, w], i) => { m.Y[n0 + i] = y; m.b0[n0 + i] = a; m.b1[n0 + i] = b; m.w1[n0 + i] = w; });
+  const m = rigged(name, cl, gs, arts, n0, extra.hat, extra.sit); X.forEach(([y, a, b, w], i) => { m.Y[n0 + i] = y; m.b0[n0 + i] = a; m.b1[n0 + i] = b; m.w1[n0 + i] = w; });
   return m;
 }
 
@@ -95,7 +95,7 @@ function caps(cl) {
     for (let q = 0.94; q > 0; q -= 0.07) for (const i of list) cl.push(r, X + (f.x[i] - X) * q, Z + (f.z[i] - Z) * q, 0, down ? 1 : -1, 0, cl.mat[i], cl.part[i], cl.lid[i], true, down ? 0.92 : f.ao[i], cl.mat[i] === MAT.CLOTH ? cl.c2[i] : 0, cl.c2[i], f.bias[i]);
   }
 }
-function rigged(name, cl, gs, arts, n0, hatOn) {
+function rigged(name, cl, gs, arts, n0, hatOn, sit) { // sit: მჯდომარე ფიგურა, კაბა ბარძაყებსა და მუხლებს მიჰყვება
   const n = cl.n, f = cl.f, b0 = new Uint8Array(n), b1 = new Uint8Array(n), w1 = new Float32Array(n), Y = new Float32Array(n), art = new Int32Array(n), part = cl.part.slice(0, n), J = JOINTS[name];
   const [ky, ay] = [J.knee[1], J.ankle[1]];
   const top = gs.some(g => (g.cat === 'top' || g.cat === 'dress') && !g.open), bot = gs.find(g => g.cat === 'bottom' || g.skirt); // ქსოვილის ქვეშ სხეული არ იხატება (მოძრაობისას გამოჩნდებოდა)
@@ -123,7 +123,9 @@ function rigged(name, cl, gs, arts, n0, hatOn) {
     else if (g && g.cat === 'bottom' && !g.skirt) { // შარვლის ტოტები ცალ-ცალკე მოძრაობს
       if (y < 100) set(B.PELVIS, T, smooth(79, 95, y)); else leg();
       if (y > 88) part[i] = L ? PART.LEG_L : PART.LEG_R;
-    } else if (y > 78) set(B.PELVIS, T, (g && g.skirt ? 0.75 : 0.6) * smooth(80, 118, y) * smooth(1, 13, Math.abs(x))); // კალთა, პალტოს ბოლო
+    } else if (sit && g && g.skirt && y > 78) { if (f.z[i] < 8 && y > 92) { part[i] = GONE; continue; } if (y < 112) set(B.PELVIS, T, smooth(79, 95, y)); else set(T, SH, smooth(ky - 14, ky + 2, y)); } // უკანა ნახევარი სავარძელზეა
+   
+    else if (y > 78) set(B.PELVIS, T, (g && g.skirt ? 0.75 : 0.6) * smooth(80, 118, y) * smooth(1, 13, Math.abs(x))); // კალთა, პალტოს ბოლო
     else set(B.SPINE, B.PELVIS, smooth(J.waist[1] - 14, J.waist[1] + 14, y));
   }
   cuffs(cl, part, Y, n0);

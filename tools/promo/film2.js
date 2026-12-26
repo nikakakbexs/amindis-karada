@@ -207,7 +207,7 @@ async function advice(o = {}) {
   return { step() {}, draw(G, f, F) {
     const see = soft(f, CARD - 8, CARD + 12), read = soft(f, CARD + 14, CARD + 34), cam = new Cam(G, { z: 1.02 + 0.1 * soft(f, 0, 44) - 0.1 * soft(f, 46, 64) + 0.24 * see, x: -40 * see * (1 - read), y: 40 * see + 80 * read, cx: 530, cy: 1000 }), lift = 3 * Math.sin(F * 0.16); drawPhone(cam, S, ui[clamp(Math.floor(at(f)), 0, 149)], { lift });
     mark(cam, grown(R.items[o.item || 0], 2), f - CARD, { tick: 1 }); mark(cam, grown(R.reason, 7), f - CARD - 17); fingers(cam, S); flash(G, 0.3 * Math.exp(-f * 0.5), '#fff6d8'); bloom(G, 0.18 + 0.2 * bump(f, 30, 58)); vignette(G, 0.4);
-    caption(G, [['გარდარი', 4, PAL.sun], ['გირჩევს:', 8]], { y: 300, size: 112, t: f, out: CARD - 3 }); caption(G, o.words || [['მოსაცმელიც', CARD, PAL.sun], ['წაიღე!', CARD + 5]], { y: 300, size: 110, t: f });
+    caption(G, [['გარდარი', 4, PAL.sun], ['გირჩევს:', 8]], { y: 300, size: 112, t: f, out: CARD - 3 }); caption(G, o.words || [['მოსაცმელიც', CARD, PAL.sun], ['წაიღე!', CARD + 5]], { y: 300, size: 110, t: f, out: o.then ? o.then[0][1] - 2 : 1e9 }); if (o.then) caption(G, o.then, { y: 236, size: 92, t: f });
   } };
 }
 
@@ -258,4 +258,4 @@ export const SHOTS = Object.entries({ invite, stroll, feast, exit: nightExit, re
 export const frame = player(SHOTS);
 
 // მესამე ვიდეოსთვის (film3.js)
-export { ROOM, nightView, cells, ST, C, FY, wide, blink, he, POSE, whip, cut, bubble, press, chamber, roomSky, sceneOf, wind, stride, breaths, sign, NRIM, NLIGHT, regret, askAgain, forecast, advice, wearIt };
+export { rects, grown, ROOM, nightView, cells, ST, C, FY, wide, blink, he, POSE, whip, cut, bubble, press, chamber, roomSky, sceneOf, wind, stride, breaths, sign, NRIM, NLIGHT, regret, askAgain, forecast, advice, wearIt };

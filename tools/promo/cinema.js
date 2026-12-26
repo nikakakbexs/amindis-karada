@@ -12,20 +12,26 @@ function chair(b, cx, y0, w, y1, dim = 1) {
     b.set(x, y, (rim ? INK : seam ? SEAT[0] : tone(SEAT, t + (fbm(x / 5, y / 5, 3, 2) - 0.5) * 0.16, x, y)).map(c => c * dim));
   }
 }
+// სკამი: ბალიში, მის ქვეშ ჩრდილი. სახელური ცალკეა (წინ იხატება)
+function cushion(b, cx, y0, w, dim = 1) {
+  const h = w / 2; for (let y = y0; y < y0 + 44; y++) for (let x = Math.round(cx - h); x < Math.round(cx + h); x++) { const u = (x + 0.5 - cx) / h, v = y - y0, k = v < 6 ? Math.sqrt(1 - ((6 - v) / 6) ** 2) : 1, a = Math.abs(u) / (1 - (1 - k) * 0.12); if (a > (v > 27 ? 0.9 : 1)) continue; b.set(x, y, (v > 27 ? mix(SEAT[0], INK, Math.min(1, 0.55 + (v - 27) / 30)) : a > 1 - 2 / h || v < 1 || v === 27 ? INK : tone(SEAT, (v < 9 ? 0.86 : 0.62) - u * 0.14 - v / 90 + (fbm(x / 5, y / 4, 6, 2) - 0.5) * 0.16, x, y)).map(c => c * dim)); }
+}
+const armrest = (b, cx, y0) => { for (let y = y0; y < 330; y++) for (let x = -7; x < 7; x++) { const v = y - y0, edge = x === -7 || x === 6 || v === 0 || v === 9; if (v > 9 && (x < -5 || x > 4)) continue; b.set(cx + x, y, edge || (v > 9 && (x === -5 || x === 4)) ? INK : v < 9 ? tone(pal(['#241a24', '#3a2a36', '#54404c', '#76606a']), 0.8 - v * 0.05 - x * 0.03, cx + x, y) : tone(SEAT, 0.3 - (v - 9) / 160, cx + x, y)); } };
+export const SEATS = 41, REST = 283; // SEATS: სავარძლის შუა ეკრანის შუიდან; REST: სახელურის ზედა კიდე: აქ დგას პოპკორნი
 export function buildHall(W = 256, H = 384, cx = 128) {
   const b = new Bmp(W, H), em = new Float32Array(W * H), X = v => cx + v, box = (x0, y0, x1, y1, f, e = 0) => { for (let y = Math.max(0, Math.round(y0)); y < Math.min(H, Math.round(y1)); y++) for (let x = Math.max(0, Math.round(x0)); x < Math.min(W, Math.round(x1)); x++) { const c = f(x, y, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); if (c) { b.set(x, y, c); em[y * W + x] = e; } } };
   box(0, 0, W, H, (x, y) => { const s = ((x - cx + 520) % 26) / 26; return tone(WALL, 0.42 + 0.22 * Math.sin(s * Math.PI) - (s < 0.05 ? 0.4 : 0) + (fbm(x / 3, y / 24, 4, 2) - 0.5) * 0.2, x, y); }); // ქსოვილის პანელები
-  box(0, 150, W, 155, (x, y, u, v) => (v > 0.8 ? INK : tone(GOLD, 0.6 - v * 0.6, x, y)));
+  box(0, 146, W, 151, (x, y, u, v) => (v > 0.8 ? INK : tone(GOLD, 0.6 - v * 0.6, x, y)));
   const lamps = []; for (const v of [-103, 103]) { const lx = X(v); for (let j = 0; j < 26; j++) { const w = 9 - Math.abs(j - 6) * 0.42; box(lx - w, 104 + j, lx + w, 105 + j, (x, y, u) => (u < 0.12 || u > 0.9 ? INK : mix(HOT, hex('#f0a040'), j / 26)), 1); } box(lx - 4, 129, lx + 4, 134, () => GOLD[1]); lamps.push([lx, 112, 46, 0.7]); } // კედლის ლამპები
   const eye = [X(0), 118]; box(X(-22), 106, X(22), 131, (x, y, u, v) => (u < 0.04 || u > 0.95 || v < 0.06 || v > 0.93 ? INK : u < 0.1 || u > 0.9 || v < 0.15 || v > 0.84 ? tone(GOLD, 0.7 - v * 0.4, x, y) : hex('#120c1e'))); // პროექტორის სარკმელი
   for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const d = Math.hypot(x, y); if (d < 6.4) { b.set(eye[0] + x, eye[1] + y, d < 4.6 ? HOT : hex('#c9d8ff')); em[(eye[1] + y) * W + eye[0] + x] = 1; } } lamps.push([...eye, 60, 0.6]);
-  for (const [y, w, n, dim, seed] of [[190, 34, 9, 0.5, 1], [212, 42, 7, 0.66, 2]]) for (let i = 0; i < n; i++) { const sx = cx + (i - (n - 1) / 2) * (w + 2); chair(b, sx, y, w, H, dim); // უკანა რიგები და მაყურებლები
+  for (const [y, w, n, dim, seed] of [[172, 34, 9, 0.5, 1], [192, 42, 7, 0.66, 2]]) for (let i = 0; i < n; i++) { const sx = cx + (i - (n - 1) / 2) * (w + 2); chair(b, sx, y, w, H, dim); // უკანა რიგები და მაყურებლები
     if (hash(i, seed, 5) > 0.42 && Math.abs(sx - cx) > 14) { const r = w * 0.23, hy = y - r * 0.1, sk = hex(SKINS[Math.floor(hash(i, seed, 1) * 4)]), hr = hex(HAIRS[Math.floor(hash(i, seed, 2) * 4)]), tee = hex(['#36506e', '#6a4a7a', '#3f6a58', '#8a6a3a'][Math.floor(hash(i, seed, 3) * 4)]), dk = c => c.map(v => v * dim * 0.95);
       box(sx - r * 1.7, hy + r * 1.2, sx + r * 1.7, hy + r * 5, (x, yy, u, v) => (Math.abs(u - 0.5) > 0.5 - 0.25 * Math.max(0, 0.2 - v) / 0.2 ? null : u < 0.05 || u > 0.94 ? INK : dk(tee))); box(sx - r - 1, hy - r * 1.35, sx + r + 1, hy + r * 1.35, (x, yy, u, v) => { const d = Math.hypot((u - 0.5) * 2, (v - 0.5) * 2); return d > 1 ? null : d > 0.86 ? INK : v < 0.36 + 0.1 * Math.abs(u - 0.5) ? dk(hr) : Math.abs(v - 0.54) < 0.05 && Math.abs(Math.abs(u - 0.5) - 0.2) < 0.06 ? INK : (v > 0.76 && v < 0.82 && Math.abs(u - 0.5) < 0.13) || (v > 0.69 && v < 0.77 && Math.abs(Math.abs(u - 0.5) - 0.17) < 0.045) ? hex('#5a2430') : dk(sk); }); } }
-  for (const v of [-42, 42]) chair(b, X(v), 232, 80, H, 0.95); for (const v of [-124, 124]) chair(b, X(v), 232, 80, H, 0.85);
-  const front = new Bmp(W, H); for (const v of [-88, 0, 88]) chair(front, X(v), 330, 86, H, 0.8);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, k = 1 - 0.35 * smooth(330, 384, y); if (front.d[i + 3]) for (let c = 0; c < 3; c++) front.d[i + c] *= k; }
-  return { cv: relight(b, em, [...lamps, [cx, 260, 150, 0.5]], [0.62, 0.6, 0.78], [8, 6, 18]).canvas(), front: front.canvas(), eye, lamps, W, H };
+  box(0, 304, W, H, (x, y) => { const p = (y - 280) / 104, u = (x - cx) / (0.5 + p), z = 40 / (p + 0.2), m = Math.abs(((u % 30) + 30) % 30 - 15) / 15 + Math.abs(((z % 12) + 12) % 12 - 6) / 6; return tone(pal(['#170e22', '#25172f', '#38213f', '#5a2f4c', '#8a4a58']), 0.3 + (Math.abs(m - 0.9) < 0.16 ? 0.3 : 0) + 0.12 * p + (fbm(x / 4, y / 3, 9, 2) - 0.5) * 0.15, x, y); }); // ხალიჩა
+  for (const v of [-SEATS, SEATS, -3 * SEATS, 3 * SEATS]) { const dim = Math.abs(v) > SEATS ? 0.8 : 0.95; chair(b, X(v), 212, SEATS * 2 - 4, 290, dim * 0.68); cushion(b, X(v), 276, SEATS * 2 - 8, dim); }
+  const front = new Bmp(W, H); for (const v of [-2, 0, 2]) armrest(front, X(v * SEATS), REST);
+  return { cv: relight(b, em, [...lamps, [cx, 270, 160, 0.6]], [0.62, 0.6, 0.78], [8, 6, 18]).canvas(), front: front.canvas(), eye, lamps, W, H };
 }
 // ზოლიანი ვედრო პოპკორნით; k: რამდენი დარჩა
 export function popcorn(k = 1) {
