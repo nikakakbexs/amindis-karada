@@ -124,7 +124,6 @@ function rigged(name, cl, gs, arts, n0, hatOn, sit) { // sit: მჯდომა
       if (y < 100) set(B.PELVIS, T, smooth(79, 95, y)); else leg();
       if (y > 88) part[i] = L ? PART.LEG_L : PART.LEG_R;
     } else if (sit && g && g.skirt && y > 78) { if (f.z[i] < 8 && y > 92) { part[i] = GONE; continue; } if (y < 112) set(B.PELVIS, T, smooth(79, 95, y)); else set(T, SH, smooth(ky - 14, ky + 2, y)); } // უკანა ნახევარი სავარძელზეა
-   
     else if (y > 78) set(B.PELVIS, T, (g && g.skirt ? 0.75 : 0.6) * smooth(80, 118, y) * smooth(1, 13, Math.abs(x))); // კალთა, პალტოს ბოლო
     else set(B.SPINE, B.PELVIS, smooth(J.waist[1] - 14, J.waist[1] + 14, y));
   }
