@@ -80,7 +80,14 @@ export function face(name, { eyes = 'open', brows = 'normal', mouth = 'normal' }
 
 // მეგობარი (film2.js): იგივე სახე წვერით და სათვალით; თმის ფერებიც სხვაა (model.ramps)
 export const BEARD = [[70, 34, 18], [104, 52, 26], [142, 76, 38], [178, 104, 56], [204, 134, 80]];
-const palFaces = new Map();
+export const RAVEN = [[16, 14, 22], [28, 25, 36], [44, 40, 54], [64, 60, 78], [92, 90, 112]]; // მეორე მეგობარი: შავი თმა, ულვაში და სქელი წარბები
+const palFaces = new Map(), pal2Faces = new Map();
+export function pal2Face(o) {
+  const base = face('man', o); if (pal2Faces.has(base)) return pal2Faces.get(base); const m = new Map(), put = (x, y, n) => { const c = RAVEN[n]; m.set(y * MW + x, ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0); };
+  for (let y = 26; y < 29; y++) for (let x = 36; x < 51; x++) { const u = Math.abs(x - 43); if (u < (y === 26 ? 4 : y === 27 ? 6 : 7) && !(y === 26 && u < 1) && !(y === 28 && u < 2)) put(x, y, (x + y) % 3 ? 1 : 2); }
+  for (const [k, v] of base) if (!m.has(k)) m.set(k, v);
+  pal2Faces.set(base, m); return m;
+}
 export function palFace(o) {
   const base = face('man', o); if (palFaces.has(base)) return palFaces.get(base); const m = new Map(), full = (x, y, c) => m.set(y * MW + x, ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0);
   for (let y = 24; y < 40; y++) for (let x = 28; x < 59; x++) { const u = Math.abs(x - 43), cheek = y > 24 + (u < 13 ? (13 - u) * 0.62 : 0), lip = y > 26 && y < 29 && u < 7; if ((cheek && !(u < 5 && y < 34)) || lip) full(x, y, BEARD[Math.max(0, Math.min(4, Math.round(2.2 - (x - 43) / 9 + ((x * 7 + y * 5) % 3 - 1) * 0.7)))]); }
