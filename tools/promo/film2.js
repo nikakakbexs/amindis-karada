@@ -52,8 +52,9 @@ function bubble(G, { x, y, text, t, out = 1e9, side = -1, c = '#fffaf0', ink = I
 const press = (G, x, y, r, q = 124) => { if (r < 0 || r >= 9) return; const s = q + 11 * r; G.save(); G.globalAlpha = 0.85 * (1 - r / 9); G.lineWidth = 12 - r; G.strokeStyle = '#fff6cf'; G.beginPath(); G.roundRect(x - s, y - s, 2 * s, 2 * s, s * 0.5); G.stroke(); G.restore(); };
 
 // ---------- ოთახი შუადღეს: გარდერობში მოსაცმელი ჰკიდია ----------
+const ROOM = { clock: 13.05 }; // film3.js სხვა საათს აყენებს
 const chamber = () => memo('chamber', async () => {
-  const room = buildRoom(256, 384, { cx: 128, clock: 13.05, sun: 1 }), it = await clothes(), st = new Stage(ST, 384), [bg, g] = mk(256, 384), sh = cells(), fx = cells();
+  const room = buildRoom(256, 384, { cx: 128, clock: ROOM.clock, sun: 1 }), it = await clothes(), st = new Stage(ST, 384), [bg, g] = mk(256, 384), sh = cells(), fx = cells();
   const cl = await Closet.make({ hang: [{ it: it.summer[0], x: -62, z: 8.5, phi: 50, side: -1, d: 1.7, blur: 3.5, id: 'tee' }, { it: it.cosy[0], x: 92, z: 7.2, phi: 34, side: -1, d: 1.4, blur: 0.6, dark: 0.1, id: 'zip' }, { it: it.autumn[0], x: 1096, z: 7, phi: 58, side: 1, d: 1.4, dark: 0.32, id: 'coat' }, { it: it.winter[0], x: 1166, z: 8.5, phi: 46, side: 1, d: 1.7, blur: 3.5, id: 'red' }] });
   return { st, room, sh, fx, cl, begin(cam, L, F, cat = {}) { g.drawImage(L.back, room.win.x0 - 6, room.win.y0 - 20); g.drawImage(L.front, room.win.x0 - 6, room.win.y0 - 20); g.drawImage(room.cv, 0, 0); drawCat(g, room.X(78), room.sill, F / FPS, cat); g.drawImage(room.front, 0, 0); cam.put(bg, { x: -100, d: 0.72 }); grade(cam.G, '#ffb84d', 0.17); beam(cam.G, 'n', [[640, 380], [1010, 380], [740, 1900], [60, 1900]], '255,226,150', 0.4, F / FPS); },
     end(cam, F, o = {}) { motes(cam.G, F / FPS, [260, 420, 960, 1800], 30, '255,240,190', 1); cl.draw(cam, F / FPS, o); bloom(cam.G, 0.34); vignette(cam.G, 0.46); }, rim: { d: [0.8, -0.45], c: [255, 236, 180], k: 0.55 } };
@@ -77,14 +78,14 @@ async function invite() {
 }
 
 // ---------- ქუჩა ----------
-const streets = () => memo('street', () => buildStreet(256, 384, { cx: 128 }));
+const streets = cinema => memo('street' + (cinema ? 3 : ''), () => ({ ...buildStreet(256, 384, { cx: 128, cinema }), word: cinema ? 'კინო' : 'სახინკლე', paint: cinema ? [[84, 24, 40], [150, 48, 64], [110, 34, 50]] : [[20, 63, 70], [45, 118, 120], [30, 90, 96]] }));
 const outside = night => world({ kind: night ? 'partly' : 'clear', temp: night ? 11 : 25, wind: night ? 12 : 6, W: 283, H: 503, phase: night ? 'night' : 'day', sunAt: { x: 172, y: 86 } });
 // აბრა: გლუვი შრიფტით
-function sign(cam, s, d, night) { const G = cam.G, { x0, x1, y0, y1 } = s.board, X = v => wide.x + v * 5; cam.set(d); G.font = '900 60px Gardari'; G.textAlign = 'center'; G.textBaseline = 'alphabetic'; G.fillStyle = night ? '#ffe2a0' : '#fbeecb'; if (night) { G.shadowColor = 'rgba(255,190,90,.9)'; G.shadowBlur = 26; } G.fillText('სახინკლე', X((x0 + x1) / 2), (y0 + y1) / 2 * 5 + 19); G.shadowBlur = 0; cam.reset(); }
+function sign(cam, s, d, night) { const G = cam.G, { x0, x1, y0, y1 } = s.board, X = v => wide.x + v * 5; cam.set(d); G.font = '900 60px Gardari'; G.textAlign = 'center'; G.textBaseline = 'alphabetic'; G.fillStyle = night ? '#ffe2a0' : '#fbeecb'; if (night) { G.shadowColor = 'rgba(255,190,90,.9)'; G.shadowBlur = 26; } G.fillText(s.word, X((x0 + x1) / 2), (y0 + y1) / 2 * 5 + 19); G.shadowBlur = 0; cam.reset(); }
 // კარი: open 0..1; ფრთა გარეთ იღება
-function leaf(g, s, open, night) { const { x0, x1, y0, y1 } = s.door, w = x1 - x0, k = Math.cos(open * 1.75), lw = Math.max(1, Math.round(Math.abs(k) * w)), dir = k < 0 ? -1 : 1; for (let i = 0; i < lw; i++) { const u = i / lw, x = x0 + dir * i, ext = Math.round((1 - Math.abs(k)) * 7 * u), pane = u > 0.2 && u < 0.8, l = (night ? 0.62 : 0.95) * (0.65 + 0.35 * Math.abs(k)); const C1 = u < 0.06 || u > 0.94 ? [20, 63, 70] : [45, 118, 120]; g.fillStyle = `rgb(${C1.map(v => v * l | 0)})`; g.fillRect(x, y0 - ext, 1, y1 - y0 + ext * 2); if (pane) { g.fillStyle = night ? (Math.abs(k) > 0.05 && dir > 0 ? '#e9a94e' : '#5b4a3c') : '#a9c6cc'; g.fillRect(x, y0 + 14, 1, 62); g.fillStyle = `rgb(${[30, 90, 96].map(v => v * l | 0)})`; g.fillRect(x, y0 + 44, 1, 3); g.fillRect(x, y0 + 100, 1, 2); g.fillRect(x, y0 + 156, 1, 2); } if (u > 0.86 && u < 0.92) { g.fillStyle = '#e8b64a'; g.fillRect(x, y0 + 90, 1, 9); } } }
+function leaf(g, s, open, night) { const { x0, x1, y0, y1 } = s.door, w = x1 - x0, k = Math.cos(open * 1.75), lw = Math.max(1, Math.round(Math.abs(k) * w)), dir = k < 0 ? -1 : 1; for (let i = 0; i < lw; i++) { const u = i / lw, x = x0 + dir * i, ext = Math.round((1 - Math.abs(k)) * 7 * u), pane = u > 0.2 && u < 0.8, l = (night ? 0.62 : 0.95) * (0.65 + 0.35 * Math.abs(k)); const C1 = u < 0.06 || u > 0.94 ? s.paint[0] : s.paint[1]; g.fillStyle = `rgb(${C1.map(v => v * l | 0)})`; g.fillRect(x, y0 - ext, 1, y1 - y0 + ext * 2); if (pane) { g.fillStyle = night ? (Math.abs(k) > 0.05 && dir > 0 ? '#e9a94e' : '#5b4a3c') : '#a9c6cc'; g.fillRect(x, y0 + 14, 1, 62); g.fillStyle = `rgb(${s.paint[2].map(v => v * l | 0)})`; g.fillRect(x, y0 + 44, 1, 3); g.fillRect(x, y0 + 100, 1, 2); g.fillRect(x, y0 + 156, 1, 2); } if (u > 0.86 && u < 0.92) { g.fillStyle = '#e8b64a'; g.fillRect(x, y0 + 90, 1, 9); } } }
 const wind = (g, f, k) => { if (k <= 0) return; for (let i = 0; i < 26; i++) { const T = 30 + hash(i, 2) * 26, t = (f * 1.25 + hash(i, 1) * T) % T, x = 270 - t * (7 + hash(i, 3) * 4), y = 90 + hash(i, 4) * 250 + Math.sin(t * 0.32 + i) * 10; if (hash(i, 5) > k) continue; g.fillStyle = ['#d98a3a', '#b85a2a', '#e6b84a', '#7e9a4a'][i % 4]; const a = Math.sin(t * 0.8 + i); g.fillRect(Math.round(x), Math.round(y), Math.abs(a) > 0.4 ? 3 : 2, Math.abs(a) > 0.4 ? 2 : 3); } g.fillStyle = `rgba(226,238,255,${0.3 * k})`; for (let i = 0; i < 7; i++) { const t = (f * 1.6 + i * 9) % 40, x = 270 - t * 9; for (let j = 0; j < 26; j++) g.fillRect(Math.round(x + j), Math.round(110 + i * 36 + Math.sin(j * 0.16 + i) * 3), 1, 1); } };
-const sceneOf = async night => { const s = await streets(), L = outside(night), [bg, g] = mk(256, 384), fr = cells(), sh = cells(), fx = cells(), st = new Stage(ST, 384);
+const sceneOf = async (night, cinema) => { const s = await streets(cinema), L = outside(night), [bg, g] = mk(256, 384), fr = cells(), sh = cells(), fx = cells(), st = new Stage(ST, 384);
   return { s, L, sh, fx, st, step: L.step, back(cam, F, { open = 0, breeze = 0 } = {}) { const G = cam.G; g.clearRect(0, 0, 256, 384); cam.put(L.back, { x: wide.x + 48 * 5, y: -34 * 5, d: 0.4 }); g.drawImage(night ? s.night : s.day, 0, 0); if (open < 1) leaf(g, s, open, night); else leaf(g, s, 1, night); cam.put(bg, { ...wide, d: 0.86 }); sign(cam, s, 0.86, night);
       const q = fr.clear(), spots = garland(q, s.edge + 6, 60, 262, 34, 18 + 3 * breeze * Math.sin(F * 0.3), F / FPS * (1 + breeze), night ? 1 : 0); cam.put(fr.cv, { ...wide, d: 0.9 });
       if (night) { const X = v => wide.x + v * 5; for (const [x, y, r] of s.air) { const a = cam.at(X(x), y * 5, 0.86); glow(G, a[0], a[1], r * 6.4, 0.42 + 0.03 * Math.sin(F * 0.21 + x)); } for (const [x, y, a] of spots) { const p = cam.at(X(x), y * 5, 0.9); glow(G, p[0], p[1], 96, 0.5 * a, '255,214,130'); } if (open > 0) { const d = s.door, a = cam.at(X((d.x0 + d.x1) / 2), d.y0 * 5 + 380, 0.86); glow(G, a[0], a[1], 620, 0.4 * Math.min(1, open)); } } } }; };
@@ -153,10 +154,11 @@ async function nightExit() {
   } };
 }
 
+const friends = async () => [{ model: await pal2(), pose: { ...P.hug, yaw: -20 }, x: C + 84, y: FY + 12, cold: 0.3, face: pal2Face({ eyes: 'squeeze', brows: 'worry', mouth: 'chatter0' }), rim: NRIM, light: NLIGHT }, { model: await pal(), pose: { ...P.hug, yaw: 20 }, x: C - 84, y: FY + 12, cold: 0.3, face: palFace({ eyes: 'squeeze', brows: 'worry', mouth: 'chatter0' }), rim: NRIM, light: NLIGHT }];
 // 5. ახლოდან: კანკალებს და თავის მოსაცმელზე ოცნებობს
-async function regret() {
-  const n = 8, w = 145, h = 240, st = new Stage(w, h), m = await he(), S = await sceneOf(1), [fx, g] = mk(w, h), zip = (await sprite((await clothes()).cosy[0], { hook: true })), pals = new Stage(ST, 384), wo = await pal2(), p2 = await pal(), RUB = 52, SIGH = 84;
-  const [far, fg] = mk(W, H); { const G = fg, c = new Cam(G, {}); for (let i = 0; i < 6; i++) S.step(); G.save(); S.back(c, 0, { open: 1 }); G.restore(); c.put(pals.draw([{ model: wo, pose: { ...P.hug, yaw: -20 }, x: C + 84, y: FY + 12, cold: 0.3, face: pal2Face({ eyes: 'squeeze', brows: 'worry', mouth: 'chatter0' }), rim: NRIM, light: NLIGHT }, { model: p2, pose: { ...P.hug, yaw: 20 }, x: C - 84, y: FY + 12, cold: 0.3, face: palFace({ eyes: 'squeeze', brows: 'worry', mouth: 'chatter0' }), rim: NRIM, light: NLIGHT }]), wide); }
+async function regret(o = {}) {
+  const n = 8, w = 145, h = 240, st = new Stage(w, h), m = await he(o.look), S = await sceneOf(1, o.cinema), [fx, g] = mk(w, h), zip = (await sprite(o.dream || (await clothes()).cosy[0], { hook: true })), pals = new Stage(ST, 384), RUB = 52, SIGH = o.sigh || 84;
+  const [far, fg] = mk(W, H); { const G = fg, c = new Cam(G, {}); for (let i = 0; i < 6; i++) S.step(); G.save(); S.back(c, 0, { open: 1 }); G.restore(); c.put(pals.draw(o.back ? o.back({ rim: NRIM, light: NLIGHT }) : await friends()), wide); }
   const [blur, bg] = mk(W, H); bg.imageSmoothingEnabled = true; bg.filter = 'blur(13px)'; bg.drawImage(far, -W * 0.2, -H * 0.1, W * 1.4, H * 1.4); bg.filter = 'none';
   const hugUp = add(P.hug, { armL: { to: [1, -5, 0] }, armR: { to: [1, -5, 0] }, head: { nod: 2 } }), keys = [[0, hugUp], [RUB, { ...hugUp, armL: POSE.rub, armR: { ...POSE.rub, to: [-2, 24, 24] } }, 9], [SIGH, add(P.hug, { head: { nod: -12, tilt: 5 }, spine: { bend: 3 } }), 9]];
   return { step() {}, draw(G, f, F) {
@@ -168,13 +170,13 @@ async function regret() {
     // ფიქრის ღრუბელი მოსაცმლით
     const t = f - THINK, e = t < 0 ? 0 : EASE.back(ramp(t, 0, 10)) * (1 - ss(f, SIGH, SIGH + 5)); if (e > 0.02) { const cx = 806, cy = 768 + 8 * Math.sin(F * 0.12), puffs = [[0, 0, 128], [-104, 22, 84], [104, 14, 88], [-62, -82, 86], [58, -88, 92], [-54, 92, 80], [62, 88, 84]], dots = [[-150, 190, 34], [-196, 246, 21]]; G.save(); G.translate(cx, cy); G.scale(e, e); for (const [d, c] of [[13, INK], [0, '#f4f8ff']]) { G.fillStyle = c; for (const [x, y, r] of [...puffs, ...dots]) { G.beginPath(); G.arc(x, y + (d ? 4 : 0), r + d, 0, 7); G.fill(); } } G.imageSmoothingEnabled = false; G.rotate(0.06 * Math.sin(F * 0.1)); const s = 2.75; G.drawImage(zip.cv, -zip.cv.width * s / 2, -zip.cv.height * s / 2 - 6, zip.cv.width * s, zip.cv.height * s); G.restore(); glow(G, cx, cy, 300, 0.22 * e, '255,220,140'); }
     if (f > SIGH && f < SIGH + 12) { const q = f - SIGH; G.fillStyle = '#f4f8ff'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28; G.beginPath(); G.arc(806 + Math.cos(a) * (70 + q * 15), 768 + Math.sin(a) * (70 + q * 13), Math.max(0, 26 - q * 2.3), 0, 7); G.fill(); } }
-    bloom(G, 0.4); vignette(G, 0.55, '8,10,40'); caption(G, [['ნეტა', 8], ['თბილად', 12, PAL.sun], '\n', ['ჩამეცვა!', 17]], { y: 316, size: 124, t: f, lead: 1.14, shake: f < SIGH ? 2.4 : 0 }); cut(G, f + 5, 107);
+    bloom(G, 0.4); vignette(G, 0.55, '8,10,40'); caption(G, o.words || [['ნეტა', 8], ['თბილად', 12, PAL.sun], '\n', ['ჩამეცვა!', 17]], { y: 316, size: o.size || 124, t: f, lead: 1.14, shake: f < SIGH ? 2.4 : 0 }); cut(G, f + 5, (o.len || 102) + 5);
   } };
 }
 
 // 6. შემდეგ შეხვედრამდე: „ჰკითხე გარდარს“
-async function askAgain() {
-  const S = await chamber(), L = roomSky(), m = await he('light', { phone: true }), im = await icon(), keys = [[0, P.hips], [9, add(P.idea, { head: { turn: -4 } }), 8], [23, POSE.text, 9]];
+async function askAgain(o = {}) {
+  const S = await chamber(), L = roomSky(), m = await he(o.look || 'light', { phone: true }), im = await icon(), keys = [[0, P.hips], [9, add(P.idea, { head: { turn: -4 } }), 8], [23, POSE.text, 9]];
   return { step: L.step, draw(G, f, F) {
     const zoom = EASE.in(ramp(f, 91, 102)), cam = new Cam(G, { z: 1.04 + 0.05 * soft(f, 8, 50) + 0.19 * soft(f, 36, 92) + 0.75 * zoom, x: 80 * soft(f, 26, 50) * (1 - zoom) - 69 * zoom, y: -46 * zoom, cx: 560, cy: 624 }); S.begin(cam, L, F, { look: 1, blink: f > 20 && f < 24 }); shadow(S.sh.clear(), C, FY, 32, 0.42); cam.put(S.sh.cv, wide);
     const side = ss(f, 34, 40) * (1 - ss(f, 61, 68)), us = ss(f, 61, 68) * (1 - ss(f, 76, 82)), down = ss(f, 76, 82), lift = ss(f, 74, 81) * (1 - ss(f, OPEN - 3, OPEN)), tapK = bump(f, OPEN - 1, OPEN + 6);
@@ -182,7 +184,7 @@ async function askAgain() {
     const fc = f < 9 ? { eyes: 'up', mouth: 'flat', brows: 'up' } : f < 23 ? { eyes: f < 13 ? 'wide' : 'open', mouth: 'grin', brows: 'up' } : f < 34 ? { eyes: 'down', mouth: 'smile' } : { eyes: f < 41 ? 'wide' : f < 62 ? blink(F, 'right') : f < 66 ? 'open' : f < 75 ? 'happy' : f < 79 ? 'open' : 'down', mouth: f < 41 ? 'o' : f < 79 ? 'grin' : 'smile', brows: f < 80 ? 'up' : 'normal' };
     put(cam, S.st, [{ model: m, pose: p, x: C, y: FY, face: face('man', fc), rim: S.rim, hide: f < 23 ? q => q === 14 : null }]); S.end(cam, F, {}); const t = f - ICON, e = EASE.back(ramp(t, 0, 9)), beat = t > BEAT ? Math.exp(-(t % BEAT) * 0.3) : 0, a = cam.at(lerp(585, 846, e), lerp(900, 726, e));
     if (t > -1 && zoom < 0.6) { appIcon(G, im, a[0], a[1], 236 * (1 + 0.05 * beat - 0.2 * bump(f, OPEN - 2, OPEN + 5)), t); press(G, a[0], a[1], f - OPEN); caption(G, [['გარდარი', ICON + 9]], { x: a[0], y: a[1] + 206, size: 60, t: f, max: 330 }); const [c, sg] = memo('st2', () => mk(216, 384)); sg.clearRect(0, 0, 216, 384); [[128, 128], [196, 132], [132, 196], [200, 190], [164, 116]].forEach(([x, y], i) => star(sg, x, y, 8, (t - 4 - i * 2) / 12, i % 2 ? '#ffd84d' : '#fff6cf')); G.imageSmoothingEnabled = false; G.drawImage(c, 0, 0, W, H); }
-    caption(G, [['შემდეგ', 1], ['შეხვედრაზე…', 5, '#bfe6ff']], { y: 400, size: 104, t: f, out: 32 }); caption(G, [['ჰკითხე', 35], ['გარდარს', 38, PAL.sun]], { y: 388, size: 99, t: f, out: 97 }); cut(G, f, 200);
+    caption(G, [['შემდეგ', 1], [o.when || 'შეხვედრაზე…', 5, '#bfe6ff']], { y: 400, size: 104, t: f, out: 32 }); caption(G, [['ჰკითხე', 35], ['გარდარს', 38, PAL.sun]], { y: 388, size: 99, t: f, out: 97 }); cut(G, f, 200);
   } };
 }
 
@@ -190,27 +192,28 @@ async function askAgain() {
 const rects = () => memo('rects', async () => (await fetch('/cap/rects.json')).json());
 const grown = ([x, y, w, h], d) => [x - d, y - d, w + 2 * d, h + 2 * d];
 // 7. ახლა +25°, 22 საათზე კი +10°
-async function forecast() {
+async function forecast(o = {}) {
+  const now = o.now || '+25°,';
   const S = await phoneSet(), ui = await pics('a', 60), R = await rects();
   return { step() {}, draw(G, f, F) {
     const on = soft(f, 8, 26), cam = new Cam(G, { z: 1 + 0.34 * on + 0.05 * soft(f, HOUR, 100), x: 26 * soft(f, HOUR - 4, HOUR + 14), cx: 520, cy: 700 }), lift = 900 * (1 - EASE.back(ramp(f, -3, 10))) + 3 * Math.sin(f * 0.16), tilt = 0.09 * (1 - EASE.out(ramp(f, -2, 12))); drawPhone(cam, S, ui[clamp(Math.floor(f * 0.55), 0, 59)], { lift, tilt });
     if (f < HOUR - 2) mark(cam, grown(R.now, 6), f - 14); mark(cam, grown(R.hour, 5), f - HOUR, { c: '#3f8fe0' }); const a = ramp(f, HOUR - 10, HOUR + 1), tp = bump(f, HOUR - 1, HOUR + 6), away = EASE.in(ramp(f, HOUR + 12, HOUR + 26)); if (a > 0 && away < 1) { const q = 117 / 390, x = 31 + (R.hour[0] + R.hour[2] / 2) * q, y = 84 + (R.hour[1] + R.hour[3]) * q; cam.put(finger(S.w, S.h, { x: x + 4 + 50 * (1 - EASE.out(a)) + 60 * away, y: y + 5 + 130 * (1 - EASE.out(a)) - 3 * tp + 170 * away, k: 0.95, hot: 0.2, press: tp }), { n: 6 }); }
-    fingers(cam, S); bloom(G, 0.18); vignette(G, 0.4); caption(G, [['ახლა', 8], ['+25°,', 12, '#ffb12e']], { y: 300, size: 128, t: f, out: HOUR - 2 }); caption(G, [['საღამოს', HOUR], ['კი', HOUR + 3], ['+10°!', HOUR + 7, '#8fd0ff']], { y: 300, size: 122, t: f });
+    fingers(cam, S); bloom(G, 0.18); vignette(G, 0.4); caption(G, [['ახლა', 8], [now, 12, '#ffb12e']], { y: 300, size: 128, t: f, out: HOUR - 2 }); caption(G, [['საღამოს', HOUR], ['კი', HOUR + 3], ['+10°!', HOUR + 7, '#8fd0ff']], { y: 300, size: 122, t: f });
   } };
 }
 // 9. საიტი კაცუნას აცმევს და ხსნის, რატომ სჭირდება მოსაცმელი
-async function advice() {
+async function advice(o = {}) {
   const S = await phoneSet(), ui = await pics('r', 150), R = await rects(), DROP = 48, at = f => (f < DROP ? lerp(18, R.card, f / DROP) : R.card + (f - DROP) * 1.05);
   return { step() {}, draw(G, f, F) {
     const see = soft(f, CARD - 8, CARD + 12), read = soft(f, CARD + 14, CARD + 34), cam = new Cam(G, { z: 1.02 + 0.1 * soft(f, 0, 44) - 0.1 * soft(f, 46, 64) + 0.24 * see, x: -40 * see * (1 - read), y: 40 * see + 80 * read, cx: 530, cy: 1000 }), lift = 3 * Math.sin(F * 0.16); drawPhone(cam, S, ui[clamp(Math.floor(at(f)), 0, 149)], { lift });
-    mark(cam, grown(R.items[0], 2), f - CARD, { tick: 1 }); mark(cam, grown(R.reason, 7), f - CARD - 17); fingers(cam, S); flash(G, 0.3 * Math.exp(-f * 0.5), '#fff6d8'); bloom(G, 0.18 + 0.2 * bump(f, 30, 58)); vignette(G, 0.4);
-    caption(G, [['გარდარი', 4, PAL.sun], ['გირჩევს:', 8]], { y: 300, size: 112, t: f, out: CARD - 3 }); caption(G, [['მოსაცმელიც', CARD, PAL.sun], ['წაიღე!', CARD + 5]], { y: 300, size: 110, t: f });
+    mark(cam, grown(R.items[o.item || 0], 2), f - CARD, { tick: 1 }); mark(cam, grown(R.reason, 7), f - CARD - 17); fingers(cam, S); flash(G, 0.3 * Math.exp(-f * 0.5), '#fff6d8'); bloom(G, 0.18 + 0.2 * bump(f, 30, 58)); vignette(G, 0.4);
+    caption(G, [['გარდარი', 4, PAL.sun], ['გირჩევს:', 8]], { y: 300, size: 112, t: f, out: CARD - 3 }); caption(G, o.words || [['მოსაცმელიც', CARD, PAL.sun], ['წაიღე!', CARD + 5]], { y: 300, size: 110, t: f });
   } };
 }
 
 // 10. მოსაცმელი გარდერობიდან პირდაპირ მხრებზე მოფრინავს
-async function wearIt() {
-  const S = await chamber(), L = roomSky(), bare = await he(), full = await he('cosy'), s = await sprite((await clothes()).cosy[0], { hook: false }), [big, bg] = mk(s.cv.width * 6, s.cv.height * 6); bg.drawImage(s.cv, 0, 0, big.width, big.height); const ox = (C + s.art.x - 39.5 - s.pad[0] + s.cv.width / 2), oy = FY - 206 + s.art.y - s.pad[1] + s.cv.height / 2;
+async function wearIt(o = {}) {
+  const S = await chamber(), L = roomSky(), bare = await he(o.bare), full = await he(o.full || 'cosy'), s = await sprite((await clothes()).cosy[0], { hook: false }), [big, bg] = mk(s.cv.width * 6, s.cv.height * 6); bg.drawImage(s.cv, 0, 0, big.width, big.height); const ox = (C + s.art.x - 39.5 - s.pad[0] + s.cv.width / 2), oy = FY - 206 + s.art.y - s.pad[1] + s.cv.height / 2;
   return { step: L.step, draw(G, f, F) {
     const t = f - WEAR, hit = t >= 0 ? Math.exp(-t * 0.4) : 0, cam = new Cam(G, { z: 1.07 + 0.03 * hit + 0.04 * soft(f, 20, 68), cx: 540, cy: 900 }); S.begin(cam, L, F, { look: 1, blink: f > 30 && f < 34 }); shadow(S.sh.clear(), C, FY, 32, 0.42); cam.put(S.sh.cv, wide); if (t >= 0) rays(G, 540, 1000, F / FPS * 4, 0.55 * (1 - ramp(t, 0, 18)), 1300);
     const sq = t >= 0 && t < 6 ? Math.sin(t / 6 * Math.PI) * 0.03 : 0, pose = add(add(add(play([[0, P.dress], [WEAR + 9, P.thumb, 9]], f), breathe(F)), hop(t - 12, 9, 9)), { sy: 1 - sq, sx: 1 + sq * 0.8, spine: { lean: 4 * hit } });
@@ -218,7 +221,7 @@ async function wearIt() {
     const g = S.fx.clear(); if (t >= 0) { [[66, 210], [190, 196], [78, 128], [180, 122], [60, 290], [196, 286]].forEach(([a, b], i) => star(g, a, Math.round(b - t * 0.35), 9 + (i % 3) * 4, (t - (i % 4) * 1.5) / 17, i % 2 ? '#ffd84d' : '#fff6cf')); puff(g, C, FY - 1, t - 21, { n: 9, size: 4, life: 10, c: DUST }); } cam.put(S.fx.cv, wide);
     S.end(cam, F, { gone: f >= WEAR - 11 ? ['zip'] : [], kicks: [[(F - f + WEAR - 11) / FPS, 0.12, -1]] });
     for (const [lag, al] of [[2.2, 0.16], [1.1, 0.3], [0, 1]]) { const k = (f - lag - WEAR + 11) / 11; if (k <= 0 || k >= 1) continue; const e = k * k * (1.6 - 0.6 * k), x = lerp(120, wide.x + ox * 5, e), y = lerp(720, oy * 5, e) - Math.sin(k * Math.PI) * 170, z = lerp(1.5, 1, e) * 5 / 6; cam.set(1); G.imageSmoothingEnabled = true; G.globalAlpha = al; G.translate(x, y); G.rotate((1 - e) * 0.8); G.scale(z, z); G.drawImage(big, -big.width / 2, -big.height / 2); } cam.reset();
-    flash(G, t >= 0 ? 0.45 * Math.exp(-t * 0.45) : 0, '#fff6d8'); chip(G, { x: 540, y: 226, kind: 'sun', temp: '+25°', time: '13:00', cell: 5.2, t: f - 2 }); caption(G, [['ახლა', WEAR], ['მზად', WEAR + 3], ['ვარ!', WEAR + 7, PAL.sun]], { y: 402, size: 116, t: f }); cut(G, f + 5, 73, -1);
+    flash(G, t >= 0 ? 0.45 * Math.exp(-t * 0.45) : 0, '#fff6d8'); chip(G, { x: 540, y: 226, kind: 'sun', temp: o.temp || '+25°', time: o.time || '13:00', cell: 5.2, t: f - 2 }); caption(G, o.words || [['ახლა', WEAR], ['მზად', WEAR + 3], ['ვარ!', WEAR + 7, PAL.sun]], { y: 402, size: o.size || 116, t: f }); cut(G, f + 5, 73, -1);
   } };
 }
 
@@ -239,16 +242,20 @@ async function cosyExit() {
 }
 
 // 12. ლოგოს ფანჯარაში: სამივე ხელს გვიქნევს ღამის ქუჩაში
-async function finale() {
-  const m = await he('cosy'), w = await pal2(), p2 = await pal(), warm = await pal('palWarm');
-  const scene = async (BW, BH, gy) => { const s = buildStreet(BW, BH, { cx: BW / 2, footY: gy }), L = outside(1), st = new Stage(BW, BH), M = BW / 2; return { step: L.step, over(big, z) { // აბრის წარწერა გლუვია; ვინც წინ დგას, მას ფარავს
-    const { x0, x1, y0, y1 } = s.board, w = (x1 - x0) * z, h = (y1 - y0) * z, [c, q] = memo('sign', () => mk(w, h)); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.font = '900 60px Gardari'; q.textAlign = 'center'; q.fillStyle = '#ffe2a0'; q.shadowColor = 'rgba(255,190,90,.9)'; q.shadowBlur = 26; q.fillText('სახინკლე', w / 2, h / 2 + 19); q.shadowBlur = 0; q.shadowColor = 'transparent'; q.globalCompositeOperation = 'destination-out'; q.imageSmoothingEnabled = false; q.drawImage(st.cv, -x0 * z, -y0 * z, BW * z, BH * z); big.drawImage(c, x0 * z, y0 * z);
+// cast: [{ model, x, y, pose, more (რას აქნევს), face, who, r (ჩრდილი) }], ვინ დგას ქუჩაში
+const nightView = (cast, cinema) => async (BW, BH, gy) => { const s = buildStreet(BW, BH, { cx: BW / 2, footY: gy, cinema }), L = outside(1), st = new Stage(BW, BH), M = BW / 2; return { step: L.step, over(big, z) { // აბრის წარწერა გლუვია; ვინც წინ დგას, მას ფარავს
+    const { x0, x1, y0, y1 } = s.board, w = (x1 - x0) * z, h = (y1 - y0) * z, [c, q] = memo('sign', () => mk(w, h)); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.font = '900 60px Gardari'; q.textAlign = 'center'; q.fillStyle = '#ffe2a0'; q.shadowColor = 'rgba(255,190,90,.9)'; q.shadowBlur = 26; q.fillText(cinema ? 'კინო' : 'სახინკლე', w / 2, h / 2 + 19); q.shadowBlur = 0; q.shadowColor = 'transparent'; q.globalCompositeOperation = 'destination-out'; q.imageSmoothingEnabled = false; q.drawImage(st.cv, -x0 * z, -y0 * z, BW * z, BH * z); big.drawImage(c, x0 * z, y0 * z);
   }, draw(g, f, F) {
-    const sway = Math.sin(F * Math.PI / BEAT), wv = q => ({ to: [q * 9, 0, 0] }), figs = [[m, 'man', 2, 0, P.tada, { armL: wv(-sway), armR: wv(sway) }], [w, 'man', 76, -9, P.waveR, { armR: wv(-sway) }], [p2, 'man', -72, -12, P.waveL, { armL: wv(sway) }]].map(([md, who, x, y, pose, more], i) => { const p = add(add(add(play([[0, blend(P.rest, pose, 0.5, who)], [0, pose, 9]], f, who), { ...more, spine: { lean: sway * 1.5 }, head: { tilt: sway * 2 } }), hop(f - 1 - i * 2, 10, 9)), breathe(F)), lift = p.y || 0; const fc = { eyes: (f + i * 13) % 40 > 24 ? 'happy' : 'open', mouth: 'laugh' }; return { model: md, pose: { ...p, y: 0 }, x: M + x, y: gy + y + lift, z: -i * 50, k: i ? 0.95 : 1, face: [q => face('man', q), pal2Face, palFace][i](fc), rim: NRIM, light: [54, 74, 150, 0.1] }; });
-    g.fillStyle = '#0c1840'; g.fillRect(0, 0, BW, BH + 60); g.drawImage(L.back, M - 80, gy - 390, 566, 503); g.drawImage(L.back, M - 80, gy - 390); g.drawImage(s.night, 0, 0); const spots = garland(g, s.edge + 6, s.Y(60), BW - 40, s.Y(24), 26, F / FPS, 1); g.save(); g.globalCompositeOperation = 'screen'; for (const [x, y, r] of [...s.air, ...spots.map(q => [q[0], q[1], 14])]) { const q = g.createRadialGradient(x, y, 0, x, y, r * 1.3); q.addColorStop(0, 'rgba(255,190,100,.45)'); q.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = q; g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); } g.restore(); shadow(g, M + 2, gy, 30, 0.42); shadow(g, M + 74, gy - 9, 25, 0.42); shadow(g, M - 72, gy - 12, 27, 0.42); g.drawImage(st.draw(figs), 0, 0);
+    const sway = Math.sin(F * Math.PI / BEAT), wv = q => ({ to: [q * 9, 0, 0] }), figs = cast.map(({ model, who = 'man', x, y, pose, arms, face: fcOf }, i) => { const more = Object.fromEntries(Object.entries(arms).map(([q, d]) => [q, wv(d * sway)])); const p = add(add(add(play([[0, blend(P.rest, pose, 0.5, who)], [0, pose, 9]], f, who), { ...more, spine: { lean: sway * 1.5 }, head: { tilt: sway * 2 } }), hop(f - 1 - i * 2, 10, 9)), breathe(F)), lift = p.y || 0; const fc = { eyes: (f + i * 13) % 40 > 24 ? 'happy' : 'open', mouth: 'laugh' }; return { model, pose: { ...p, y: 0 }, x: M + x, y: gy + y + lift, z: -i * 50, k: i && !cinema ? 0.95 : 1, face: fcOf(fc), rim: NRIM, light: [54, 74, 150, 0.1] }; });
+    g.fillStyle = '#0c1840'; g.fillRect(0, 0, BW, BH + 60); g.drawImage(L.back, M - 80, gy - 390, 566, 503); g.drawImage(L.back, M - 80, gy - 390); g.drawImage(s.night, 0, 0); const spots = garland(g, s.edge + 6, s.Y(60), BW - 40, s.Y(24), 26, F / FPS, 1); g.save(); g.globalCompositeOperation = 'screen'; for (const [x, y, r] of [...s.air, ...spots.map(q => [q[0], q[1], 14])]) { const q = g.createRadialGradient(x, y, 0, x, y, r * 1.3); q.addColorStop(0, 'rgba(255,190,100,.45)'); q.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = q; g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); } g.restore(); for (const q of cast) shadow(g, M + q.x, gy + q.y, q.r, 0.42); g.drawImage(st.draw(figs), 0, 0);
   } }; };
-  return ending({ scene, guests: [m, warm, 'man', palFace] }); // ლოგოსთან მეგობარიც უკვე თბილად აცვია: გარდარმა ისიც ჩააცვა
+async function finale() {
+  const warm = await pal('palWarm'), scene = nightView([{ model: await he('cosy'), x: 2, y: 0, r: 30, pose: P.tada, arms: { armL: -1, armR: 1 }, face: q => face('man', q) }, { model: await pal2(), x: 76, y: -9, r: 25, pose: P.waveR, arms: { armR: -1 }, face: pal2Face }, { model: await pal(), x: -72, y: -12, r: 27, pose: P.waveL, arms: { armL: 1 }, face: palFace }]);
+  return ending({ scene, guests: [await he('cosy'), warm, 'man', palFace] }); // ლოგოსთან მეგობარიც უკვე თბილად აცვია: გარდარმა ისიც ჩააცვა
 }
 
 export const SHOTS = Object.entries({ invite, stroll, feast, exit: nightExit, regret, ask: askAgain, forecast, tap, advice, ready: wearIt, evening: cosyExit, end: finale }).map(([name, shot]) => [START[name] * BEAT, shot]);
 export const frame = player(SHOTS);
+
+// მესამე ვიდეოსთვის (film3.js)
+export { ROOM, nightView, cells, ST, C, FY, wide, blink, he, POSE, whip, cut, bubble, press, chamber, roomSky, sceneOf, wind, stride, breaths, sign, NRIM, NLIGHT, regret, askAgain, forecast, advice, wearIt };

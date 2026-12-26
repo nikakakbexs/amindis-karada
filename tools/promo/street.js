@@ -4,7 +4,7 @@ import { Bmp, hex, mix, clamp, fbm, bay, hash } from '/landscape-art.js';
 import { pal, tone, smooth } from './room.js';
 
 const INK = hex('#1a1625'), PLASTER = pal(['#a5704a', '#c08a5a', '#d6a570', '#e6bf8c', '#f3d8ac']), BRICK = pal(['#6e3426', '#8c4732', '#a85c40', '#c07552']), STONE = pal(['#5c5a62', '#7a7880', '#98969c', '#b6b4b6', '#d2d0cd']);
-const WOOD = pal(['#3a2216', '#553420', '#75492c', '#96633c', '#b88150', '#d8a86e']), TEAL = pal(['#143f46', '#1e5a60', '#2d7678', '#469490', '#6fb4aa']), CREAM = pal(['#8d8372', '#b3a78f', '#d3c7ad', '#ece2cb', '#faf4e6']), TILE = pal(['#6d2c22', '#8f3d2c', '#b0523a', '#cc6d4c']), LEAF = pal(['#1f4a2c', '#2f6b38', '#4b8f45', '#7cb85a', '#aad878']);
+const WOOD = pal(['#3a2216', '#553420', '#75492c', '#96633c', '#b88150', '#d8a86e']), PAINT = pal(['#143f46', '#1e5a60', '#2d7678', '#469490', '#6fb4aa']), WINE = pal(['#3a0f1c', '#5c1828', '#842638', '#ad3f4c', '#d47a78']), CREAM = pal(['#8d8372', '#b3a78f', '#d3c7ad', '#ece2cb', '#faf4e6']), TILE = pal(['#6d2c22', '#8f3d2c', '#b0523a', '#cc6d4c']), LEAF = pal(['#1f4a2c', '#2f6b38', '#4b8f45', '#7cb85a', '#aad878']);
 const WARM = [255, 196, 108], HOT = [255, 236, 178];
 
 // ნახატი -> განათებული ნახატი. em: რა ანათებს თავისით (0..1), lamps: [[x, y, რადიუსი, ძალა], ...]
@@ -18,8 +18,18 @@ export function relight(b, em, lamps, amb = [0.25, 0.31, 0.54], add = [7, 9, 26]
   return o;
 }
 
+// კინოს ვიტრინა: ორი აფიშა (მთვარიანი მთა და გული)
+const NIGHT = pal(['#141a44', '#24306c', '#3b4c98', '#6a7cc4']), BLUSH = pal(['#8c2246', '#c23a5e', '#ea6a80', '#ffb0b0']);
+function poster(u, v, x, y) {
+  const left = u < 0.5, a = left ? u * 2 : u * 2 - 1; if (a < 0.1 || a > 0.9 || v < 0.07 || v > 0.9) return tone(pal(['#8a4a22', '#e09a42', '#ffe49a']), 0.75 - Math.abs(v - 0.4) * 0.5, x, y); const p = (a - 0.1) / 0.8, q = (v - 0.07) / 0.83;
+  if (p < 0.05 || p > 0.95 || q < 0.03 || q > 0.97) return [250, 240, 220];
+  if (q > 0.8) return q > 0.85 && q < 0.92 && p > 0.2 && p < 0.8 ? [255, 236, 178] : left ? NIGHT[0] : BLUSH[0];
+  if (left) { const m = Math.hypot((p - 0.6) * 0.3, q - 0.2); return m < 0.075 ? [255, 236, 168] : q > 0.55 + 0.5 * Math.abs(p - 0.45) - 0.12 * Math.abs(p - 0.75) ? (q < 0.64 + 0.3 * Math.abs(p - 0.45) ? [236, 242, 252] : NIGHT[1]) : hash(x, y, 7) > 0.96 ? [255, 255, 255] : tone(NIGHT, 0.35 + q * 0.7, x, y); }
+  const hx = (p - 0.5) * 2.9, hy = -(q - 0.4) * 9, h = (hx * hx + hy * hy - 1) ** 3 - hx * hx * hy ** 3; return h < 0 ? (Math.hypot(hx + 0.55, hy - 0.55) < 0.24 ? [255, 214, 214] : [214, 32, 62]) : tone(BLUSH, 0.95 - q * 0.5, x, y);
+}
 export const FACADE = 69; // რამდენი უჯრით უკანაა კედლის ძირი
-export function buildStreet(W = 256, H = 384, { cx = 128, footY = 356 } = {}) {
+export function buildStreet(W = 256, H = 384, { cx = 128, footY = 356, cinema = false } = {}) { // cinema: იგივე ქუჩა, სახინკლეს ნაცვლად კინო (film3.js)
+  const TEAL = cinema ? WINE : PAINT;
   const b = new Bmp(W, H), em = new Float32Array(W * H), yh = footY - 172, wallY = footY - FACADE, X = v => cx + v, Y = v => footY + v - 356, edge = Math.round(X(46));
   const box = (x0, y0, x1, y1, f, e = 0) => { for (let y = Math.max(0, Math.round(y0)); y < Math.min(H, Math.round(y1)); y++) for (let x = Math.max(0, Math.round(x0)); x < Math.min(W, Math.round(x1)); x++) { const c = f(x, y, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); if (c) { b.set(x, y, c); em[y * W + x] = typeof e === 'function' ? e(x, y) : e; } } };
   const wood = (x, y, t = 0.5, v = false) => tone(WOOD, t + (fbm(v ? x / 2.4 : x / 22, v ? y / 22 : y / 2.4, 5, 3) - 0.5) * 0.55, x, y, 0.6);
@@ -51,9 +61,9 @@ export function buildStreet(W = 256, H = 384, { cx = 128, footY = 356 } = {}) {
   // ფანჯარა: თბილი შუქი, ფარდა, ჭურჭელი რაფაზე
   const win = { x0: Math.round(X(-26)), x1: Math.round(X(36)), y0: Math.round(Y(133)), y1: Math.round(Y(224)) };
   { const { x0, x1, y0, y1 } = win, mid = (x0 + x1) / 2; box(x0 - 7, y0 - 9, x1 + 7, y1 + 6, (x, y, u, v) => (x < x0 - 6 || x > x1 + 5 || y < y0 - 8 || y > y1 + 4 ? INK : tone(TEAL, 0.62 - u * 0.2 + (y < y0 - 5 ? 0.25 : 0) + (fbm(x / 3, y / 20, 2, 2) - 0.5) * 0.3, x, y)));
-    box(x0, y0, x1, y1, (x, y, u, v) => { let c = tone(pal(['#8a4a22', '#b9702e', '#e09a42', '#f7c766', '#ffe49a']), 0.92 - Math.hypot((u - 0.5) * 1.1, (v - 0.22) * 0.9) * 0.85, x, y, 0.9); const sw = (0.26 - 0.17 * smooth(0, 0.7, v)) * (1 + 0.12 * Math.sin(v * 9)), a = Math.min(u, 1 - u); if (a < sw) c = tone(pal(['#a8433a', '#c9604e', '#e58a6a', '#f6b48c']), 0.6 + 0.4 * Math.sin(a * 60), x, y); if (v > 0.8) c = tone(WOOD, 0.4, x, y); return c; }, 0.94);
-    for (const [q, h, w, c] of [[0.34, 15, 5, '#a8552e'], [0.48, 20, 6, '#7a3a22'], [0.62, 12, 4, '#c98a3c'], [0.72, 17, 5, '#8c4428']]) { const jx = x0 + q * (x1 - x0); for (let j = 0; j < h; j++) { const v = j / h, ww = w * (v < 0.25 ? 0.4 + 0.1 * (v < 0.08) * 4 : 0.45 + 0.6 * Math.sin((v - 0.25) / 0.75 * 2.6 + 0.4)); for (let i = -ww; i < ww; i++) b.set(jx + i, y1 - 18 - h + j, mix(hex(c), INK, 0.1 + 0.4 * (i / ww * 0.5 + 0.5))); } }
-    for (const m of [mid - 1, x0, x1 - 2]) box(m, y0, m + 2, y1, () => TEAL[1]); box(x0, y0 + 25, x1, y0 + 27, () => TEAL[1]);
+    box(x0, y0, x1, y1, (x, y, u, v) => { let c = tone(pal(['#8a4a22', '#b9702e', '#e09a42', '#f7c766', '#ffe49a']), 0.92 - Math.hypot((u - 0.5) * 1.1, (v - 0.22) * 0.9) * 0.85, x, y, 0.9); const sw = (0.26 - 0.17 * smooth(0, 0.7, v)) * (1 + 0.12 * Math.sin(v * 9)), a = Math.min(u, 1 - u); if (a < sw) c = tone(pal(['#a8433a', '#c9604e', '#e58a6a', '#f6b48c']), 0.6 + 0.4 * Math.sin(a * 60), x, y); if (v > 0.8) c = tone(WOOD, 0.4, x, y); return cinema ? poster(u, v, x, y) : c; }, 0.94);
+    if (!cinema) for (const [q, h, w, c] of [[0.34, 15, 5, '#a8552e'], [0.48, 20, 6, '#7a3a22'], [0.62, 12, 4, '#c98a3c'], [0.72, 17, 5, '#8c4428']]) { const jx = x0 + q * (x1 - x0); for (let j = 0; j < h; j++) { const v = j / h, ww = w * (v < 0.25 ? 0.4 + 0.1 * (v < 0.08) * 4 : 0.45 + 0.6 * Math.sin((v - 0.25) / 0.75 * 2.6 + 0.4)); for (let i = -ww; i < ww; i++) b.set(jx + i, y1 - 18 - h + j, mix(hex(c), INK, 0.1 + 0.4 * (i / ww * 0.5 + 0.5))); } }
+    for (const m of [mid - 1, x0, x1 - 2]) box(m, y0, m + 2, y1, () => TEAL[1]); if (!cinema) box(x0, y0 + 25, x1, y0 + 27, () => TEAL[1]);
     box(x0 - 9, y1 + 5, x1 + 9, y1 + 9, (x, y, u, v) => (v > 0.7 ? INK : tone(CREAM, 0.85 - v * 0.6, x, y))); // რაფა და ყვავილები
     for (let i = 0; i < 260; i++) { const fx = x0 - 6 + hash(i, 1) * (x1 - x0 + 12), d = hash(i, 2), fy = y1 + 4 - 11 * d * (0.6 + 0.4 * Math.sin(fx * 0.4)); for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) b.set(fx + a, fy + c, i % 7 === 0 ? hex('#ff6a78') : i % 11 === 0 ? hex('#ffd0d4') : tone(LEAF, 0.3 + d * 0.6, a, c)); }
     lamps.push([mid, (y0 + y1) / 2, 46, 0.62], [mid - 6, wallY + 26, 50, 0.62, 2.2]); air.push([mid, y0 + 34, 66]); }
@@ -73,6 +83,7 @@ export function buildStreet(W = 256, H = 384, { cx = 128, footY = 356 } = {}) {
   // აბრის ფიცარი (წარწერა ცალკე, გლუვი შრიფტით იწერება)
   const board = { x0: Math.round(X(-30)), x1: Math.round(X(40)), y0: Math.round(Y(95)), y1: Math.round(Y(119)) };
   box(board.x0, board.y0, board.x1, board.y1, (x, y, u, v) => (x === board.x0 || x === board.x1 - 1 || y === board.y0 || y === board.y1 - 1 ? INK : Math.min(x - board.x0, board.x1 - 1 - x, y - board.y0, board.y1 - 1 - y) < 3 ? tone(WOOD, 0.85 - v * 0.2, x, y) : tone(WOOD, 0.18 + (fbm(x / 18, y / 2, 9, 3) - 0.5) * 0.3, x, y))); lamps.push([(board.x0 + board.x1) / 2, board.y0 - 4, 30, 0.75]);
+  if (cinema) { const { x0, x1, y0, y1 } = board, n = 13; for (let i = 0; i <= n; i++) for (const y of [y0 - 1, y1 - 2]) box(x0 + (x1 - x0 - 3) * i / n, y, x0 + (x1 - x0 - 3) * i / n + 3, y + 3, (px, py, u, v) => (u > 0.6 && v > 0.6 ? WARM : HOT), 1); lamps.push([(x0 + x1) / 2, (y0 + y1) / 2, 34, 0.5]); air.push([(x0 + x1) / 2, (y0 + y1) / 2, 60]); } // აბრის გარშემო ნათურები
 
   const day = b, sun = new Bmp(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (!b.d[i + 3]) continue; const wall = y < wallY && x < edge, shade = wall ? y < Y(58) + 74 - (x - X(-120)) * 0.24 : false, c = [b.d[i], b.d[i + 1], b.d[i + 2]], e = em[y * W + x]; sun.set(x, y, e > 0.5 ? mix(mix(c, INK, 0.5), [120, 160, 190], 0.32) : shade ? c.map((v, k) => v * [0.76, 0.74, 0.86][k]) : c.map((v, k) => Math.min(255, v * [1.08, 1.05, 0.98][k]))); } // დღისით მინაში ცა ირეკლება, აივანი კედელს ჩრდილავს
   void day; return { day: sun.canvas(), night: relight(b, em, lamps).canvas(), W, H, win, door, lantern, board, air, yh, wallY, edge, X, Y };

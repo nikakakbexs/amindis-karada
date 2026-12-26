@@ -9,10 +9,10 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const FILM = process.argv.includes('--film=2') ? '2' : '', { START, BEAT } = await import(`./timeline${FILM}.js`); // --film=2: მეორე ვიდეო (film2.js, timeline2.js, out2/)
+const FILM = process.argv.find(a => /^--film=[23]$/.test(a))?.slice(7) || '', { START, BEAT } = await import(`./timeline${FILM}.js`); // --film=2, --film=3: მეორე და მესამე ვიდეო (film2.js, timeline2.js, out2/)
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(HERE, 'out' + FILM); mkdirSync(OUT, { recursive: true });
 const only = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(','), [arg, file, wide = '270', cols = '8'] = process.argv.slice(2).filter(a => !a.startsWith('--'));
-if (!arg && !existsSync(path.join(OUT, 'cap/done'))) throw new Error(`ჯერ node capture${FILM}.mjs (ტელეფონის ეკრანი)`);
+if (!arg && !existsSync(path.join(OUT, 'cap/done'))) throw new Error(`ჯერ node ${FILM ? 'capture2.mjs --film=' + FILM : 'capture.mjs'} (ტელეფონის ეკრანი)`);
 const srv = await serve(0, { cap: path.join(OUT, 'cap') }), b = await chromium.launch();
 const open = async () => { const p = await b.newPage(); p.on('pageerror', e => console.log('[error]', e.stack || e.message)); p.on('console', m => { if (!/willReadFrequently/.test(m.text())) console.log('[page]', m.text()); });
   await p.goto(srv.url + '/promo/blank.html'); await p.evaluate(async film => { const F = window.F = await import(film); await F.ready(); const c = window.C = document.createElement('canvas'); c.width = F.W; c.height = F.H; window.G = c.getContext('2d'); }, `/promo/film${FILM}.js`); return p; };

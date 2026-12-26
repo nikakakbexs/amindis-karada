@@ -7,7 +7,8 @@ const pal = a => a.map(hex);
 const fine = new WeakMap(), finer = r => { if (!fine.has(r)) fine.set(r, r.flatMap((c, i) => (i ? [mix(r[i - 1], c, 1 / 3), mix(r[i - 1], c, 2 / 3), c] : [c]))); return fine.get(r); };
 const tone = (r, t, x, y, d = 0.8) => dither(finer(r), t, x, y, d);
 export { pal, tone, smooth };
-const WALL = pal(['#24414b', '#2f525d', '#3d6872', '#4d7d86', '#62949a', '#7fabae']);
+const WALL_HIS = pal(['#24414b', '#2f525d', '#3d6872', '#4d7d86', '#62949a', '#7fabae']);
+const WALL_HER = pal(['#6a3f55', '#855068', '#a0657c', '#b97e92', '#cd9aa8', '#e2bcc4']); // გოგოს ოთახი (film3.js): ვარდისფერი
 const WOOD = pal(['#3f2617', '#5a3822', '#7a4f30', '#97683f', '#b58352', '#d2a36c']);
 const CREAM = pal(['#8d8372', '#b3a78f', '#d3c7ad', '#ece2cb', '#faf4e6']);
 const CURT = pal(['#4a1720', '#66222c', '#87303b', '#a5434b', '#c05c60']);
@@ -19,7 +20,8 @@ const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k
 
 // ოთახის პერსპექტივა: ჰორიზონტი yh, კედელი და იატაკი ხვდება wallY-ზე, კაცუნა დგას footY-ზე (კაცუნა 250 უჯრა = 1.75 მ)
 // clock: საათზე რომელი საათია; sun: 0 = ღრუბლიანი დილა, 1 = ფანჯრიდან მზე ანათებს
-export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356, clock = 8, sun = 0 } = {}) {
+export function buildRoom(W = 216, H = 384, { k = 1, cx = W / 2, footY = 356, clock = 8, sun = 0, her = false } = {}) {
+  const WALL = her ? WALL_HER : WALL_HIS;
   const yh = footY - 172 * k, wallY = Math.round(footY - 64 * k), b = new Bmp(W, H), X = v => cx + v * k, Y = v => footY + (v - 356) * k; // v: 216x384 კადრის კოორდინატი (შუა x = 0)
   const box = (x0, y0, x1, y1, f) => { for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) { const c = f(x, y, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); if (c) b.set(x, y, c); } };
   const line = (x0, y0, x1, y1, c, w = 1) => { const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)))); for (let i = 0; i <= n; i++) for (let j = 0; j < w; j++) b.set(Math.round(x0 + (x1 - x0) * i / n) + j, Math.round(y0 + (y1 - y0) * i / n), c); };

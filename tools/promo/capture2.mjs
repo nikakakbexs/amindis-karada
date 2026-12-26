@@ -1,22 +1,26 @@
-// მეორე ვიდეოს ტელეფონის კადრები: დღისით +25°, საღამოს +10°. საიტის ნამდვილი გვერდია, ამინდი, ნივთები და AI-ს პასუხი კი გამოგონილი.
-// შედეგი: out2/cap/<a|b|r>-<n>.jpg, out2/cap/rects.json (სად დგას ელემენტები ეკრანზე) და out2/cap/done.
+// მეორე და მესამე (--film=3) ვიდეოს ტელეფონის კადრები: დღისით თბილა, საღამოს +10°-ია. საიტის ნამდვილი გვერდია, ამინდი, ნივთები და AI-ს პასუხი კი გამოგონილი.
+// შედეგი: out2/cap/<a|b|r>-<n>.jpg, out2/cap/rects.json (სად დგას ელემენტები ეკრანზე) და out2/cap/done; მესამისთვის out3/cap.
 import { serve } from './serve.mjs';
 import { chromium, openApp } from './capture.mjs';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'out2/cap'), T0 = new Date('2026-04-24T13:04:00+04:00').getTime(), stamp = i => new Date(T0 + (i + 4) * 3600e3).toISOString().slice(0, 16);
-const T = [25, 25, 25, 24, 23, 20, 17, 14, 12, 10, 10, 10, 10, 10, 10, 10, 10, 11, 12, 14, 17, 20, 22, 24], hours = T.map((temp, i) => ({ time: stamp(i), temp, feels_like: temp, rain_chance: 0, condition: i > 5 && i < 18 ? 'cloudy' : 'clear', wind: 8 }));
-const weather = { timezone: 'Asia/Tbilisi', current: { temp: 25, feels_like: 25, condition: 'clear', wind: 8, humidity: 38, showers: false, thunder: false, time: stamp(0) }, sun: { rise: '2026-04-24T06:20', set: '2026-04-24T20:05' }, next24: { from: stamp(0), to: stamp(23), condition: 'clear', t_min: 10, t_max: 25, feels_min: 10, feels_max: 25, rain_chance: 0, wind_max: 12, rainy_hours: 0 }, hours };
-const outfit = items => ({ outfits: [{ item_ids: items.slice(0, 4).map(i => i.id), title: 'მეგობრებთან', reason: 'დღისით თბილა, საღამოს კი +10°-მდე აცივდება, ამიტომ მოსაცმელიც წაიღე!' }], by: 'ai', hints: {} });
+const FILM = process.argv.includes('--film=3') ? 3 : 2, SET = { // hour: მერამდენე უჯრაა საათობრივ პროგნოზში 22:00 (უჯრა სამ საათში ერთხელაა)
+  2: { at: '13:04', temps: [25, 25, 25, 24, 23, 20, 17, 14, 12, 10, 10, 10, 10, 10, 10, 10, 10, 11, 12, 14, 17, 20, 22, 24], hour: 3, list: 'forSite2', title: 'მეგობრებთან', reason: 'დღისით თბილა, საღამოს კი +10°-მდე აცივდება, ამიტომ მოსაცმელიც წაიღე!' },
+  3: { at: '16:04', temps: [20, 19, 18, 16, 14, 12, 10, 10, 10, 10, 10, 10, 10, 10, 11, 12, 13, 15, 17, 18, 19, 20, 20, 20], hour: 2, list: 'forSite3', title: 'დეითისთვის', reason: 'საღამოს +10°-მდე აცივდება: მოსაცმლის ქვეშ თბილი სვიტერიც ჩაიცვი!' },
+}[FILM];
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), `out${FILM}/cap`), T0 = new Date(`2026-04-24T${SET.at}:00+04:00`).getTime(), stamp = i => new Date(T0 + (i + 4) * 3600e3).toISOString().slice(0, 16);
+const NIGHT = 20 - +SET.at.slice(0, 2), T = SET.temps, hours = T.map((temp, i) => ({ time: stamp(i), temp, feels_like: temp, rain_chance: 0, condition: i > NIGHT - 2 && i < NIGHT + 11 ? 'cloudy' : 'clear', wind: 8 }));
+const weather = { timezone: 'Asia/Tbilisi', current: { temp: T[0], feels_like: T[0], condition: 'clear', wind: 8, humidity: 38, showers: false, thunder: false, time: stamp(0) }, sun: { rise: '2026-04-24T06:20', set: '2026-04-24T20:05' }, next24: { from: stamp(0), to: stamp(23), condition: 'clear', t_min: 10, t_max: T[0], feels_min: 10, feels_max: T[0], rain_chance: 0, wind_max: 12, rainy_hours: 0 }, hours };
+const outfit = items => ({ outfits: [{ item_ids: items.slice(0, 4).map(i => i.id), title: SET.title, reason: SET.reason }], by: 'ai', hints: {} });
 
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
-const srv = await serve(), app = await serve(0, { patch: false }), b = await chromium.launch(), rects = {}, opts = { weather, t0: T0, list: 'forSite2', outfit };
+const srv = await serve(), app = await serve(0, { patch: false }), b = await chromium.launch(), rects = {}, opts = { weather, t0: T0, list: SET.list, outfit };
 const film = async (name, dpr, fps, n, each, clip, o = opts) => { const pg = await openApp(b, srv, app, dpr, o); for (let i = 0; i < n; i++) { await each(i, pg); await pg.clock.runFor(1000 / fps); await pg.screenshot({ path: path.join(OUT, `${name}-${String(i).padStart(3, '0')}.jpg`), type: 'jpeg', quality: 95, clip }); } await pg.context().close(); };
 const rect = (pg, s, i = 0) => pg.evaluate(([s, i]) => { const r = document.querySelectorAll(s)[i].getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }, [s, i]);
 await Promise.all([
-  film('a', 2.6, 30, 60, async (i, pg) => { if (!i) Object.assign(rects, { now: await rect(pg, '.weather'), hour: await rect(pg, '.hour', 3), hours: await rect(pg, '.hours') }); }), // ამინდი საათობრივად
+  film('a', 2.6, 30, 60, async (i, pg) => { if (!i) Object.assign(rects, { now: await rect(pg, '.weather'), hour: await rect(pg, '.hour', SET.hour), hours: await rect(pg, '.hours') }); }), // ამინდი საათობრივად
   film('b', 2.9, 60, 46, async (i, pg) => { // ღილაკი ახლოდან; მე-10 კადრზე თითი აჭერს
     if (!i) { await pg.evaluate(() => { Element.prototype.scrollIntoView = () => {}; scrollTo(0, document.scrollingElement.scrollHeight); }); await pg.waitForTimeout(150); }
     if (i === 10) await pg.evaluate(() => document.querySelector('#dress').click());
