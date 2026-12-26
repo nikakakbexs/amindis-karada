@@ -223,7 +223,7 @@ export async function suggestOutfits({ items, day, hours = [], occasion, lang = 
 - Then taste: coherent color palette (neutrals anchor, at most one or two accent colors, no clashing), matching formality across pieces, sensible proportions and textures. Never just pile random items together.
 - A complete outfit is either top + bottom, or a dress, plus shoes if any are owned, plus outerwear when it is cool or wet. Use only ids from the wardrobe, and each category at most once (layering a top under outerwear is fine).
 - Give 1 to 3 distinct outfits, best first. If the wardrobe is missing something the weather needs (e.g. no waterproof jacket in rain), say so in the tip.
-- Write title, reason and tip in ${L}. Keep reason to 1-2 warm, specific sentences that explain the color and weather logic.`,
+- Write title, reason and tip in ${L}. Keep reason to 1-2 warm, specific sentences that explain the color and weather logic.${occasionRule(occasion)}`,
     prompt: `Weather for the next 24 hours (summary): ${JSON.stringify(day)}
 Every 3 hours: ${JSON.stringify(hours.filter((_, i) => i % 3 === 0).map(h => ({ time: h.time.slice(11, 16), temp: h.temp, feels: h.feels_like, rain: h.rain_chance, sky: h.condition })))}\nOccasion: ${occasion || 'everyday'}\nWardrobe: ${JSON.stringify(wardrobe)}`,
   });
@@ -234,6 +234,11 @@ Every 3 hours: ${JSON.stringify(hours.filter((_, i) => i % 3 === 0).map(h => ({ 
     .filter(o => o.item_ids.length);
   return { ...parsed, by: 'ai' };
 }
+
+// „პაემანი“: ცოტა უფრო მოწესრიგებული ლუქი; საღამოს თუ აცივდება, მოსაცმელი ისე უნდა ათხოვოს, რომ თვითონ არ შესცივდეს
+const DATE_RULE = `
+- The occasion is a romantic date: make the outfit attractive and a little more polished than everyday, but relaxed and natural. If it will feel like 16 degrees or less at any time between 18:00 and midnight, include a light removable outer layer AND a warm enough top under it, so the user can lend the outer layer to their date and still not be cold; say exactly this in the reason. If it stays warm, do not mention lending.`;
+const occasionRule = o => (o === 'date' ? DATE_RULE : '');
 
 // ერთი ნივთი სარეცხშია: სეტში მხოლოდ ის იცვლება, ისე რომ სტილი და ფერები შეეხამოს დანარჩენს.
 // თუ შესაფერისი შემცვლელი არ არის, AI ახალ, მთლიან სეტს აწყობს.
@@ -256,7 +261,7 @@ export async function replaceInOutfit({ items, keep, removed, day, occasion, lan
 - Prefer to replace ONLY that piece with an item from the available wardrobe that fills the same role (usually the same category) and keeps the outfit coherent: color palette, formality, textures, and the weather. Keep all the other pieces (replaced_only = true).
 - If nothing available fits that role well enough, build a completely new, tasteful outfit from the available wardrobe instead (replaced_only = false). If the removed piece simply is not needed, you may drop it.
 - Use only ids from the available wardrobe, each category at most once (a top under outerwear is fine).
-- Write title and a 1-2 sentence reason (why this piece matches the rest) in ${L}.`,
+- Write title and a 1-2 sentence reason (why this piece matches the rest) in ${L}.${occasionRule(occasion)}`,
     prompt: `Weather for the next 24 hours: ${JSON.stringify(day)}\nOccasion: ${occasion || 'everyday'}
 Piece in the laundry: ${JSON.stringify(slim(removed))}\nPieces still in the outfit: ${JSON.stringify(keep.map(slim))}
 Available wardrobe: ${JSON.stringify(items.map(slim))}`,

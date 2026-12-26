@@ -597,7 +597,7 @@ async function sceneCoords() {
 
 // choose: true -> მთავარ გვერდზე: სცენის ქვეშ „სად მიდიხარ?“ და „ტანსაცმლის არჩევა“, შედეგად მხოლოდ არჩეული ნივთები.
 // choose: false -> გარდერობში: სცენა მხოლოდ საცდელად (ნივთზე დაჭერით ეცმევა).
-const OCCASIONS = ['everyday', 'smart', 'sport', 'formal'];
+const OCCASIONS = ['everyday', 'date', 'smart', 'sport', 'formal'];
 async function renderScene(view, { choose = false } = {}) {
   const box = $('#scene', view);
   if (!box) return;
